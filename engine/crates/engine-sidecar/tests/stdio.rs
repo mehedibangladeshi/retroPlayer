@@ -184,6 +184,26 @@ fn load_fixture() {
 }
 
 #[test]
+fn position_event_carries_underruns() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../player-core/tests/fixtures/sine_440hz_250ms_44100_mono.wav");
+    let mut s = Sidecar::spawn();
+    s.started();
+    s.send(&serde_json::json!({"v":1,"type":"load","path":path}).to_string());
+    if s.next_event()["type"] == "error" {
+        return; // no audio device here, so nothing can play
+    }
+    s.send(r#"{"v":1,"type":"play"}"#);
+    loop {
+        let v = s.next();
+        if v["type"] == "position" {
+            assert!(v["underruns"].is_u64(), "{v}");
+            return;
+        }
+        assert_ne!(v["type"], "ended", "no position event before the track ended");
+    }
+}
+
+#[test]
 fn closing_stdin_exits_zero() {
     let mut s = Sidecar::spawn();
     s.started();

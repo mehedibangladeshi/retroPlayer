@@ -683,3 +683,9 @@ Why: The owner chose to keep the rule. A change to a window rule needs the owner
 Decision: under the window lock, a no-drag `.pd::after` box over the visualizer (PowerView.css, a copy of POWER.VIS) cuts the drag hole; the `.pvis` rule on the `<svg>` alone cuts none.
 
 Why: Chromium does not collect an outer `<svg>` box as a no-drag region, and the full-size layer images after it inherit drag, so a hole must be the last child of `.pd`. On Windows a drag region is HTCAPTION, so the OS swallowed every click and the visualizer looked frozen. Reproduced with real XTest drags on Linux X11 too. The dock E2E checks it with a real OS click, since CDP input skips the OS hit test.
+
+## 2026-11-21 — Underrun counter rides on the `position` event
+
+Decision: the engine counts underruns in a lock-free `AtomicU64` (one per output callback that zero-filled while playing, plus each cpal `Xrun`) and sends the cumulative total as `underruns` on every `position` event. The protocol version stays 1.
+
+Why: the resource benchmark needs to know when audio drops out, and there were reports of slowdowns under load. `position` already ticks about 20 Hz while playing, so no new event or poll is needed, and a renderer that ignores the field is unaffected. The audio callback only does a `fetch_add`.

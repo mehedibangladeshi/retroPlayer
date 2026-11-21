@@ -1,5 +1,5 @@
 import { useLayoutEffect, useState, useSyncExternalStore } from 'react'
-import { extrapolate, noBackslide } from './smoothPosition'
+import { extrapolate } from './smoothPosition'
 import { getSnapshot, subscribe, type EngineState } from './store'
 
 export function useEngine(): EngineState {
@@ -34,14 +34,8 @@ function useFramePosition(shape: (ms: number, prevShown: number) => number): num
 }
 
 const wholeSecond = (ms: number): number => Math.floor(ms / 1000) * 1000
-const noBack = (ms: number, prev: number): number => noBackslide(prev, ms)
 
 /** For the mm:ss timer: whole seconds, so the player re-renders once a second, not every frame. */
 export function useDisplayPosition(): number {
   return useFramePosition(wholeSecond)
-}
-
-/** For the seek bar: unfloored, moves every frame, never steps back on event jitter. */
-export function useSmoothPosition(): number {
-  return useFramePosition(noBack)
 }

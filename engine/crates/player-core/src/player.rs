@@ -32,9 +32,17 @@ use crate::sound::Sound;
 use crate::state::{Status, Transport, clamp_seek};
 
 const POSITION_INTERVAL: Duration = Duration::from_millis(50);
-// A 5 ms idle wake is accepted: cheap, and bounds refill/tick latency.
+// Playing: a 5 ms wake bounds refill/tick latency (position, end-of-track).
 const IDLE_WAIT: Duration = Duration::from_millis(5);
+// Not playing: only a device failure needs noticing without a command.
+const QUIET_WAIT: Duration = Duration::from_millis(250);
 const CLEAR_TIMEOUT: Duration = Duration::from_millis(500);
+
+/// How long the worker may sleep when `pump` found nothing to do. A command
+/// wakes it at once either way, so this only bounds timer-driven work.
+fn idle_wait(status: Status) -> Duration {
+    if status == Status::Playing { IDLE_WAIT } else { QUIET_WAIT }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TrackInfo {
@@ -56,7 +64,7 @@ pub struct Snapshot {
 #[derive(Debug, Clone, PartialEq)]
 pub enum PlayerEvent {
     State(Snapshot),
-    Position { position_ms: u64 },
+    Position { position_ms: u64, underruns: u64 },
     /// `generation` is the `Player::generation` of the track that ended.
     Ended { generation: u64 },
     Error(PlayerError),
@@ -137,6 +145,8 @@ enum Command {
     Load { decoder: Box<Decoder>, resampler: Resampler, reply: Sender<()> },
     Seek { ms: u64, reply: Sender<()> },
     Stop { reply: Sender<Result<(), PlayerError>> },
+    /// No-op that ends the worker's idle wait (sent when the transport flips to Playing).
+    Wake,
     Shutdown,
 }
 
@@ -299,6 +309,9 @@ impl Player {
         if let Some(h) = &self.handle {
             h.set_playing(true);
         }
+        // The worker may be in its long non-playing wait; it must not sleep
+        // through the start of playback (ring top-up, Position ticks, end detection).
+        let _ = self.send(Command::Wake);
         self.emit_state();
         Ok(())
     }
@@ -600,7 +613,8 @@ impl WorkerState {
                 // Ring full, paused with a full ring, or nothing to feed: wait
                 // for a command, but wake every few ms to refill/tick. This is
                 // not the realtime thread, so sleeping is fine.
-                match self.rx.recv_timeout(IDLE_WAIT) {
+                let status = lock(&self.inner).transport.status;
+                match self.rx.recv_timeout(idle_wait(status)) {
                     Ok(cmd) => {
                         if !self.handle_command(cmd) {
                             return;
@@ -664,6 +678,7 @@ impl WorkerState {
                 }
                 let _ = reply.send(result);
             }
+            Command::Wake => {}
             Command::Shutdown => return false,
         }
         true
@@ -697,6 +712,7 @@ impl WorkerState {
         }
         self.written_frames = 0;
         self.eof = false;
+        self.handle.set_eof(false);
         self.feeding = self.track.is_some();
     }
 
@@ -709,6 +725,7 @@ impl WorkerState {
             return self.push_pending();
         }
         if self.eof {
+            self.handle.set_eof(true);
             return false;
         }
         let Some(t) = self.track.as_mut() else { return false };
@@ -790,7 +807,7 @@ impl WorkerState {
         } else if self.last_position.elapsed() >= POSITION_INTERVAL {
             drop(g);
             self.last_position = Instant::now();
-            let _ = self.events.send(PlayerEvent::Position { position_ms: pos });
+            let _ = self.events.send(PlayerEvent::Position { position_ms: pos, underruns: self.handle.underruns() });
         }
     }
 
@@ -812,6 +829,26 @@ impl WorkerState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn play_wakes_a_worker_in_its_idle_wait() {
+        let (mut player, _events) = Player::new();
+        let (tx, rx) = mpsc::channel();
+        player.worker = Some(Worker { tx, join: None });
+        player.handle = Some(OutputHandle::detached());
+        lock(&player.inner).transport.on_loaded(Some(1000));
+        player.play().unwrap();
+        assert!(matches!(rx.try_recv(), Ok(Command::Wake)));
+        player.worker = None; // no thread to join
+    }
+
+    #[test]
+    fn worker_polls_fast_only_while_playing() {
+        assert_eq!(idle_wait(Status::Playing), IDLE_WAIT);
+        for s in [Status::Paused, Status::Stopped, Status::Empty] {
+            assert!(idle_wait(s) >= Duration::from_millis(250), "{s:?}");
+        }
+    }
 
     #[test]
     fn mono_to_stereo_duplicates() {
