@@ -52,8 +52,8 @@ body { background: transparent; overflow: hidden; }
 .rk .rk-edit:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.7); }
 .rk .rk-spine.drop-before { box-shadow: -6px 0 0 #e8e8e8; }
 .rk .rk-spine.drop-after { box-shadow: 6px 0 0 #e8e8e8; }
-/* Reads top to bottom, centred across the spine, starting 20.7% down, glyph box 66 px wide of 211 (4 name reff.png). */
-.rk-spine-text { position: absolute; left: 50%; top: 20.7%; transform: translateX(-50%); height: 73%; writing-mode: vertical-rl; font-family: 'Montserrat', sans-serif; font-size: calc(var(--sw) * 0.34 * var(--spine-scale, 1)); line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+/* Start just below the edit icon (0.1 + 0.5 widths), with a 0.1-width gap. Top/bottom fix the inline extent so text-align moves short vertical titles. */
+.rk-spine-text { position: absolute; left: 50%; top: calc(var(--sw) * 0.7); bottom: 6.3%; transform: translateX(-50%); writing-mode: vertical-rl; font-family: 'Montserrat', sans-serif; font-size: calc(var(--sw) * 0.34 * var(--spine-scale, 1)); line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 /* The tracklist preview: a light paper panel in the playlist's colours that slides out of the previewed spine's side. */
 .rk-preview { position: absolute; z-index: 2; overflow: hidden; font-family: 'Montserrat', sans-serif; color: #111; }
 .rk-preview-paper { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; padding: 16px 18px; border-radius: calc(var(--sw) * 0.06); background: #f2efe8; transform: translateX(var(--from)); transition: transform 200ms ease-out; }

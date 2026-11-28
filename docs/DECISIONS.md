@@ -2,6 +2,14 @@
 
 A log of decisions and the reasons for them. Append new entries at the end. Do not rewrite old entries; add a new entry that supersedes one instead.
 
+## 2026-11-28 — Album Edit title markup and controls
+
+Decision: The Album Edit title accepts only `b`, `i`, `u`, `span` with sanitized inline style, and `br`. It is parsed into data nodes and rendered as React elements; non-visual uses use its plain text. Align and Size use custom dropdowns, the design picker pages four items at a time, and spine and font colour choices are explicit.
+
+Why: Titles need limited inline formatting while remaining safely rendered without raw HTML. The preview and controls follow the rack's spine structure and keep the dialog's appearance consistent across operating systems.
+
+Alternatives: An any-tag sanitizer was rejected because it would expand the security surface. Native selects were rejected because their appearance differs across operating systems. Previously saved `spineStyle.css` remains supported but is no longer editable in the dialog.
+
 ## 2026-10-31 — Locked architectural decisions
 
 Decision:

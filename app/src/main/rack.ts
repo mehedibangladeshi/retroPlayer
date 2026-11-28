@@ -3,9 +3,10 @@ import { SPINE_ASPECT, type AlbumCustom, type RackState, type SortMode, type Spi
 import { isCassetteDesign, randomDesign, type CassetteDesign } from '@shared/cassettes'
 import type { Command, EngineEvent } from '@shared/protocol'
 import { parseSpineStyle } from '@shared/spineStyle'
-import { hexRgb, inkFor, luminance } from '@shared/ink'
+import { plainTitle } from '@shared/titleMarkup'
 
-export { hexRgb, inkFor, luminance }
+export { nameColor } from '@shared/spineColor'
+export { hexRgb, inkFor, luminance } from '@shared/ink'
 
 /** A spine as makeSpine returns it: the design is assigned by record/editAlbum. */
 export type SpineBase = Omit<Spine, 'design'>
@@ -32,7 +33,7 @@ export function parseAlbumCustom(v: unknown): AlbumCustom | undefined {
   if (typeof o.spineOffset === 'number' && o.spineOffset >= 0 && o.spineOffset <= 1) c.spineOffset = o.spineOffset
   if (typeof o.spineColor === 'string' && HEX.test(o.spineColor)) c.spineColor = o.spineColor
   if (typeof o.ink === 'string' && HEX.test(o.ink)) c.ink = o.ink
-  if (typeof o.text === 'string' && o.text.trim()) c.text = o.text.trim().slice(0, 200)
+  if (typeof o.text === 'string' && o.text.trim() && plainTitle(o.text.trim())) c.text = o.text.trim().slice(0, 200)
   const spineStyle = parseSpineStyle(o.spineStyle)
   if (spineStyle) c.spineStyle = spineStyle
   return Object.keys(c).length ? c : undefined
@@ -73,21 +74,6 @@ export function spineText(a: { dir: string; title: string | null; artist: string
   const artist = clean(a.artist)
   const year = clean(a.year)
   return `${artist ? `${artist} - ` : ''}${album}${year ? ` (${year})` : ''}`
-}
-
-export function nameColor(text: string): string {
-  let h = 0
-  for (let i = 0; i < text.length; i++) h = (Math.imul(h, 31) + text.charCodeAt(i)) >>> 0
-  const hue = h % 360
-  const s = 0.45
-  const l = 0.35
-  const a = s * Math.min(l, 1 - l)
-  const f = (n: number): string => {
-    const k = (n + hue / 30) % 12
-    const c = l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))
-    return Math.round(c * 255).toString(16).padStart(2, '0')
-  }
-  return `#${f(0)}${f(8)}${f(4)}`
 }
 
 export function meanRgb(bgra: Uint8Array): [number, number, number] {
