@@ -288,6 +288,14 @@ fn plain_lyrics_are_published_for_single_and_album_loads_and_cleared_on_failure(
         assert_eq!(result["loadId"], reset["loadId"]);
         assert_eq!(result["path"], reset["path"]);
         assert!(result["lyrics"]["text"].as_str().unwrap().contains("\n\nPaper moon"));
+        // Consume the load outcome before issuing another command, including its
+        // error on headless hosts. Lyrics must precede a device failure.
+        s.send(r#"{"v":1,"type":"setLoop","on":false}"#);
+        loop {
+            let e = s.next();
+            if e["type"] == "error" { assert_error(&e, "no_output_device"); }
+            if e["type"] == "options" { break; }
+        }
     }
     s.send(r#"{"v":1,"type":"load","path":"/missing-lyrics-file.mp3"}"#);
     let reset = loop { let e = s.next(); if e["type"] == "lyrics" { break e; } };

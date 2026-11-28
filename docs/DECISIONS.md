@@ -835,3 +835,11 @@ Decision: Wait for repeated paired album/flap readings satisfying the exact expe
 Regression coverage: Deterministic node:test cases first failed on a stable intermediate one-pixel mismatch and failure to reject a persistent mismatch, then passed after readiness gating. Existing settle-helper behavior remains covered.
 
 Validation: `pnpm build`, `pnpm typecheck`, `pnpm lint` and `pnpm test` (598 tests) passed. All nine `scripts/e2e/jflap*.mjs` scripts passed against the built app on Linux/X11 with their throwaway profiles and CDP ports, including the corrected text restart workflow. The spread script passed three further consecutive runs. Windows/macOS were not tested.
+
+## 2026-11-29 — Publish lyrics without output hardware and disambiguate pager modules
+
+Decision: Publish optional tagged lyrics after every audio load attempt before propagating its error. Metadata extraction does not require an audio device; `no_output_device` still fails the command without changing playback state. Keep the existing none reset and path/load identity checks. Rename the pure pager helper to `designPagerSlots.ts` so extensionless component imports cannot resolve to a case-insensitive `.ts` sibling on Windows. No dependencies or window rules changed.
+
+Regression coverage: Both existing plain/timed stdio tests reproduced failure without output hardware before the fix, then all stdio tests passed with `ALSA_CONFIG_PATH=/dev/null`. A direct headless protocol check confirmed none → timed lyrics → `no_output_device`, followed by `invalid_state` on play. Drain each plain-load error before testing the next command. A red-first filename regression rejects a competing case-insensitive pager module; existing slot behavior tests cover the renamed helper.
+
+Validation: The requested `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build`, workspace `cargo test`, and all-target `cargo clippy -- -D warnings` all passed on Linux. Existing six device-dependent tests remain ignored. Native Windows execution was not available; the regression checks case-insensitive competing module names. No commit or push was made.
