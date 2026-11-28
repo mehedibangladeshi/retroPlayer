@@ -4,10 +4,12 @@
 // Set RETRO_SIDECAR to an engine binary. Needs an absolute throwaway --user-data-dir, never the real profile.
 // The album folders are written under <profile>-albums and removed at the end. The last check needs an audio device (else SKIPPED).
 import { spawn, execFileSync } from 'node:child_process'
+import { withX11Flag } from './ozone.mjs'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-const [appDir, ud, ...extra] = process.argv.slice(2)
+const [appDir, ud, ...extraArgs] = process.argv.slice(2)
+const extra = withX11Flag(extraArgs, process.env, process.platform)
 const electron = execFileSync('node', ['-e', "console.log(require('electron'))"], { cwd: appDir }).toString().trim().split(/\r?\n/).pop()
 const PORT = 9341
 const N = 200
