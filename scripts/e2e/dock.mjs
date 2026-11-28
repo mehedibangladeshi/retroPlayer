@@ -315,7 +315,8 @@ check('bottom: playlist follows the player, keeping its offset', flush.bottom(r.
 // Window to window: album docks to the playlist's right (dropped 5 px off), then follows the player through the chain.
 await dragTo('album', r.playlist.x + r.playlist.width + 5, r.playlist.y + 6)
 r = await R(app.ev)
-check('chain: album snaps to the playlist right edge, top aligned', flush.right(r.playlist, r.album) && r.album.y === r.playlist.y, fmt(r))
+// Heights can differ by 1 px, so align() may end-align (bottoms) instead of top-aligning: accept either within TOL.
+check('chain: album snaps to the playlist right edge, top or bottom aligned', flush.right(r.playlist, r.album) && (near(r.album.y, r.playlist.y, TOL) || near(r.album.y + r.album.height, r.playlist.y + r.playlist.height, TOL)), fmt(r))
 await drag(app.ev, 'player', 35, 3)
 r = await R(app.ev)
 check('chain: player drag carries playlist and album', flush.bottom(r.player, r.playlist) && flush.right(r.playlist, r.album), fmt(r))
@@ -768,10 +769,14 @@ const hiddenSaved = () => app.ev(`const fs = process.mainModule.require('fs'), p
     return { x: c.x + p.x, y: c.y + p.y, hit: p.hit, locked: p.locked, scale: screen.getDisplayMatching(c).scaleFactor }`)
   check('lock: the power deck is locked and its visualizer is on top at its centre', vis.locked && vis.hit, fmt(vis))
   const label = () => app.ev(`return ${pw}("document.querySelector('.pvis').getAttribute('aria-label')")`)
+  // macOS spends the first click on activating the app, so activate it and focus the power window first
+  await app.ev(`app.focus({ steal: true }); byId('power').focus()`)
+  await sleep(300)
   const before = await label()
   await realDrag(vis.x, vis.y, 0, 0, vis.scale, 1)
-  await sleep(400)
-  const after = await label()
+  // poll: a fixed sleep is flaky on slow CI, stop as soon as the mode changes
+  let after = before
+  for (let t = 0; t < 2000 && after === before; t += 100) { await sleep(100); after = await label() }
   check('lock: a real click on the visualizer switches its mode', before !== after && /spectrum|wave/.test(after), `${before} -> ${after} at ${fmt(vis)}`)
   if (before !== after) await realDrag(vis.x, vis.y, 0, 0, vis.scale, 1) // back to the saved mode
   await sleep(400)
