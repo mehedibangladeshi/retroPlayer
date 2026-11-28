@@ -9,7 +9,7 @@ const css = readFileSync(new URL('../src/renderer/src/views/RackView.css', impor
 test('rack spine text uses the saved style through a React style object', () => {
   const importPattern = /import\s*\{\s*spineTextStyle\s*\}\s*from\s*['"]@shared\/spineStyle['"]/
   assert.match(view, importPattern)
-  assert.match(view, /<span\s+className="rk-spine-text"\s+style=\{spineTextStyle\(s\.style\)\}>\{s\.text\}<\/span>/)
+  assert.match(view, /<span\s+className="rk-spine-text"\s+style=\{spineTextStyle\(s\.style\)\}><SpineTitle\s+text=\{s\.text\}\s*\/>\s*<\/span>/)
   assert.doesNotMatch(view, /dangerouslySetInnerHTML/)
 })
 

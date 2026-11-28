@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AlbumEditState } from '@shared/api'
-import { CASSETTE_DESIGNS } from '@shared/cassettes'
+import { CASSETTE_DESIGNS, type CassetteDesign } from '@shared/cassettes'
 import { SPINE_ASPECT } from '@shared/rack'
-import { CSS_MAX, spineTextStyle, type SpineStyle } from '@shared/spineStyle'
+import { spineTextStyle, type SpineStyle } from '@shared/spineStyle'
 import { cassetteFiles } from './cassetteDesign'
-import { backgroundPosition, cssError, initialForm, offsetFromDrag, pickCover, resetForm, toSave, type EditForm } from './editForm'
+import { backgroundPosition, effectiveTitle, initialForm, offsetFromDrag, pickCover, pickSpineColor, pickInk, resetForm, toSave, type EditForm } from './editForm'
+import Dropdown from './Dropdown'
+import DesignPager from './DesignPager'
+import SpineTitle from './SpineTitle'
+import { customInkSeed, previewColors } from './previewColors'
 import fontUrl from '@assets/playlist/fonts/Montserrat-VariableFont_wght.ttf?url'
+import './RackView.css'
 import './EditView.css'
 
 const urls = import.meta.glob<string>('@assets/png/cassette-*.png', { query: '?url', import: 'default', eager: true })
@@ -25,7 +30,7 @@ export default function EditView() {
   useEffect(() => {
     const apply = (s: AlbumEditState | null): void => {
       if (!s) return
-      setState(s); setForm(initialForm(s)); setPicked(null); setError('')
+      setState(s); setForm(() => initialForm(s)); setPicked(null); setError('')
     }
     let pushed = false // a retarget push is newer than the initial fetch
     void window.retro.getAlbumEdit().then((s) => { if (!pushed) apply(s) })
@@ -34,21 +39,22 @@ export default function EditView() {
   }, [])
 
   if (!state || !form) return <div className="ed" />
-  const set = (p: Partial<EditForm>): void => setForm({ ...form, ...p })
-  const setStyle = (patch: SpineStyle): void => {
-    const next = { ...form.spineStyle, ...patch }
+  const set = (p: Partial<EditForm>): void => setForm((f) => f ? { ...f, ...p } : f)
+  const setStyle = (patch: SpineStyle | ((style: SpineStyle) => SpineStyle)): void => setForm((f) => {
+    if (!f) return f
+    const next = { ...f.spineStyle, ...(typeof patch === 'function' ? patch(f.spineStyle ?? {}) : patch) }
     if (!next.bold) delete next.bold
     if (!next.italic) delete next.italic
     if (!next.underline) delete next.underline
     if (next.align === 'center') delete next.align
     if (next.size === 'medium') delete next.size
     if (!next.css) delete next.css
-    set({ spineStyle: Object.keys(next).length ? next : undefined })
-  }
+    return { ...f, spineStyle: Object.keys(next).length ? next : undefined }
+  })
   const cover = picked ?? (form.clearCover ? state.defaultCover : state.cover)
-  const ink = form.ink ?? '#f4f4f0'
-  const text = form.text.trim() || state.defaultText
-  const styleError = cssError(form.spineStyle?.css ?? '')
+  const text = effectiveTitle(form.text, state.defaultText)
+  const { bg, ink } = previewColors({ ...form, text }, !!cover)
+  const inkSeed = customInkSeed({ ...form, text }, !!cover)
 
   const drag = (e: React.PointerEvent): void => {
     const box = coverRef.current!.getBoundingClientRect()
@@ -57,16 +63,15 @@ export default function EditView() {
   const pick = async (): Promise<void> => {
     try {
       const r = await window.retro.pickAlbumCover()
-      if (r) { setPicked(r.dataUrl); setForm(pickCover(form, r.token)); setError('') }
+      if (r) { setPicked(r.dataUrl); setForm((f) => f ? pickCover(f, r.token) : f); setError('') }
     } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
   }
   const save = async (): Promise<void> => {
-    if (styleError) return
     setBusy(true)
     try { await window.retro.saveAlbumEdit(toSave(state, form)); window.retro.closeAlbumEdit() }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); setBusy(false) }
   }
-  const spineBg = form.solid || !cover ? form.spineColor : `url("${cover}") ${backgroundPosition(form.spineOffset)} / auto 100% no-repeat`
+  const spineBg = form.spineMode === 'solid' || !cover ? bg : `url("${cover}") ${backgroundPosition(form.spineOffset)} / auto 100% no-repeat`
 
   return (
     <div className="ed">
@@ -89,8 +94,10 @@ export default function EditView() {
         <div className="ed-move">← move →</div>
       </div>
 
-      <div className="ed-spine" style={{ width: STRIP_W * 1.4, background: spineBg, color: ink }}>
-        <span style={spineTextStyle(styleError ? { ...form.spineStyle, css: undefined } : form.spineStyle)}>{text}</span>
+      <div className="ed-spine rk">
+        <div className="rk-spine" style={{ width: STRIP_W, height: COVER, ['--sw' as string]: `${STRIP_W}px`, background: spineBg, color: ink }}>
+          <span className="rk-spine-text" style={spineTextStyle(form.spineStyle)}><SpineTitle text={text} /></span>
+        </div>
       </div>
 
       <div className="ed-right">
@@ -99,84 +106,73 @@ export default function EditView() {
           <span>Change album cover</span>
         </div>
         {error && <div className="ed-error">{error}</div>}
+        <div className="ed-row ed-colour-row" role="group" aria-label="Spine colour">
+          <span className="ed-colour-label">Spine colour</span>
+          <div className="ed-segments">
+            <button type="button" className="ed-segment" aria-pressed={form.spineMode === 'cover'} onClick={() => set({ spineMode: 'cover' })}>Cover</button>
+            <button type="button" className="ed-segment" aria-pressed={form.spineMode === 'solid'} onClick={() => set({ spineMode: 'solid' })}>Solid colour</button>
+          </div>
+          <Swatch label="Pick spine colour" value={form.spineColor} onChange={(v) => setForm((f) => f ? pickSpineColor(f, v) : f)} />
+          <span className="ed-hex">{form.spineColor}</span>
+        </div>
+        <div className="ed-row ed-colour-row" role="group" aria-label="Font colour">
+          <span className="ed-colour-label">Font colour</span>
+          <div className="ed-segments">
+            <button type="button" className="ed-segment" aria-pressed={!form.ink} onClick={() => setForm((f) => f ? pickInk(f, null) : f)}>Auto</button>
+            <button type="button" className="ed-segment" aria-pressed={!!form.ink} onClick={() => setForm((f) => f ? pickInk(f, inkSeed) : f)}>Custom</button>
+          </div>
+          <Swatch label="Pick font colour" value={inkSeed} onChange={(v) => setForm((f) => f ? pickInk(f, v) : f)} />
+          <span className="ed-hex">{inkSeed}</span>
+        </div>
         <label className="ed-row">
-          <input type="checkbox" checked={form.solid} onChange={(e) => set({ solid: e.target.checked })} />
-          <span>Solid spine colour</span>
-          <Swatch value={form.spineColor} onChange={(v) => set({ spineColor: v, solid: true })} />
-        </label>
-        <div className="ed-row">
-          <span className="ed-gap" />
-          <span>Spine font colour</span>
-          <Swatch value={ink} onChange={(v) => set({ ink: v })} />
-          <button type="button" className="ed-small" disabled={!form.ink} onClick={() => set({ ink: null })}>Auto</button>
-        </div>
-        <div className="ed-row">
-          <span className="ed-gap" />
-          <span>Spine text</span>
+          <span>Title</span>
           <input className="ed-text" type="text" maxLength={200} placeholder={state.defaultText} value={form.text} onChange={(e) => set({ text: e.target.value })} />
-        </div>
+        </label>
+        <div className="ed-hint">Tip: &lt;b&gt;, &lt;i&gt;, &lt;u&gt;, &lt;span style="color:#f00"&gt; work in the title.</div>
         <div className="ed-style-row" aria-label="Spine text formatting">
           <span className="ed-style-label">Style</span>
           <div className="ed-segments">
             {(['bold', 'italic', 'underline'] as const).map((key) => (
-              <button key={key} type="button" className="ed-segment" aria-label={key} aria-pressed={!!form.spineStyle?.[key]} onClick={() => setStyle({ [key]: !form.spineStyle?.[key] })}>
+              <button key={key} type="button" className="ed-segment" aria-label={key} aria-pressed={!!form.spineStyle?.[key]} onClick={() => setStyle((style) => ({ [key]: !style[key] }))}>
                 {key === 'bold' ? <b>B</b> : key === 'italic' ? <i>I</i> : <u>U</u>}
               </button>
             ))}
           </div>
         </div>
-        <div className="ed-style-row" aria-label="Spine text alignment">
-          <span className="ed-style-label">Align</span>
-          <div className="ed-segments">
-            {(['start', 'center', 'end'] as const).map((align, i) => (
-              <button key={align} type="button" className="ed-segment" aria-pressed={(form.spineStyle?.align ?? 'center') === align} onClick={() => setStyle({ align })}>
-                {(['Top', 'Middle', 'Bottom'] as const)[i]}
-              </button>
-            ))}
-          </div>
+        <div className="ed-dropdowns">
+          <Dropdown label="Align" value={form.spineStyle?.align ?? 'center'} options={[{ value: 'start', label: 'Top' }, { value: 'center', label: 'Middle' }, { value: 'end', label: 'Bottom' }]} onChange={(align) => setStyle({ align })} />
+          <Dropdown label="Size" value={form.spineStyle?.size ?? 'medium'} options={[{ value: 'small', label: 'S' }, { value: 'medium', label: 'M' }, { value: 'large', label: 'L' }]} onChange={(size) => setStyle({ size })} />
         </div>
-        <div className="ed-style-row" aria-label="Spine text size">
-          <span className="ed-style-label">Size</span>
-          <div className="ed-segments">
-            {(['small', 'medium', 'large'] as const).map((size, i) => (
-              <button key={size} type="button" className="ed-segment" aria-label={size} aria-pressed={(form.spineStyle?.size ?? 'medium') === size} onClick={() => setStyle({ size })}>
-                {(['S', 'M', 'L'] as const)[i]}
-              </button>
-            ))}
-          </div>
-        </div>
-        <label className="ed-style-row">
-          <span className="ed-style-label">CSS</span>
-          <input className="ed-text" type="text" maxLength={CSS_MAX} placeholder="letter-spacing: 2px" value={form.spineStyle?.css ?? ''} aria-invalid={!!styleError} onChange={(e) => setStyle({ css: e.target.value })} />
-        </label>
-        {styleError && <div className="ed-error" role="alert">{styleError}</div>}
         <div className="ed-label ed-designs-label">Cassette design</div>
-        <div className="ed-designs">
-          {CASSETTE_DESIGNS.map((d) => {
-            const f = cassetteFiles(d)
+        <DesignPager
+          designs={[...CASSETTE_DESIGNS]}
+          value={form.design}
+          onSelect={(design) => set({ design: design as CassetteDesign })}
+          renderTile={(design) => {
+            const f = cassetteFiles(design as CassetteDesign)
             return (
-              <button type="button" key={d} aria-label={d} className={`ed-design${form.design === d ? ' sel' : ''}`} onClick={() => set({ design: d })}>
+              <>
                 {[f.base, f.mid, f.reel].map((p) => <img key={p} src={urlFor(p.replace('png/', ''))} alt="" draggable={false} />)}
-              </button>
+              </>
             )
-          })}
-        </div>
+          }}
+        />
       </div>
 
       <div className="ed-actions">
-        <button type="button" className="ed-btn ed-reset" disabled={busy} onClick={() => { setForm(resetForm(form)); setPicked(null); setError('') }}>Reset</button>
+        <button type="button" className="ed-btn ed-reset" disabled={busy} onClick={() => { setForm((f) => f ? resetForm(f, state.defaultText) : f); setPicked(null); setError('') }}>Reset</button>
         <button type="button" className="ed-btn" disabled={busy} onClick={() => window.retro.closeAlbumEdit()}>Cancel</button>
-        <button type="button" className="ed-btn" disabled={busy || !!styleError} onClick={save}>Save</button>
+        <button type="button" className="ed-btn" disabled={busy} onClick={save}>Save</button>
       </div>
     </div>
   )
 }
 
 /** Round swatch over a hidden native colour input. */
-function Swatch({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+function Swatch({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   return (
     <span className="ed-swatch" style={{ background: value }}>
-      <input type="color" value={value} onChange={(e) => onChange(e.target.value)} />
+      <input type="color" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} />
     </span>
   )
 }

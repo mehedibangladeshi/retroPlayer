@@ -29,6 +29,12 @@ test('parseAlbumCustom rejects path-like cover names and caps text', () => {
   assert.equal(parseAlbumCustom(null), undefined)
 })
 
+test('parseAlbumCustom drops markup-only title and caps the raw title text', () => {
+  assert.equal(parseAlbumCustom({ text: ' <b></b> ' }), undefined)
+  const raw = '<b>' + 'x'.repeat(205) + '</b>'
+  assert.equal(parseAlbumCustom({ text: raw })?.text, raw.trim().slice(0, 200))
+})
+
 test('parseAlbumCustom keeps valid spine style fields and drops invalid or unsafe ones', () => {
   assert.deepEqual(parseAlbumCustom({ spineStyle: { bold: true, italic: 'yes', align: 'end', size: 'huge', css: ' COLOR: #ABCDEF; letter-spacing: 2px ' } }), {
     spineStyle: { bold: true, align: 'end', css: 'color: #abcdef; letter-spacing: 2px' }

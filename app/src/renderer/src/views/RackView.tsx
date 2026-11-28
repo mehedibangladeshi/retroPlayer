@@ -7,6 +7,8 @@ import { SHADE } from '@shared/shade'
 import { cassetteCount } from './rackCount'
 import { SPINE_ASPECT, type RackState } from '@shared/rack'
 import { spineTextStyle } from '@shared/spineStyle'
+import { plainTitle } from '@shared/titleMarkup'
+import SpineTitle from './SpineTitle'
 import { moveDir } from './rackOrder'
 import { dragGhostBox } from './rackDrag'
 import { PREVIEW_DELAY_MS, spineClick, spineKey } from './rackClick'
@@ -217,7 +219,7 @@ export default function RackView() {
             <button
               type="button"
               className={`rk-spine${gap === i ? ' drop-before' : ''}${gap === i + 1 && i === rack.spines.length - 1 ? ' drop-after' : ''}${previewDir === s.dir ? ' previewing' : ''}${rack.nowPlaying === s.dir ? ' playing' : ''}`}
-              aria-label={s.text}
+              aria-label={plainTitle(s.text)}
               data-index={i}
               data-dir={s.dir}
               draggable={custom}
@@ -228,7 +230,7 @@ export default function RackView() {
               onKeyDown={(e) => onSpineKey(e, s.dir)}
               onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); closePreview(); window.retro.rackMenu(s.dir) }}
             >
-              <span className="rk-spine-text" style={spineTextStyle(s.style)}>{s.text}</span>
+              <span className="rk-spine-text" style={spineTextStyle(s.style)}><SpineTitle text={s.text} /></span>
             </button>
             {/* Sibling of the spine (a button can't nest in a button), so its clicks never reach the spine's preview/play/drag. */}
             <button

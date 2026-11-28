@@ -1,10 +1,11 @@
 import type { AlbumEditSave, AlbumEditState } from '../../../shared/api'
 import type { CassetteDesign } from '../../../shared/cassettes'
-import { CSS_MAX, sanitizeCss, type SpineStyle } from '@shared/spineStyle'
+import type { SpineStyle } from '@shared/spineStyle'
+import { plainTitle } from '@shared/titleMarkup'
 
 export interface EditForm {
   design: CassetteDesign
-  solid: boolean // spine is a solid colour instead of the cover crop
+  spineMode: 'cover' | 'solid'
   spineColor: string
   ink: string | null // null = automatic
   text: string
@@ -16,7 +17,7 @@ export interface EditForm {
 
 const defaultForm = (design: CassetteDesign): EditForm => ({
   design,
-  solid: false,
+  spineMode: 'cover',
   spineColor: '#c0392b',
   ink: null,
   text: '',
@@ -28,32 +29,35 @@ const defaultForm = (design: CassetteDesign): EditForm => ({
 
 export const initialForm = (s: AlbumEditState): EditForm => ({
   ...defaultForm(s.design ?? 'red'),
-  solid: !!s.custom.spineColor,
-  spineColor: s.custom.spineColor ?? '#c0392b',
-  ink: s.custom.ink ?? null,
-  text: s.custom.text ?? '',
+  spineMode: s.custom.spineColor !== undefined ? 'solid' : 'cover',
+  spineColor: (s.custom.spineColor ?? '#c0392b').toLowerCase(),
+  ink: s.custom.ink ? s.custom.ink.toLowerCase() : null,
+  text: s.custom.text ?? s.defaultText,
   spineOffset: s.custom.spineOffset ?? 0.5,
   spineStyle: s.custom.spineStyle ? { ...s.custom.spineStyle } : undefined,
 })
 
-export const resetForm = (form: EditForm): EditForm => ({ ...defaultForm(form.design), clearCover: true })
+export const resetForm = (form: EditForm, defaultText = ''): EditForm => ({ ...defaultForm(form.design), text: defaultText, clearCover: true })
 
 export const pickCover = (form: EditForm, token: string): EditForm => ({ ...form, token, clearCover: false })
 
+// One update keeps a colour pick from being lost behind a separate mode toggle.
+export const pickSpineColor = (form: EditForm, hex: string): EditForm => ({ ...form, spineColor: hex.toLowerCase(), spineMode: 'solid' })
+
+export const pickInk = (form: EditForm, hex: string | null): EditForm => ({ ...form, ink: hex ? hex.toLowerCase() : null })
+
+/** Match main's rejection of titles that contain markup but no visible text. */
+export const effectiveTitle = (text: string, defaultText: string): string => plainTitle(text).trim() ? text.trim() : defaultText
+
 /** Never includes custom.cover: a new cover goes only as coverToken. */
 export function toSave(s: AlbumEditState, f: EditForm): AlbumEditSave {
-  const text = f.text.trim()
+  const text = effectiveTitle(f.text, s.defaultText).trim()
   const custom: AlbumEditSave['custom'] = { spineOffset: f.spineOffset }
-  if (f.solid) custom.spineColor = f.spineColor
-  if (f.ink) custom.ink = f.ink
-  if (text) custom.text = text
+  if (f.spineMode === 'solid') custom.spineColor = f.spineColor.toLowerCase()
+  if (f.ink) custom.ink = f.ink.toLowerCase()
+  if (text && text !== s.defaultText.trim()) custom.text = text.slice(0, 200)
   if (f.spineStyle && Object.keys(f.spineStyle).length) custom.spineStyle = { ...f.spineStyle }
   return { dir: s.dir, design: f.design, custom, ...(f.token ? { coverToken: f.token } : {}), ...(f.clearCover ? { clearCover: true } : {}) }
-}
-
-export function cssError(css: string): string | null {
-  if (css.length > CSS_MAX) return `CSS must be ${CSS_MAX} characters or fewer.`
-  return sanitizeCss(css) === null ? 'Use supported CSS text properties and safe values only.' : null
 }
 
 /** Strip left edge in px -> offset 0..1 (0.5 when the strip fills the cover). */
