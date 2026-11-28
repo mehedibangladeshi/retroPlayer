@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>J-Flap Editors and Lyrics</title>
+<style>
+:root{
+  --chrome:#1b2a33; --chrome2:#2c2f38; --text:#e8e8ec; --muted:#a8a8a0;
+  --paper:#e0e0e0; --ink:#2a2824; --ink-soft:#6b675f;
+  --accent:#e0709a; --warn:#d98a1c; --danger:#c2412d;
+  --btn-bg:rgba(20,16,12,.7); --btn-fg:#f1e3c8; --btn-bd:rgba(255,255,255,.5);
+  --w:520px;
+  font-family:'Liberation Sans',sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:#0e1519;color:var(--text);font-size:14px;min-height:100vh}
+button{font:inherit;cursor:pointer}
+:focus-visible{outline:2px solid #f1e3c8;outline-offset:2px}
+.page :focus-visible{outline-color:var(--ink)}
+
+/* state switcher (outside the app) */
+.switch{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;padding:12px 16px;background:#0a1013;border-bottom:1px solid #26343d}
+.switch b{color:var(--muted);font-weight:400;font-size:11px;letter-spacing:.14em;text-transform:uppercase}
+.switch .grp{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.sw{background:#16222a;color:var(--text);border:1px solid #33454f;border-radius:3px;padding:5px 10px;font-size:12px}
+.sw[aria-pressed=true]{background:var(--text);color:#111}
+.switch label{font-size:12px;color:var(--text);display:flex;gap:6px;align-items:center}
+
+.stage{display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:0;padding:28px 16px 48px}
+
+/* album window */
+.album{width:var(--w);background:linear-gradient(160deg,var(--chrome),var(--chrome2));border:1px solid #000;border-radius:6px;box-shadow:0 18px 40px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.08);padding:14px 14px 0;position:relative;z-index:2}
+.titlebar{display:flex;justify-content:space-between;align-items:center;height:22px;margin-bottom:10px;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+.rbtn{width:24px;height:24px;border-radius:50%;background:var(--btn-bg);color:var(--btn-fg);border:1px solid var(--btn-bd);display:inline-grid;place-items:center;padding:0;font-size:13px;line-height:1}
+.rbtn:hover{background:rgba(60,45,30,.85)}
+.rbtn:active{transform:translateY(1px)}
+.view{width:calc(var(--w) - 30px);height:calc(var(--w) - 30px);position:relative;overflow:hidden}
+.cover{display:grid;place-items:center}
+.cover .art{width:80%;aspect-ratio:1;border:2px solid #f4efe4;box-shadow:0 0 0 1px #000,0 10px 30px rgba(0,0,0,.6);
+  background:radial-gradient(circle at 70% 28%,#ffd89b 0 9%,transparent 10%),linear-gradient(180deg,#3b2a5a 0%,#c4577f 55%,#f2a65a 100%);position:relative}
+.cover .art::after{content:"";position:absolute;inset:auto 0 0 0;height:34%;background:linear-gradient(160deg,#1a1230 0 40%,transparent 41%),linear-gradient(200deg,#251a40 0 50%,#120c22 51%)}
+.cover .art span{position:absolute;left:8%;top:8%;z-index:2;font-size:13px;letter-spacing:.2em;text-transform:uppercase;color:#fff3dc;text-shadow:0 1px 2px #0008}
+
+/* lyrics */
+.lyrics{background:var(--paper);color:var(--ink);display:flex;flex-direction:column;border:2px solid #f4efe4;box-shadow:inset 0 0 0 1px #0003;
+  background-image:repeating-linear-gradient(0deg,transparent 0 27px,rgba(0,0,0,.035) 27px 28px)}
+.lyrics header{padding:16px 22px 10px;border-bottom:1px solid rgba(0,0,0,.25);flex:none}
+.lyrics h2{margin:0;font-size:20px;letter-spacing:.01em}
+.lyrics header p{margin:3px 0 0;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-soft)}
+.lscroll{position:relative;flex:1;min-height:0}
+.lscroll::before,.lscroll::after{content:"";position:absolute;left:0;right:0;height:22px;z-index:2;pointer-events:none;opacity:0;transition:opacity .2s}
+.lscroll::before{top:0;background:linear-gradient(var(--paper),transparent)}
+.lscroll::after{bottom:0;background:linear-gradient(transparent,var(--paper))}
+.lscroll.t::before,.lscroll.b::after{opacity:1}
+.ltext{height:100%;overflow:auto;padding:14px 22px 28px;font-family:Georgia,'Liberation Serif',serif;font-size:16px;line-height:28px;white-space:pre-line;scrollbar-color:#8a8678 transparent}
+.lempty{flex:1;display:grid;place-content:center;text-align:center;gap:6px}
+.lempty strong{font-size:17px}.lempty small{color:var(--ink-soft);font-size:12px}
+.lempty .ic{font-size:30px;opacity:.4;letter-spacing:.2em}
+
+/* tabs */
+.tabs{display:flex;justify-content:center;gap:10px;height:52px;align-items:flex-end;margin-top:8px}
+.tab{width:104px;height:30px;border-radius:5px 5px 0 0;border:1px solid #000;border-bottom:0;background:linear-gradient(#3a3d46,#23262d);color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.12em;box-shadow:inset 0 1px 0 rgba(255,255,255,.15);transition:transform .12s,color .12s}
+.tab:hover{color:var(--text)}
+.tab[aria-selected=true]{color:#111;background:linear-gradient(#f1e3c8,#cdbd9e);height:36px;box-shadow:inset 0 1px 0 #fff8,0 0 12px rgba(241,227,200,.25)}
+
+/* flap */
+.flap{width:var(--w);margin-left:-6px;position:relative;z-index:1;transform-origin:left center;transition:transform .35s cubic-bezier(.3,.7,.2,1),opacity .25s}
+.flap[hidden]{display:none}
+.page{width:100%;aspect-ratio:1;background:var(--paper);color:var(--ink);border:5px solid var(--accent);box-shadow:6px 8px 26px rgba(0,0,0,.5),inset 0 0 40px rgba(0,0,0,.08);position:relative;overflow:hidden;display:flex;flex-direction:column}
+.pagebar{display:flex;justify-content:space-between;align-items:center;padding:8px 14px 0;font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-soft);flex:none}
+.pbody{flex:1;min-height:0;padding:10px 18px 14px;display:flex;flex-direction:column;gap:10px}
+.page .rbtn{background:var(--btn-bg)}
+.actions{display:flex;gap:10px;align-items:center;justify-content:flex-end;flex:none}
+.btn{border:1px solid var(--ink);background:transparent;color:var(--ink);padding:7px 16px;border-radius:3px;font-weight:700;font-size:13px}
+.btn.pri{background:var(--ink);color:var(--paper)}
+.btn:disabled{opacity:.35;cursor:not-allowed}
+.btn:not(:disabled):active{transform:translateY(1px)}
+.link{background:none;border:0;color:var(--ink);text-decoration:underline;text-underline-offset:3px;padding:2px;font-size:12px}
+
+/* crop */
+.cropwrap{flex:1;min-height:0;position:relative;background:#cfcbc0;overflow:hidden;border:1px solid rgba(0,0,0,.35);touch-action:none;cursor:grab}
+.cropwrap:active{cursor:grabbing}
+.photo{position:absolute;left:0;top:0;transform-origin:0 0;
+  background:radial-gradient(circle at 72% 30%,#fff1c2 0 6%,#ffcf7a 7% 12%,transparent 13%),
+    linear-gradient(172deg,transparent 0 58%,#2f4a3a 59% 74%,#1d3226 75%),
+    linear-gradient(190deg,transparent 0 50%,#4d6a52 51% 64%,transparent 65%),
+    linear-gradient(180deg,#27406b 0%,#7f6fa8 38%,#f0a57c 66%,#f6d79a 100%);}
+.frame{position:absolute;pointer-events:none;border:2px solid #fff;box-shadow:0 0 0 999px rgba(20,16,12,.55)}
+.frame i{position:absolute;background:rgba(255,255,255,.55)}
+.frame i.v{top:0;bottom:0;width:1px}.frame i.h{left:0;right:0;height:1px}
+.zoomrow{display:flex;align-items:center;gap:8px;flex:none}
+.zoomrow input{flex:1;accent-color:var(--accent)}
+.zoomrow .rbtn{width:22px;height:22px}
+.hint{font-size:11px;color:var(--ink-soft);margin:0}
+
+/* text editor */
+.field{display:flex;flex-direction:column;gap:4px}
+.field.grow{flex:1;min-height:0}
+.field label{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-soft);display:flex;justify-content:space-between}
+.field label em{font-style:normal;letter-spacing:.04em;color:var(--ink-soft)}
+.field label em.warn{color:var(--warn);font-weight:700}
+.field label em.max{color:var(--danger);font-weight:700}
+.field input,.field textarea{font:inherit;color:var(--ink);background:#f1efe8;border:1px solid #8a8678;border-radius:2px;padding:9px 10px;box-shadow:inset 0 1px 3px rgba(0,0,0,.15)}
+.field input{font-size:18px;font-family:Georgia,serif}
+.field textarea{flex:1;resize:none;font-family:Georgia,serif;font-size:15px;line-height:1.45}
+.readview h3{font-family:Georgia,serif;font-size:26px;margin:6px 0 8px;line-height:1.15}
+.readview p{font-family:Georgia,serif;font-size:15px;line-height:1.55;margin:0;white-space:pre-wrap;overflow:auto}
+.imgview{flex:1;min-height:0;border:1px solid rgba(0,0,0,.35);position:relative;overflow:hidden}
+.imgview .photo{transform:none}
+
+@media (max-width:1100px){.flap{margin-left:0;margin-top:16px}}
+@media (max-width:560px){:root{--w:calc(100vw - 32px)}.tab{width:30%}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="switch" role="toolbar" aria-label="Mockup state switcher">
+  <b>State</b>
+  <div class="grp">
+    <button class="sw" data-s="art" aria-pressed="false">Album art</button>
+    <button class="sw" data-s="crop" aria-pressed="false">Image editor</button>
+    <button class="sw" data-s="text" aria-pressed="false">Text editor</button>
+    <button class="sw" data-s="lyrics" aria-pressed="false">Lyrics</button>
+  </div>
+  <label><input type="checkbox" id="emptyLy"> Track has no lyrics</label>
+</div>
+
+<main class="stage">
+  <section class="album" aria-label="Album window">
+    <div class="titlebar"><span>Night Radio / Side A</span><button class="rbtn" aria-label="Close album">&times;</button></div>
+    <div id="viewArt" class="view cover"><div class="art"><span>Neon Tides</span></div></div>
+    <div id="viewLy" class="view lyrics" hidden>
+      <header><h2>Paper Lanterns</h2><p>Marlo Vance &middot; Track 3</p></header>
+      <div id="lyFull" class="lscroll t-none"><div class="ltext" id="lyText" tabindex="0" aria-label="Lyrics"></div></div>
+      <div id="lyNone" class="lempty" hidden><div class="ic">&#9835; &#9835; &#9835;</div><strong>No lyrics for this track</strong><small>Lyrics are read from the track's tags</small></div>
+    </div>
+    <div class="tabs" role="tablist" aria-label="Album views">
+      <button class="tab" role="tab" id="tabBox" aria-selected="true">CASSETTE BOX</button>
+      <button class="tab" role="tab" id="tabFlap" aria-selected="false" aria-controls="flap">J-FLAP</button>
+      <button class="tab" role="tab" id="tabLy" aria-selected="false">LYRIC</button>
+    </div>
+  </section>
+
+  <aside class="flap" id="flap" aria-label="J-Flap page" hidden>
+    <div class="page">
+      <div class="pagebar"><span id="pageTag">Page 1 of 3</span><button class="rbtn" aria-label="Fold J-Flap" id="foldBtn">&#8250;</button></div>
+
+      <!-- image crop editor -->
+      <div class="pbody" id="pCrop" hidden>
+        <div class="cropwrap" id="cw" tabindex="0" role="application" aria-label="Crop area. Drag or use arrow keys to move, plus and minus to zoom.">
+          <div class="photo" id="photo"></div>
+          <div class="frame" id="frame"><i class="v" style="left:33.33%"></i><i class="v" style="left:66.66%"></i><i class="h" style="top:33.33%"></i><i class="h" style="top:66.66%"></i></div>
+        </div>
+        <div class="zoomrow">
+          <button class="rbtn" id="zOut" aria-label="Zoom out">&minus;</button>
+          <input type="range" id="zoom" min="100" max="400" value="100" aria-label="Zoom">
+          <button class="rbtn" id="zIn" aria-label="Zoom in">+</button>
+          <button class="link" id="reset">Reset</button>
+        </div>
+        <div class="actions">
+          <button class="link" id="other" style="margin-right:auto">Choose another image</button>
+          <button class="btn" data-cancel>Cancel</button>
+          <button class="btn pri" id="saveImg">Save</button>
+        </div>
+      </div>
+
+      <!-- text editor -->
+      <div class="pbody" id="pText" hidden>
+        <div class="field"><label for="ttl">Title <em id="ttlC">0 / 60</em></label><input id="ttl" maxlength="60" autocomplete="off" placeholder="Liner note title"></div>
+        <div class="field grow"><label for="desc">Description <em id="descC">0 / 600</em></label><textarea id="desc" maxlength="600" placeholder="Recording notes, credits, thanks&hellip;"></textarea></div>
+        <div class="actions"><button class="btn" data-cancel>Cancel</button><button class="btn pri" id="saveTxt" disabled>Save</button></div>
+      </div>
+
+      <!-- read views -->
+      <div class="pbody readview" id="pReadT" hidden>
+        <h3 id="rT"></h3><p id="rD"></p>
+        <div class="actions" style="margin-top:auto"><button class="btn" data-edit="text">Edit</button></div>
+      </div>
+      <div class="pbody" id="pReadI" hidden>
+        <div class="imgview" id="iv"><div class="photo" id="photo2"></div></div>
+        <div class="actions"><button class="btn" data-edit="crop">Edit</button></div>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+const NW=1200,NH=800; // fake photo, natural px
+let view='art', flapOpen=false, flapMode='crop';
+
+/* ---------- lyrics ---------- */
+const lines=["Paper lanterns on the river road,","every window hums a low reply,","I carry all the weight I used to owe","and leave it with the dusk to dry.","","Chorus","Hold the light a little longer,","let the tape run slow and warm,","we were never any stronger","than the quiet before the storm.","","Static in the doorway, small and bright,","you tuned me in from far away,","a half-remembered signal in the night","that never learned the words to stay.","","Chorus","Hold the light a little longer,","let the tape run slow and warm,","we were never any stronger","than the quiet before the storm.","","Bridge","Count the streetlamps one by one,","count the minutes, count the rain,","every ending is a seam","where the morning stitches in again.","","Fold the map along its crease,","trade the compass for a song,","I am learning how to leave in peace","and how to carry on.","","Last Chorus","Hold the light a little longer,","let the tape run slow and warm,","we were never any stronger,","and we were never any less,","than the quiet,","than the quiet,","before the storm."];
+$('lyText').textContent=lines.join("\n");
+const sc=$('lyText'),box=$('lyFull');
+function shadows(){box.classList.toggle('t',sc.scrollTop>4);box.classList.toggle('b',sc.scrollTop+sc.clientHeight<sc.scrollHeight-4)}
+sc.addEventListener('scroll',shadows);
+
+/* ---------- views ---------- */
+function render(){
+  $('viewArt').hidden=view!=='art'; $('viewLy').hidden=view!=='lyrics';
+  const empty=$('emptyLy').checked;
+  $('lyFull').hidden=empty; $('lyNone').hidden=!empty;
+  $('tabBox').setAttribute('aria-selected',view==='art');
+  $('tabLy').setAttribute('aria-selected',view==='lyrics');
+  $('tabFlap').setAttribute('aria-selected',flapOpen);
+  $('flap').hidden=!flapOpen;
+  for(const k of ['pCrop','pText','pReadT','pReadI']) $(k).hidden=true;
+  if(flapOpen) $({crop:'pCrop',text:'pText',readT:'pReadT',readI:'pReadI'}[flapMode]).hidden=false;
+  if(flapOpen&&flapMode==='crop') layoutCrop();
+  if(flapOpen&&flapMode==='readI') layoutRead();
+  document.querySelectorAll('.sw[data-s]').forEach(b=>{const s=b.dataset.s;b.setAttribute('aria-pressed',
+    s==='art'?(view==='art'&&!flapOpen):s==='lyrics'?view==='lyrics':s==='crop'?(flapOpen&&flapMode==='crop'):(flapOpen&&flapMode==='text'))});
+  requestAnimationFrame(shadows);
+}
+$('tabBox').onclick=()=>{view='art';render()};
+$('tabLy').onclick=()=>{view='lyrics';render()};
+$('tabFlap').onclick=()=>{flapOpen=!flapOpen;render()};
+$('foldBtn').onclick=()=>{flapOpen=false;render()};
+$('emptyLy').onchange=()=>{view='lyrics';render()};
+document.querySelectorAll('.sw[data-s]').forEach(b=>b.onclick=()=>{
+  const s=b.dataset.s;
+  if(s==='art'){view='art';flapOpen=false}
+  else if(s==='lyrics'){view='lyrics'}
+  else{flapOpen=true;flapMode=s}
+  render()});
+document.querySelectorAll('[data-cancel]').forEach(b=>b.onclick=()=>{
+  const isImg=flapMode==='crop';
+  if(saved[isImg?'img':'txt'])flapMode=isImg?'readI':'readT'; else flapOpen=false;
+  render()});
+document.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{flapMode=b.dataset.edit;render()});
+const saved={img:null,txt:null};
+
+/* ---------- crop ---------- */
+let V=0,fx=0,fy=0,z=1,ox=0,oy=0; // frame size/pos inside cropwrap, zoom, image offset (relative to frame top-left)
+const cw=$('cw'),photo=$('photo');
+const s0=()=>Math.max(V/NW,V/NH);
+function clamp(){const s=s0()*z;ox=Math.min(0,Math.max(V-NW*s,ox));oy=Math.min(0,Math.max(V-NH*s,oy))}
+function apply(){clamp();const s=s0()*z;
+  Object.assign(photo.style,{width:NW+'px',height:NH+'px',transform:`translate(${fx+ox}px,${fy+oy}px) scale(${s})`});
+  $('zoom').value=Math.round(z*100)}
+function layoutCrop(){
+  const r=cw.getBoundingClientRect(); V=Math.floor(Math.min(r.width,r.height)-24); fx=(r.width-V)/2; fy=(r.height-V)/2;
+  Object.assign($('frame').style,{left:fx+'px',top:fy+'px',width:V+'px',height:V+'px'});
+  if(saved.img){z=saved.img.z;ox=saved.img.ox*V;oy=saved.img.oy*V}else resetCrop(true);
+  apply()}
+function resetCrop(noApply){z=1;const s=s0();ox=(V-NW*s)/2;oy=(V-NH*s)/2;if(!noApply)apply()}
+function setZoom(nz){nz=Math.min(4,Math.max(1,nz));const k=nz/z,c=V/2;ox=c-(c-ox)*k;oy=c-(c-oy)*k;z=nz;apply()}
+let drag=null;
+cw.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,ox,oy};cw.setPointerCapture(e.pointerId)});
+cw.addEventListener('pointermove',e=>{if(!drag)return;ox=drag.ox+e.clientX-drag.x;oy=drag.oy+e.clientY-drag.y;apply()});
+cw.addEventListener('pointerup',()=>drag=null);cw.addEventListener('pointercancel',()=>drag=null);
+cw.addEventListener('wheel',e=>{e.preventDefault();setZoom(z*(e.deltaY<0?1.08:1/1.08))},{passive:false});
+cw.addEventListener('keydown',e=>{const m={ArrowLeft:[20,0],ArrowRight:[-20,0],ArrowUp:[0,20],ArrowDown:[0,-20]}[e.key];
+  if(m){ox+=m[0];oy+=m[1];apply();e.preventDefault()}else if(e.key==='+'||e.key==='=')setZoom(z*1.1);else if(e.key==='-')setZoom(z/1.1)});
+$('zoom').oninput=e=>setZoom(e.target.value/100);
+$('zIn').onclick=()=>setZoom(z*1.15);$('zOut').onclick=()=>setZoom(z/1.15);
+$('reset').onclick=()=>resetCrop();
+$('other').onclick=()=>{$('other').textContent='Choose another image (file picker opens here)';setTimeout(()=>$('other').textContent='Choose another image',1800)};
+$('saveImg').onclick=()=>{saved.img={z,ox:ox/V,oy:oy/V};flapMode='readI';$('pageTag').textContent='Page 1 of 3';render()};
+function layoutRead(){const v=$('iv'),p=$('photo2'),S=Math.min(v.clientWidth,v.clientHeight);
+  const k=S/V||1,s=s0()*z*k; // iv is a smaller square: scale saved crop to it
+  v.style.width=v.style.height=S+'px';v.style.margin='0 auto';
+  Object.assign(p.style,{width:NW+'px',height:NH+'px',transformOrigin:'0 0',transform:`translate(${ox*k}px,${oy*k}px) scale(${s})`})}
+window.addEventListener('resize',()=>{if(flapOpen&&flapMode==='crop'){const sv={z,ox:ox/V,oy:oy/V};layoutCrop();z=sv.z;ox=sv.ox*V;oy=sv.oy*V;apply()}});
+
+/* ---------- text ---------- */
+const ttl=$('ttl'),desc=$('desc');
+function counter(el,out,max){const n=el.value.length,c=$(out);c.textContent=n+' / '+max;c.className=n>=max?'max':n>=max*.9?'warn':''}
+function upd(){counter(ttl,'ttlC',60);counter(desc,'descC',600);$('saveTxt').disabled=!ttl.value.trim()&&!desc.value.trim()}
+ttl.oninput=desc.oninput=upd;upd();
+$('saveTxt').onclick=()=>{saved.txt=1;$('rT').textContent=ttl.value.trim()||'Untitled';$('rD').textContent=desc.value.trim();flapMode='readT';render()};
+
+render();
+</script>
+</body>
+</html>

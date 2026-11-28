@@ -1,0 +1,14 @@
+.dp-pager { flex: none; min-width: 0; color: #1b2a33; font: inherit; }
+.dp-controls { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 12px; }
+.dp-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, auto); min-width: 0; gap: 12px 8px; }
+.dp-tile, .dp-placeholder { min-width: 0; box-sizing: border-box; }
+.dp-tile { display: flex; flex-direction: column; gap: 6px; padding: 4px; border: 2px solid transparent; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.dp-tile.dp-sel { border-color: #1b2a33; }
+.dp-art { position: relative; aspect-ratio: 1172 / 684; width: 100%; }
+.dp-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.dp-name { text-transform: capitalize; align-self: stretch; font-size: 11px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; text-align: center; }
+.dp-row:focus-visible, .dp-tile:focus-visible, .dp-arrow:focus-visible { outline: 2px solid #1b2a33; outline-offset: 2px; }
+.dp-arrow { flex: none; width: 22px; height: 28px; padding: 0; border: 1px solid #a8a8a0; border-radius: 5px; background: #d2d2cb; color: inherit; font: inherit; font-size: 20px; line-height: 1; cursor: pointer; }
+.dp-arrow:hover:not(:disabled) { background: #c5c5be; }
+.dp-arrow:disabled { opacity: 0.4; cursor: default; }
+.dp-indicator { text-align: center; font-size: 11px; color: #6b767c; }

@@ -20,7 +20,7 @@ body { background: transparent; overflow: hidden; }
    Rewind, Play and Forward keep their normal look while nothing is loaded. */
 .cp-btn[aria-label="pause"]:disabled, .cp-btn[aria-label="stop"]:disabled, .cp-btn:active, .cp-btn.pressed, .cp-btn.latched, .cp-btn:not(:disabled):active:hover, .cp-btn.pressed:hover, .cp-btn.latched:hover { filter: var(--key-dark); }
 
-.cp-title { position: absolute; box-sizing: border-box; padding: 0 8px; pointer-events: none; color: #7f2a3c; font-size: 19px; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 30px; text-align: center; }
+.cp-title { position: absolute; box-sizing: border-box; padding: 0 8px; pointer-events: none; font-size: 19px; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 30px; text-align: center; }
 .cp-title.empty { opacity: 0.55; }
 .cp-time { position: absolute; pointer-events: none; text-align: right; color: #a4a6ad; font-size: 13px; line-height: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 

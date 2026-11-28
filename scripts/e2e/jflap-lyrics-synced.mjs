@@ -1,0 +1,92 @@
+// Ticket 12: real tagged fixtures through sidecar → album view; run after pnpm build.
+import { spawn, execFileSync } from 'node:child_process'
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
+import assert from 'node:assert/strict'
+const repo=process.cwd(), root=mkdtempSync('/tmp/jflap12-'), ud=root+'/profile', album=root+'/Album'
+mkdirSync(album)
+const text=Array.from({length:36},(_,i)=>`[${String(Math.floor((i*2+1)/60)).padStart(2,'0')}:${String((i*2+1)%60).padStart(2,'0')}]Copper spool line ${i}`).join('\n')
+execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','anullsrc=r=44100:cl=mono','-t','80','-c:a','flac','-metadata','LYRICS='+text,'-metadata','title=Copper spool','-metadata','artist=Tape tester',album+'/01.flac'])
+execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','anullsrc=r=44100:cl=mono','-t','80','-c:a','flac','-metadata','title=Paper moon','-metadata','artist=Second tester',album+'/02.flac'])
+mkdirSync(ud+'-dev')
+writeFileSync(ud+'-dev/rack.json',JSON.stringify({sort:'recent',entries:[{dir:album,text:'Album',image:null,bg:'#333333',ink:'#ffffff',lastUsed:1}]}))
+writeFileSync(ud+'-dev/settings.json',JSON.stringify({session:{path:album+'/01.flac',album,index:0,positionMs:0}}))
+const electron=execFileSync('node',['-e','console.log(require("electron"))'],{cwd:repo+'/app'}).toString().trim()
+const child=spawn(electron,['.','--inspect=9425','--remote-debugging-port=9424','--user-data-dir='+ud,'--ozone-platform=x11'],{cwd:repo+'/app',stdio:['ignore','pipe','pipe']})
+let logs='';child.stderr.on('data',b=>logs+=b);child.stdout.on('data',b=>logs+=b)
+const sleep = ms=>new Promise(r=>setTimeout(r,ms)), sockets=[]
+async function wait(fn) { for(let i=0;i<120;i++){const v=await fn();if(v)return v;await sleep(100)}throw Error('timeout '+logs.slice(-1800)) }
+const pages = ()=>fetch('http://localhost:9424/json/list').then(r=>r.json()).catch(()=>[])
+async function connect(page){const ws=new WebSocket(page.webSocketDebuggerUrl);sockets.push(ws);await new Promise(r=>ws.addEventListener('open',r));let id=0;const pending=new Map();ws.addEventListener('message',m=>{const d=JSON.parse(m.data);pending.get(d.id)?.(d)});const call=(method,params={})=>new Promise(r=>{pending.set(++id,r);ws.send(JSON.stringify({id,method,params}))});const ev=async expression=>{const r=await call('Runtime.evaluate',{expression:'(async()=>{return ('+expression+')})()',awaitPromise:true,returnByValue:true});if(r.result?.exceptionDetails)throw Error(JSON.stringify(r));return r.result?.result?.value};return {ev,call: async (method,params) => method === 'Browser.getWindowForTarget' ? {result:{bounds:await ev('({left:window.screenX,top:window.screenY,width:window.outerWidth,height:window.outerHeight})')}} : call(method,params)}}
+
+try {
+const al=await connect(await wait(async()=>(await pages()).find(p=>p.url.endsWith('#album'))))
+const pl=await connect(await wait(async()=>(await pages()).find(p=>p.type==='page'&&!p.url.includes('#'))))
+await wait(()=>al.ev(`document.querySelectorAll('.al-tab').length===3`))
+await al.ev(`Array.from(document.querySelectorAll('.al-tab')).find(b=>b.textContent==='Lyric').click()`)
+await wait(()=>al.ev(`document.querySelector('.al-lyrics-sync')!==null`))
+assert.equal(await al.ev(`document.querySelectorAll('.al-lyric-line').length`),36)
+assert.equal(await al.ev(`document.querySelector('.al-lyric-line.cur')!==null`),false)
+const centered=()=>al.ev(`(()=>{const a=document.querySelector('.al-lyric-line.cur').getBoundingClientRect(),b=document.querySelector('.al-lyrics-sync').getBoundingClientRect();return Math.abs(a.top+a.height/2-b.top-b.height/2)})()`)
+await al.call('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]})
+for (const [positionMs,index] of [[1500,0],[71500,35]]) {
+ await al.ev(`window.retro.send({v:1,type:'seek',positionMs:${positionMs}})`)
+ await wait(()=>al.ev(`document.querySelector('.al-lyric-line.cur')?.textContent==='Copper spool line ${index}'`))
+ assert.ok(await centered()<3,'edge cue centred with reduced motion')
+}
+await al.call('Emulation.setEmulatedMedia',{features:[]})
+await al.ev(`(()=>{globalThis.events=[];window.retro.onEvent(e=>events.push(e));window.retro.send({v:1,type:'seek',positionMs:21500});return true})()`)
+await wait(()=>al.ev(`document.querySelector('.al-lyric-line.cur')?.textContent==='Copper spool line 10'`))
+await sleep(800)
+assert.ok(await centered()<3,'current line centred')
+assert.equal(await al.ev(`document.querySelectorAll('.al-lyric-line.past').length`),10)
+assert.equal(await al.ev(`getComputedStyle(document.querySelector('.al-lyric-line.past')).color`),'rgb(81, 84, 94)')
+await al.call('Page.bringToFront');await al.call('Emulation.setFocusEmulationEnabled',{enabled:true})
+await al.ev(`document.querySelector('.al-lyrics-sync').focus()`)
+await al.call('Input.dispatchKeyEvent',{type:'keyDown',key:'End',code:'End',windowsVirtualKeyCode:35})
+await al.call('Input.dispatchKeyEvent',{type:'keyUp',key:'End',code:'End',windowsVirtualKeyCode:35})
+await wait(()=>al.ev(`!!document.querySelector('.al-lyrics-follow')`))
+await sleep(500)
+assert.ok(await centered()>20,'manual keyboard scroll suspends follow')
+await al.ev(`document.querySelector('.al-lyrics-follow').click()`)
+await sleep(800)
+assert.ok(await centered()<3,'Follow resumes centring')
+assert.equal(await al.ev(`!!document.querySelector('.al-lyrics-follow')`),false,'programmatic scroll keeps follow')
+// Hold the actual engine so a seek cannot acknowledge. Highlight must wait for its event.
+const enginePid=Number(execFileSync('pgrep',['-P',String(child.pid),'-x','engine-sidecar']).toString().trim())
+process.kill(enginePid,'SIGSTOP')
+try {
+ await al.ev(`document.querySelectorAll('.al-lyric-line')[4].click()`)
+ await sleep(250)
+ assert.equal(await al.ev(`document.querySelector('.al-lyric-line.cur').textContent`),'Copper spool line 10','seek must wait for engine')
+} finally { process.kill(enginePid,'SIGCONT') }
+await wait(()=>al.ev(`events.filter(e=>e.type==='state').at(-1)?.positionMs<=9000`))
+const reached=await al.ev(`events.filter(e=>e.type==='state').at(-1).positionMs`)
+assert.ok(reached>=8800&&reached<=9000)
+const reachedLine='Copper spool line '+Math.floor((reached-1000)/2000)
+assert.equal(await al.ev(`document.querySelector('.al-lyric-line.cur').textContent`),reachedLine)
+await sleep(400)
+assert.equal(await al.ev(`document.querySelector('.al-lyric-line.cur').textContent`),reachedLine,'pause has no lyric clock')
+// A real wheel suspends follow, independent of programmatic scroll events.
+const point=await al.ev(`(()=>{const b=document.querySelector('.al-lyrics-sync').getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}})()`)
+await al.call('Input.dispatchMouseEvent',{type:'mouseWheel',...point,deltaX:0,deltaY:120})
+await wait(()=>al.ev(`!!document.querySelector('.al-lyrics-follow')`))
+await al.ev(`document.querySelectorAll('.al-lyric-line')[2].click()`)
+await wait(()=>al.ev(`events.filter(e=>e.type==='state').at(-1)?.positionMs<=5000`))
+const backwards=await al.ev(`events.filter(e=>e.type==='state').at(-1).positionMs`)
+assert.ok(backwards>=4800&&backwards<=5000)
+assert.equal(await al.ev(`document.querySelector('.al-lyric-line.cur').textContent`),'Copper spool line '+Math.floor((backwards-1000)/2000))
+assert.equal(await al.ev(`!!document.querySelector('.al-lyrics-follow')`),false)
+const shot=await al.call('Page.captureScreenshot',{format:'png'});writeFileSync(root+'/lyrics-synced.png',Buffer.from(shot.result.data,'base64'))
+await al.ev(`window.retro.send({v:1,type:'play'})`)
+await wait(()=>al.ev(`events.some(e=>e.type==='position')`))
+await al.ev(`window.retro.send({v:1,type:'pause'})`)
+await wait(()=>al.ev(`events.filter(e=>e.type==='state').at(-1)?.status==='paused'`))
+const paused=await al.ev(`document.querySelector('.al-lyric-line.cur')?.textContent`)
+await sleep(500)
+assert.equal(await al.ev(`document.querySelector('.al-lyric-line.cur')?.textContent`),paused)
+await al.ev(`window.retro.send({v:1,type:'stop'})`)
+await wait(()=>al.ev(`!document.querySelector('.al-lyric-line.cur')`))
+await pl.ev(`window.retro.send({v:1,type:'playIndex',index:1})`)
+await wait(()=>al.ev(`!!document.querySelector('.al-lyrics-empty')`))
+console.log('PASS real LRC protocol, current/past/centred, keyboard+wheel suspend, Follow, authorized seek/backwards, pause/play position events, stop and track reset; PROFILE '+root)
+} finally {for(const ws of sockets)ws.close();child.kill()}

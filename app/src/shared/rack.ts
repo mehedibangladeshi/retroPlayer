@@ -1,3 +1,4 @@
+import type { FlapPage } from './jFlap'
 import type { CassetteDesign } from './cassettes'
 import type { SpineStyle } from './spineStyle'
 
@@ -13,12 +14,26 @@ export interface Spine {
 }
 /** User overrides for one album; every field optional. */
 export interface AlbumCustom {
+  accent?: string // explicit J-Flap accent; absent follows the effective cover
+  pages?: FlapPage[]
   cover?: string // file name inside userData/covers/ (never a path)
   spineOffset?: number // 0..1; 0.5 = centred
   spineColor?: string // '#rrggbb': solid spine, no image
   ink?: string // '#rrggbb' text colour
   text?: string // spine text override
   spineStyle?: SpineStyle
+}
+/** Album Edit replaces this scope on Save; absent fields clear previous overrides (Reset). */
+export const ALBUM_EDIT_FIELDS = ['cover', 'spineOffset', 'spineColor', 'ink', 'text', 'spineStyle'] as const
+export type AlbumEditCustom = Pick<AlbumCustom, typeof ALBUM_EDIT_FIELDS[number]>
+
+/** Explicit allowlist: future customization belongs to its own editor. */
+export function albumEditCustom(custom: AlbumCustom): AlbumEditCustom {
+  const scoped: AlbumEditCustom = {}
+  for (const key of ALBUM_EDIT_FIELDS) {
+    if (custom[key] !== undefined) Object.assign(scoped, { [key]: custom[key] })
+  }
+  return scoped
 }
 export interface RackState {
   sort: SortMode

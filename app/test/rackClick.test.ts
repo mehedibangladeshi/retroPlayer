@@ -1,6 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { PREVIEW_DELAY_MS, spineClick, spineKey } from '../src/renderer/src/views/rackClick.ts'
+import { rowClickAction } from '../src/renderer/src/views/rowKeys.ts'
+
+test('rowClickAction: preview rows select on a single click and play on a double-click', () => {
+  assert.deepEqual(rowClickAction(1, 2), { type: 'select', index: 2 })
+  assert.deepEqual(rowClickAction(2, 2), { type: 'play', index: 2 })
+  assert.deepEqual(rowClickAction(0, 2), { type: 'select', index: 2 })
+})
 
 test('single click previews, second click plays', () => {
   assert.equal(spineClick(1, false), 'preview')

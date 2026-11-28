@@ -4,6 +4,28 @@ import type { Album, EngineEvent } from '@shared/protocol'
 import type { RackState } from '@shared/rack'
 
 const api: RetroApi = {
+  saveJFlapAccent: (save) => ipcRenderer.invoke(IPC.jFlapSaveAccent, save),
+  editJFlapImage: (scope) => ipcRenderer.invoke(IPC.jFlapEditImage, scope),
+  pickJFlapImage: (scope) => ipcRenderer.invoke(IPC.jFlapPickImage, scope),
+  decodeJFlapImage: (reply) => ipcRenderer.invoke(IPC.jFlapDecodeImage, reply),
+  saveJFlapImage: (save) => ipcRenderer.invoke(IPC.jFlapSaveImage, save),
+  revealJFlap: (reveal, revision) => ipcRenderer.send(IPC.jFlapReveal, reveal, revision),
+  jFlapMotion: (reduced) => ipcRenderer.send(IPC.jFlapMotion, reduced),
+  saveJFlapText: (save) => ipcRenderer.invoke(IPC.jFlapSaveText, save),
+  getJFlap: () => ipcRenderer.invoke(IPC.jFlapGet),
+  toggleJFlap: () => ipcRenderer.send(IPC.jFlapToggle),
+  foldJFlap: () => ipcRenderer.send(IPC.jFlapFold),
+  jFlapEntry: (kind, revision) => ipcRenderer.send(IPC.jFlapEntry, kind, revision),
+  onJFlap: (cb) => {
+    const listener = (_e: IpcRendererEvent, state: Parameters<typeof cb>[0]): void => cb(state)
+    ipcRenderer.on(IPC.jFlapChanged, listener)
+    return () => { ipcRenderer.removeListener(IPC.jFlapChanged, listener) }
+  },
+  onJFlapFocus: (cb) => {
+    const listener = (): void => cb()
+    ipcRenderer.on(IPC.jFlapFocus, listener)
+    return () => { ipcRenderer.removeListener(IPC.jFlapFocus, listener) }
+  },
   send: (cmd) => ipcRenderer.send(IPC.command, cmd),
   onEvent: (cb) => {
     const listener = (_e: IpcRendererEvent, evt: EngineEvent): void => cb(evt)
@@ -46,7 +68,7 @@ const api: RetroApi = {
       ipcRenderer.removeListener(IPC.rackChanged, listener)
     }
   },
-  rackPlay: (dir) => ipcRenderer.send(IPC.rackPlay, dir),
+  rackPlay: (dir, index) => ipcRenderer.send(IPC.rackPlay, dir, index),
   rackAdd: (dirs) => ipcRenderer.send(IPC.rackAdd, dirs),
   rackReorder: (dirs) => ipcRenderer.send(IPC.rackReorder, dirs),
   rackMenu: (dir) => ipcRenderer.send(IPC.rackMenu, dir),
@@ -60,9 +82,17 @@ const api: RetroApi = {
       ipcRenderer.removeListener(IPC.albumEditChanged, listener)
     }
   },
+  onAlbumEditCover: (cb) => {
+    const listener = (_e: IpcRendererEvent, u: { dir: string; cover: string | null }): void => cb(u)
+    ipcRenderer.on(IPC.albumEditCover, listener)
+    return () => {
+      ipcRenderer.removeListener(IPC.albumEditCover, listener)
+    }
+  },
   pickAlbumCover: () => ipcRenderer.invoke(IPC.pickAlbumCover) as Promise<{ token: string; dataUrl: string } | null>,
   saveAlbumEdit: (save) => ipcRenderer.invoke(IPC.saveAlbumEdit, save) as Promise<void>,
-  closeAlbumEdit: () => ipcRenderer.send(IPC.closeAlbumEdit)
+  closeAlbumEdit: () => ipcRenderer.send(IPC.closeAlbumEdit),
+  setAlbumCover: () => ipcRenderer.invoke(IPC.setAlbumCover) as Promise<{ ok: boolean }>
 }
 
 contextBridge.exposeInMainWorld('retro', api)

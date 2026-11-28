@@ -1,0 +1,16 @@
+.ep-preview { box-sizing: border-box; width: 200px; min-height: 0; flex: none; align-self: stretch; display: flex; flex-direction: column; gap: 14px; padding: 14px; border-left: 1px solid #c4c4bd; background: #f0f0ee; color: #1b2a33; }
+.ep-heading { display: flex; justify-content: space-between; align-items: baseline; }
+.ep-heading b { color: #2c2f38; font-size: 12px; }
+.ep-heading small { color: #3a3e49; font-size: 11px; font-weight: 600; }
+.ep-shelf { display: flex; flex: none; align-items: flex-end; gap: 16px; }
+.ep-figure { margin: 0; min-width: 0; color: #3a3e49; font-size: 10.5px; font-weight: 600; text-align: center; }
+.ep-figure figcaption { margin-top: 5px; overflow-wrap: anywhere; }
+.ep-cover { position: relative; display: grid; place-items: center; width: 104px; height: 104px; border-radius: 3px; overflow: hidden; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.25); }
+.ep-no-cover { padding: 8px; overflow-wrap: anywhere; }
+.ep-strip { position: absolute; box-sizing: border-box; top: 0; bottom: 0; border: 2px solid #247a40; background: rgba(70, 255, 126, 0.2); pointer-events: none; }
+/* Reuse rack spine visuals without the rack window's absolute positioning. */
+.ep-spine-figure.rk { position: static; flex: 1; }
+.ep-spine-figure.rk .ep-spine { margin: 0 auto; cursor: default; }
+.ep-cassette { position: relative; width: 100%; aspect-ratio: 1172 / 684; }
+.ep-cassette img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.ep-design-name { text-transform: capitalize; }

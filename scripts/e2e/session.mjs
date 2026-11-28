@@ -5,11 +5,13 @@
 // Set RETRO_SIDECAR to an engine binary. Uses a throwaway --user-data-dir (an absolute path), never the real profile.
 // The test album is three quiet 60 s WAV files written to a temp folder and removed at the end.
 import { spawn, execFileSync } from 'node:child_process'
+import { withX11Flag } from './ozone.mjs'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const [appDir, ud, ...extra] = process.argv.slice(2)
+const [appDir, ud, ...extraArgs] = process.argv.slice(2)
+const extra = withX11Flag(extraArgs, process.env, process.platform)
 const electron = execFileSync('node', ['-e', "console.log(require('electron'))"], { cwd: appDir }).toString().trim().split(/\r?\n/).pop()
 const PORT = 9339
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -75,7 +77,12 @@ async function launch() {
   // Closing the player quits the app, which saves the session on the way out.
   const quit = async () => {
     void player(`window.retro.closeWindow()`) // no reply: the app may be gone before it answers
-    const ok = await Promise.race([exited.then(() => true), sleep(10000).then(() => false)])
+    // The spawned child may be a stub that already exited (relaunch), so wait for the debug port to go quiet.
+    const gone = (async () => {
+      while (await fetch(`http://127.0.0.1:${PORT}/json/version`).then(() => true, () => false)) await sleep(100)
+      return true
+    })()
+    const ok = await Promise.race([gone, sleep(10000).then(() => false)])
     if (!ok) child.kill()
     check('app quits when the player closes', ok)
   }

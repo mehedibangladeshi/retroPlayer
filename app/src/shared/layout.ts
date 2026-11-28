@@ -72,7 +72,6 @@ export const ALBUM = {
   /** Paint order: base, cover, buttons, top. */
   LAYERS: [
     { id: 'base', file: 'album/album-base.png', rect: { x: 0, y: 0, w: 937, h: 937 } },
-    { id: 'buttons', file: 'album/album-buttons.png', rect: { x: 0, y: 0, w: 937, h: 937 } },
     { id: 'top', file: 'album/album-top.png', rect: { x: 0, y: 0, w: 937, h: 937 } },
   ],
   // Alpha bbox of the artist's sample art (2x 165,169 1540x1540), the intended cover placement.
@@ -80,11 +79,11 @@ export const ALBUM = {
   // Connected components of the top layer (2x 1705,47 59x58 and 1772,47 58x58).
   MINIMIZE: { x: 852.5, y: 23.5, w: 29.5, h: 29 },
   CLOSE: { x: 886, y: 23.5, w: 29, h: 29 },
-  // Tab plates of the buttons layer (2x 153/429/705,1761 261x74); display only.
+  // Code-drawn tab plates from option-a-final.html; the baked buttons layer is no longer shipped.
   TABS: [
-    { x: 76.5, y: 880.5, w: 130.5, h: 37 },
-    { x: 214.5, y: 880.5, w: 130.5, h: 37 },
-    { x: 352.5, y: 880.5, w: 130.5, h: 37 },
+    { x: 74.5, y: 878.5, w: 130.5, h: 37 },
+    { x: 212.5, y: 878.5, w: 130.5, h: 37 },
+    { x: 350.5, y: 878.5, w: 130.5, h: 37 },
   ],
 } as const
 

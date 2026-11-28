@@ -3,17 +3,22 @@
 // per-property value bounds, and only ever applied through React's style object
 // (never a raw style attribute or HTML).
 
+import { hexRgb, inkFor } from '@shared/spineColor'
+
 export type SpineStyle = {
   bold?: boolean
   italic?: boolean
   underline?: boolean
   align?: 'start' | 'center' | 'end'
   size?: 'small' | 'medium' | 'large'
+  border?: { width: 'thin' | 'medium' | 'thick'; color?: string }
   css?: string
 }
 
 export const CSS_MAX = 300
 export const SPINE_SIZE_SCALE = { small: 0.75, medium: 1, large: 1.25 } as const
+const BORDER_WIDTH_EM = { thin: 0.06, medium: 0.12, thick: 0.2 } as const
+const HEX_COLOR = /^#[0-9a-f]{6}$/i
 
 const own = (o: object, k: string): boolean => Object.prototype.hasOwnProperty.call(o, k)
 
@@ -181,6 +186,18 @@ export function parseSpineStyle(v: unknown): SpineStyle | undefined {
     if (isAlign(align)) s.align = align
     const size = get('size')
     if (isSize(size)) s.size = size
+    const border = get('border')
+    if (border && typeof border === 'object') {
+      const proto = Object.getPrototypeOf(border)
+      if (proto === Object.prototype || proto === null) {
+        const width = Object.getOwnPropertyDescriptor(border, 'width')?.value
+        const color = Object.getOwnPropertyDescriptor(border, 'color')?.value
+        if (width === 'thin' || width === 'medium' || width === 'thick') {
+          s.border = { width }
+          if (typeof color === 'string' && HEX_COLOR.test(color)) s.border.color = color
+        }
+      }
+    }
     const css = get('css')
     if (typeof css === 'string') {
       const clean = sanitizeCss(css)
@@ -196,7 +213,7 @@ export function parseSpineStyle(v: unknown): SpineStyle | undefined {
 const camel = (p: string): string => p.split('-').map((w, i) => (i ? w.charAt(0).toUpperCase() + w.slice(1) : w)).join('')
 
 /** React style object for the spine text. Re-validates everything: the stored style is never trusted. */
-export function spineTextStyle(input?: SpineStyle): Record<string, string | number> {
+export function spineTextStyle(input?: SpineStyle, ink?: string): Record<string, string | number> {
   // Snapshot once: getters ignored, nothing throws, each field read a single time.
   const s = parseSpineStyle(input)
   const style: Record<string, string | number> = {
@@ -212,6 +229,13 @@ export function spineTextStyle(input?: SpineStyle): Record<string, string | numb
       const i = decl.indexOf(': ')
       style[camel(decl.slice(0, i))] = decl.slice(i + 2)
     }
+  }
+  if (s?.border) {
+    // The border stroke overrides any -webkit-text-stroke from custom CSS.
+    const fontColor = typeof ink === 'string' && HEX_COLOR.test(ink) ? ink : '#f4f4f0'
+    const borderColor = s.border.color ?? inkFor(hexRgb(fontColor))
+    style.WebkitTextStroke = `${BORDER_WIDTH_EM[s.border.width]}em ${borderColor}`
+    style.paintOrder = 'stroke fill'
   }
   return style
 }

@@ -5,6 +5,7 @@ import { IPC } from '@shared/api'
 import { PROTOCOL_VERSION, type Command, type EngineEvent } from '@shared/protocol'
 import { SOUNDS } from '@shared/sounds'
 import { LineSplitter, parseEvent } from './ndjson'
+import { lyricsCache } from '@shared/lyrics'
 import { wantsEvent } from './eventFanout'
 
 const BACKOFF_MIN_MS = 500
@@ -31,6 +32,7 @@ export class Sidecar {
   private quitting = false
   private backoff = BACKOFF_MIN_MS
   private restartTimer: NodeJS.Timeout | null = null
+  private lyrics = lyricsCache()
   private lastState: EngineEvent | null = null
 
   private lastPlaylist: EngineEvent | null = null
@@ -55,6 +57,7 @@ export class Sidecar {
       if (this.quitting) return
       if (Date.now() - startedAt >= STABLE_UPTIME_MS) this.backoff = BACKOFF_MIN_MS
       this.emit({ v: PROTOCOL_VERSION, type: 'error', code: 'engine_crashed', message })
+      this.lyrics.clear()
       this.lastState = null
       // The restarted engine has no album, so tell the windows to drop theirs.
       if (this.lastPlaylist) {
@@ -86,6 +89,7 @@ export class Sidecar {
       for (const line of splitter.push(chunk)) {
         const evt = parseEvent(line)
         if (!evt) continue
+        if (evt.type === 'lyrics' && !this.lyrics.accept(evt)) continue
         if (evt.type === 'state') this.lastState = evt
         if (evt.type === 'playlist') this.lastPlaylist = evt
         if (evt.type === 'artwork') this.lastArtwork = evt
@@ -125,7 +129,7 @@ export class Sidecar {
 
   /** Re-send the cached state and playlist to one window (e.g. after a renderer reload). */
   resendState(win: BrowserWindow): void {
-    for (const evt of [this.lastState, this.lastPlaylist, this.lastArtwork, this.lastOptions]) if (evt) this.sendTo(win, evt)
+    for (const evt of [this.lastState, this.lastPlaylist, this.lastArtwork, this.lastOptions, ...this.lyrics.replay()]) if (evt) this.sendTo(win, evt)
   }
 
   stop(): void {

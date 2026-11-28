@@ -4,7 +4,9 @@ import { join } from 'node:path'
 import { app, nativeImage } from 'electron'
 import type { Album } from '@shared/protocol'
 import type { AlbumCustom } from '@shared/rack'
-import { hexRgb, inkFor, meanRgb, nameColor, parseRack, spineCrop, spineText, type RackFile, type SpineBase } from './rack'
+import { plainTitle } from '@shared/titleMarkup'
+import { hexRgb, inkFor, nameColor } from '@shared/spineColor'
+import { meanRgb, parseRack, spineCrop, spineText, type RackFile, type SpineBase } from './rack'
 
 const SPINE_HEIGHT = 400
 
@@ -53,6 +55,6 @@ export function makeSpine(album: Album, custom?: AlbumCustom, coverDataUrl?: str
       console.warn('[main] spine image failed, using a plain spine', err)
     }
   }
-  const bg = nameColor(text)
+  const bg = nameColor(plainTitle(text))
   return { dir: album.dir, text, image: null, bg, ink: ink(hexRgb(bg)) }
 }

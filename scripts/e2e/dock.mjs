@@ -5,6 +5,7 @@
 // Set RETRO_SIDECAR to an engine binary. Uses a throwaway --user-data-dir (an absolute path), never the real profile.
 import fs from 'node:fs'
 import { spawn, execFileSync } from 'node:child_process'
+import { withX11Flag } from './ozone.mjs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { stackTopFirst, taskbarEntries } from './zorder.mjs'
@@ -28,7 +29,8 @@ function realPointer(name, coords, scale, ...rest) {
 }
 const realDrag = (x0, y0, dx, dy, scale, steps = 25) => realPointer('drag', [x0, y0, dx, dy], scale, steps)
 
-const [appDir, ud, ...extra] = process.argv.slice(2)
+const [appDir, ud, ...extraArgs] = process.argv.slice(2)
+const extra = withX11Flag(extraArgs, process.env, process.platform)
 const electron = execFileSync('node', ['-e', "console.log(require('electron'))"], { cwd: appDir }).toString().trim().split(/\r?\n/).pop() // first use may print a download line first
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 let failures = 0

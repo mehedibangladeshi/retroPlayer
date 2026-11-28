@@ -164,10 +164,29 @@ fn load_track(
     send: &dyn Fn(Event),
     play: bool,
 ) -> Result<(), PlayerError> {
+    // All track-loading paths (single file, album navigation and repeat) share this reset.
+    // Separate from Player's audio generation: failed loads also invalidate lyric work.
+    static LOAD_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let load_id = LOAD_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+    send(Event::Lyrics { path: path.to_string_lossy().into_owned(), load_id, lyrics: protocol::WireLyrics::None });
     let r = player.load(path);
     let cover = if r.is_ok() { track_cover(path).or_else(|| album_cover.cloned()) } else { None };
     publish_art(art, cover, send);
     r?;
+    // Optional probing runs here, never on the decoder/output callback. A metadata
+    // failure leaves the load's none event in place and cannot stop successful audio.
+    let lyrics = catch_unwind(AssertUnwindSafe(|| player_core::lyrics::read_lyrics(path)));
+    match lyrics {
+        Ok(Some(lyrics)) => {
+            let lyrics = match lyrics {
+                player_core::lyrics::Lyrics::Plain(text) => protocol::WireLyrics::Plain { text },
+                player_core::lyrics::Lyrics::Timed(cues) => protocol::WireLyrics::Timed { cues: cues.into_iter().map(|c| protocol::WireLyricCue { position_ms: c.position_ms, text: c.text }).collect() },
+            };
+            send(Event::Lyrics { path: path.to_string_lossy().into_owned(), load_id, lyrics });
+        },
+        Err(_) => eprintln!("engine-sidecar: optional lyrics metadata failed"),
+        Ok(None) => {}
+    }
     if play { player.play() } else { Ok(()) }
 }
 
