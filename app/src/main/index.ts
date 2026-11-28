@@ -16,11 +16,12 @@ import { isValidCommand } from './ndjson'
 import { contextMenu, setHidden } from './contextMenu'
 import { loadSettings, saveSettings, type WindowState } from './settings'
 import { AWAITING, optionsCommands, optionsStep } from './options'
-import { nextSession, restoreCommands, restoreStep, shouldSaveSession, type Session } from './session'
+import { restoreCommands, restoreStep, shouldSaveSession, type Session } from './session'
+import { foldAlbumProgress } from './albumDone'
 import { FREE_MIN_COMP, freeMinWindow } from '@shared/freeMin'
 import { clampToLimits, defaultPlayerHeight, displayLimits, fitsWorkArea, fitSize, initialHeight, limitsFor, proportional, type Limits } from './windowSize'
 import { Sidecar } from './sidecar'
-import { clear, editAlbum, foldResume, parseAlbumCustom, spineText, rackPlayCommands, record, remove, reorder, resumePlan, setSort, view, type RackFile } from './rack'
+import { clear, editAlbum, parseAlbumCustom, spineText, rackPlayCommands, record, remove, reorder, resumePlan, setSort, view, type RackFile } from './rack'
 import { coverTooLarge, editBounds, editState, planSave, savedCoverAfterEdit, type PendingCover } from './albumEdit'
 import { loadRack, makeSpine, saveRack } from './rackStore'
 import { dirArg, dirsArg, rackMenuTemplate } from './rackIpc'
@@ -140,6 +141,8 @@ function lockedDrag(id: string, prev: Rect): void {
 const SESSION_SAVE_MS = 5000
 let session: Session | undefined // read at whenReady: userData is set further down
 let sessionAlbum: Album | null = null
+let albumEndPending: string | null = null
+let loopSong = false
 let sessionSavedAt = 0
 let restoreLeft = 0 // restore states still to come (restoreStep)
 let clearedAlbum: string | null = null // album still loaded when the rack was cleared: its progress stays unsaved (shouldSaveSession)
@@ -185,6 +188,7 @@ let optionsSkip = AWAITING
 const sidecar = new Sidecar(
   () => [win, ...satellites.map((s) => s.win)].filter(live),
   (evt) => {
+    if (evt.type === 'options') loopSong = evt.loop
     const o = optionsStep(optionsSkip, evt, loadSettings().options)
     optionsSkip = o.skip
     if (o.save) saveSettings({ options: o.save })
@@ -218,18 +222,20 @@ const sidecar = new Sidecar(
     if (restoreLeft > 0) return o.forward
     // (restoreLeft above also covers a rack:play's load+seek, whose 0:00 state must not overwrite the resume point.)
     // Resume point of the loaded album: no rack:changed (renderers never see it), saved like the session.
-    const folded = foldResume(rackFile, sessionAlbum, evt)
+    const progress = foldAlbumProgress(albumEndPending, session, sessionAlbum, rackFile, evt, loopSong)
+    albumEndPending = progress.pending
+    const folded = progress.rack
     if (folded !== rackFile) {
       rackFile = folded
-      if (evt.type === 'state' || Date.now() - rackSavedAt >= SESSION_SAVE_MS) {
+      if (evt.type === 'state' || evt.type === 'ended' || Date.now() - rackSavedAt >= SESSION_SAVE_MS) {
         saveRack(rackFile)
         rackSavedAt = Date.now()
       }
     }
-    const next = nextSession(session, sessionAlbum, evt)
+    const next = progress.session
     if (next === session || !shouldSaveSession(nowPlaying, clearedAlbum)) return o.forward
     session = next
-    if (evt.type === 'state' || Date.now() - sessionSavedAt >= SESSION_SAVE_MS) saveSession()
+    if (evt.type === 'state' || evt.type === 'ended' || Date.now() - sessionSavedAt >= SESSION_SAVE_MS) saveSession()
     return o.forward
   }
 )
