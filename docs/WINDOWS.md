@@ -157,6 +157,10 @@ through `useLocked()`.
 Limitation: on macOS no move events arrive during a drag, so the group follows at the drop. Group resize applies at
 resize end, so windows can overlap briefly during a drag. Untested on Windows and macOS.
 
+The album-art window shows an edit button over the cover while an album is loaded. It opens main's native image dialog
+to change the now-playing album's saved cover. The button has no `-webkit-app-region` and is covered by
+`app/test/dragRegions.test.ts`.
+
 ## Album Edit window
 
 The Album Edit window is a dialog, not a side window. It edits the customisation of one album in the cassette rack
@@ -171,11 +175,16 @@ The Album Edit window is a dialog, not a side window. It edits the customisation
 4. Single instance. Opening it again while it is open retargets it to the new album.
 5. The drag-region rule (rule 5 of Side windows) applies: one childless strip in its top bar, left of the close button.
    Nothing else in the view sets `-webkit-app-region`.
-6. Opened from three places: the player's right-click menu, `Edit Album…` (enabled when the now-playing album is in
-   the rack), the rack spine's right-click menu, `Edit album…`, and an Edit button shown on a spine on hover in the rack.
-7. Its IPC is listed in `docs/ARCHITECTURE.md` (Album edit). The app windows may open it, and only the edit window
+6. Opened from the player's right-click menu: `Edit Album…` opens at Cover, and `Change cassette face…` opens at
+   Cassette design. Both are enabled when the now-playing album is in the rack. It also opens from the rack spine's
+   right-click menu, `Edit album…`, and the Edit button shown on a spine on hover in the rack. Main may retarget the
+   dialog to a section (`cover`, `colours`, `title` or `cassette`); the section is validated in main and is not supplied
+   by the renderer.
+7. Its IPC is listed in `docs/ARCHITECTURE.md` (Album edit). App windows may open or retarget it; only the edit window
    may use the rest.
-8. The 760x532 DIP size stays fixed. Only the design grid in the right column scrolls, above a separate bottom action row (about y=472–508)
+8. The dialog has a section navigation column, a section pane and a live preview column showing the cover, spine and
+   cassette. The Cassette design section shows named previews in a 2x2 grid. The 760x532 DIP size stays fixed. Only the
+   section pane scrolls, above a separate bottom action row (about y=472–508)
    with Reset, Cancel and Save. These buttons use the player's button style: 9px 18px padding, 9px radius,
    `#2c2f38` background and 14px text. The whole dialog uses the bundled Montserrat font.
 9. Reset clears the form's spine colour, ink, text, position and style, drops a newly picked cover, and previews the

@@ -725,3 +725,9 @@ Alternatives considered: A global spine style, which would make albums share one
 Decision: When the engine emits `ended` for the last track of the loaded album with Loop Song off, main immediately saves the session at track 1, 0:00 and clears that album's rack resume. It consumes the following stopped state without saving the old track again. Manual stops, pauses, single files and other albums' resume points keep their existing behavior.
 
 Why: Starting an album again from the rack or after relaunch should begin at the start after a complete listen. The existing natural-end event distinguishes completion from a manual stop without changing the engine or protocol.
+
+## 2026-11-29 — Album editing can target sections and change the saved cover from the album window
+
+Decision: The Album Edit window rules now allow main to open or retarget the dialog at a validated section (`cover`, `colours`, `title` or `cassette`); the player's `Change cassette face…` menu item opens at Cassette design. The app-window `album:setCover` IPC takes no renderer arguments: main checks the sender, targets its own now-playing album, picks and processes the image in a native dialog, and saves it through the Album Edit persistence path. The custom cover filename is derived from the image bytes, and the save merges only the cover into the latest rack entry. See `docs/WINDOWS.md` and `docs/ARCHITECTURE.md`.
+
+Why: Section routing opens the editor at the task requested, while keeping the target and image selection inside main's trust boundary. The image is decoded before its pixel size is checked in the shared `pickCoverImage` path; this pre-existing behavior is a known follow-up to harden.

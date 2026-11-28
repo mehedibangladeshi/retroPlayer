@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { coverName, coverTooLarge, editBounds, editState, savedCoverAfterEdit, planSave, EDIT_SIZE } from '../src/main/albumEdit.ts'
+import { coverName, coverTooLarge, editBounds, editState, planSave, EDIT_SIZE } from '../src/main/albumEdit.ts'
 import { contextMenu } from '../src/main/contextMenu.ts'
 import { rackMenuTemplate } from '../src/main/rackIpc.ts'
 import { parseAlbumCustom, spineText, type RackEntry } from '../src/main/rack.ts'
@@ -28,12 +28,6 @@ test('planSave: clearCover removes a saved cover, while an omitted flag preserve
   assert.deepEqual(planSave(base, entries, null, parseAlbumCustom, '/m/a').custom, { text: 'Hi', cover: 'aaaaaaaa.jpg' })
   assert.deepEqual(planSave({ ...base, clearCover: true, coverToken: 'tok' }, entries, { token: 'tok', jpeg: bytes }, parseAlbumCustom, '/m/a').custom,
     { text: 'Hi', cover: coverName(bytes) })
-})
-
-test('savedCoverAfterEdit restores the folder cover after a custom cover is cleared', () => {
-  assert.equal(savedCoverAfterEdit(null, 'data:folder'), 'data:folder')
-  assert.equal(savedCoverAfterEdit('data:custom', 'data:folder'), 'data:custom')
-  assert.equal(savedCoverAfterEdit(null, null), null)
 })
 
 test('planSave: no cover anywhere stays without one, even if the renderer names a file', () => {
@@ -81,6 +75,15 @@ test('editState: custom cover wins over the folder cover; default text ignores t
 
 test('editState: an unreadable folder falls back to its name and no cover', () => {
   assert.deepEqual(editState(entry({ dir: '/m/Some Album' }), null, null, spineText), { dir: '/m/Some Album', defaultText: 'Some Album', cover: null, defaultCover: null, design: null, custom: {} })
+})
+
+test('editState: carries a requested edit section and drops invalid sections', () => {
+  for (const section of ['cover', 'colours', 'title', 'cassette']) {
+    assert.equal(editState(entry(), null, null, spineText, section).section, section)
+  }
+  for (const section of [undefined, null, '', 'other', 1, {}, ['cassette']]) {
+    assert.equal(Object.hasOwn(editState(entry(), null, null, spineText, section), 'section'), false)
+  }
 })
 
 test('editBounds: centred over the parent, kept on the work area', () => {

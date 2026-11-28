@@ -58,26 +58,29 @@ export default function DesignPager({ designs, value, onSelect, renderTile }: De
 
   return (
     <div className="dp-pager" onKeyDown={keyDown}>
+      <div className="dp-row" ref={rowRef} tabIndex={0} role="listbox" aria-label="Cassette design">
+        {pageSlots(designs, start, PAGE_SIZE).map((design, slot) => design === null
+          ? <div key={`slot-${slot}`} className="dp-placeholder" aria-hidden="true" />
+          : <button
+              key={design}
+              type="button"
+              className={`dp-tile${design === value ? ' dp-sel' : ''}`}
+              role="option"
+              aria-label={design}
+              aria-selected={design === value}
+              tabIndex={-1}
+              onClick={() => { rowRef.current?.focus(); onSelect(design) }}
+            >
+              <span className="dp-art">{renderTile(design, design === value)}</span>
+              <span className="dp-name">{design.replaceAll('-', ' ')}</span>
+            </button>
+        )}
+      </div>
       <div className="dp-controls">
         <button type="button" className="dp-arrow" aria-label="Previous design page" disabled={start === 0} onClick={() => movePage(-1)}>‹</button>
-        <div className="dp-row" ref={rowRef} tabIndex={0} role="listbox" aria-label="Cassette design" aria-orientation="horizontal">
-          {pageSlots(designs, start, PAGE_SIZE).map((design, slot) => design === null
-            ? <div key={`slot-${slot}`} className="dp-placeholder" aria-hidden="true" />
-            : <button
-                key={design}
-                type="button"
-                className={`dp-tile${design === value ? ' dp-sel' : ''}`}
-                role="option"
-                aria-label={design}
-                aria-selected={design === value}
-                tabIndex={-1}
-                onClick={() => { rowRef.current?.focus(); onSelect(design) }}
-              >{renderTile(design, design === value)}</button>
-          )}
-        </div>
+        <div className="dp-indicator" aria-live="polite">Page {total ? start / PAGE_SIZE + 1 : 0} / {Math.ceil(total / PAGE_SIZE)}</div>
         <button type="button" className="dp-arrow" aria-label="Next design page" disabled={start >= lastPage} onClick={() => movePage(1)}>›</button>
       </div>
-      <div className="dp-indicator" aria-live="polite">{total ? start / PAGE_SIZE + 1 : 0} / {Math.ceil(total / PAGE_SIZE)}</div>
     </div>
   )
 }

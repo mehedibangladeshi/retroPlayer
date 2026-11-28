@@ -60,9 +60,17 @@ const api: RetroApi = {
       ipcRenderer.removeListener(IPC.albumEditChanged, listener)
     }
   },
+  onAlbumEditCover: (cb) => {
+    const listener = (_e: IpcRendererEvent, u: { dir: string; cover: string | null }): void => cb(u)
+    ipcRenderer.on(IPC.albumEditCover, listener)
+    return () => {
+      ipcRenderer.removeListener(IPC.albumEditCover, listener)
+    }
+  },
   pickAlbumCover: () => ipcRenderer.invoke(IPC.pickAlbumCover) as Promise<{ token: string; dataUrl: string } | null>,
   saveAlbumEdit: (save) => ipcRenderer.invoke(IPC.saveAlbumEdit, save) as Promise<void>,
-  closeAlbumEdit: () => ipcRenderer.send(IPC.closeAlbumEdit)
+  closeAlbumEdit: () => ipcRenderer.send(IPC.closeAlbumEdit),
+  setAlbumCover: () => ipcRenderer.invoke(IPC.setAlbumCover) as Promise<{ ok: boolean }>
 }
 
 contextBridge.exposeInMainWorld('retro', api)

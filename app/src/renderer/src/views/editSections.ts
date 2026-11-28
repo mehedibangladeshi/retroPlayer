@@ -1,6 +1,8 @@
-export const EDIT_SECTIONS = ['cover', 'colours', 'title', 'cassette'] as const
+import { EDIT_SECTIONS, type AlbumEditState, type EditSection } from '@shared/api'
 
-export type EditSection = typeof EDIT_SECTIONS[number]
+export { EDIT_SECTIONS, type EditSection } from '@shared/api'
+
+export const sectionOf = (state: Pick<AlbumEditState, 'section'>): EditSection => state.section ?? 'cover'
 
 export function stepSection(current: EditSection, delta: 1 | -1): EditSection {
   const index = EDIT_SECTIONS.indexOf(current)

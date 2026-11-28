@@ -1,10 +1,10 @@
 // Pure logic of the Album Edit dialog (no electron): the save check at the renderer trust boundary, the custom
 // cover's file name, the state sent to the dialog and where the dialog opens.
 import { createHash } from 'node:crypto'
-import { isCassetteDesign, type CassetteDesign } from '@shared/cassettes'
+import { isCassetteDesign, randomDesign, type CassetteDesign } from '@shared/cassettes'
 import type { AlbumCustom } from '@shared/rack'
 import type { Album } from '@shared/protocol'
-import type { AlbumEditState } from '@shared/api'
+import { EDIT_SECTIONS, type AlbumEditState } from '@shared/api'
 import type { RackEntry } from './rack'
 import type { Rect } from './dock'
 // rack.ts helpers are passed in (index.ts passes the real ones): Node's test runner cannot resolve this module's
@@ -24,10 +24,8 @@ export const coverName = (jpeg: Uint8Array): string => createHash('sha256').upda
 /** A picked image too big to accept (checked before it is resized or encoded). */
 export const coverTooLarge = (s: { width: number; height: number }): boolean => s.width > 10000 || s.height > 10000
 
-/** Artwork to show in the playing album after an edit, including when Reset removed its custom cover. */
-export const savedCoverAfterEdit = (customCover: string | null, defaultCover: string | null): string | null => customCover ?? defaultCover
-
-export interface SavePlan { dir: string; design: CassetteDesign; custom: AlbumCustom; write?: { name: string; jpeg: Uint8Array } }
+// coverOnly: design and custom are a snapshot; the save re-merges just the cover into the latest entry (mergeCover).
+export interface SavePlan { dir: string; design: CassetteDesign; custom: AlbumCustom; write?: { name: string; jpeg: Uint8Array }; coverOnly?: true }
 
 /**
  * Checks an untrusted save from the dialog. The cover file name is never taken from the renderer: it is the entry's
@@ -51,15 +49,32 @@ export function planSave(v: unknown, entries: RackEntry[], pending: PendingCover
   return { dir: entry.dir, design: o.design, custom: { ...custom, cover: name }, write: { name, jpeg: pending.jpeg } }
 }
 
+/**
+ * The Cover art window's edit button: a new cover for the playing album (`playing`, main's own state), keeping its
+ * design and other overrides. Null when nothing in the rack is playing. Takes nothing from the renderer.
+ */
+export function planCoverOnly(entries: RackEntry[], playing: string | null, jpeg: Uint8Array): SavePlan | null {
+  const entry = playing === null ? undefined : entries.find((e) => e.dir === playing)
+  if (!entry) return null
+  const name = coverName(jpeg)
+  return { dir: entry.dir, ...mergeCover(entry, name), write: { name, jpeg }, coverOnly: true }
+}
+
+/** The entry's design and overrides with only the cover replaced by `name`. */
+export const mergeCover = (entry: RackEntry, name: string): { design: CassetteDesign; custom: AlbumCustom } =>
+  ({ design: entry.design ?? randomDesign(), custom: { ...entry.custom, cover: name } })
+
 /** What the dialog shows for one album; `album` is null when the folder could not be read. */
-export function editState(entry: RackEntry, album: Album | null, customCover: string | null, spineText: SpineText): AlbumEditState {
+export function editState(entry: RackEntry, album: Album | null, customCover: string | null, spineText: SpineText, section?: unknown): AlbumEditState {
+  const validSection = EDIT_SECTIONS.find((s) => s === section)
   return {
     dir: entry.dir,
     defaultText: spineText(album ?? { dir: entry.dir, title: null, artist: null, year: null }),
     cover: customCover ?? album?.cover ?? null,
     defaultCover: album?.cover ?? null,
     design: entry.design ?? null,
-    custom: entry.custom ?? {}
+    custom: entry.custom ?? {},
+    ...(validSection ? { section: validSection } : {})
   }
 }
 

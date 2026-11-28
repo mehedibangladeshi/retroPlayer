@@ -9,7 +9,7 @@ import { effectiveTitle, initialForm, offsetFromDrag, pickCover, pickSpineColor,
 import Dropdown from './Dropdown'
 import DesignPager from './DesignPager'
 import { EditPreview } from './EditPreview'
-import { EDIT_SECTIONS, stepSection, type EditSection } from './editSections'
+import { EDIT_SECTIONS, type EditSection, sectionOf, stepSection } from './editSections'
 import { customInkSeed, previewColors } from './previewColors'
 import fontUrl from '@assets/playlist/fonts/Montserrat-VariableFont_wght.ttf?url'
 import './RackView.css'
@@ -34,12 +34,15 @@ export default function EditView() {
   useEffect(() => {
     const apply = (s: AlbumEditState | null): void => {
       if (!s) return
+      setSection(sectionOf(s))
       setState(s); setForm(() => initialForm(s)); setPicked(null); setError('')
     }
     let pushed = false // a retarget push is newer than the initial fetch
     void window.retro.getAlbumEdit().then((s) => { if (!pushed) apply(s) })
     const off = window.retro.onAlbumEdit((s) => { pushed = true; apply(s) })
-    return () => { pushed = true; off() }
+    // Cover set from the Cover art window: only the saved cover changes; a pending pick or Reset still wins.
+    const offCover = window.retro.onAlbumEditCover((u) => setState((s) => (s && s.dir === u.dir ? { ...s, cover: u.cover } : s)))
+    return () => { pushed = true; off(); offCover() }
   }, [])
 
   if (!state || !form) return <div className="ed" />

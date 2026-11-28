@@ -38,9 +38,24 @@ test('contextMenu: the Windows submenu ends with a separator, Reset Windows and 
   assert.deepEqual(calls, ['reset', 'fill'])
 })
 
-test('contextMenu: Keyboard Shortcuts, Edit Album, then Settings, About and Check for Updates as placeholder items', () => {
+test('contextMenu: album and cassette editing precede Settings, About and Check for Updates placeholders', () => {
   const labels = contextMenu(windows, () => {}, acts, boost).filter((i) => i.type !== 'separator').map((i) => i.label)
-  assert.deepEqual(labels, ['Windows', 'Volume boost', 'Keyboard Shortcuts', 'Edit Album…', 'Settings…', 'Check for Updates…', 'About'])
+  assert.deepEqual(labels, ['Windows', 'Volume boost', 'Keyboard Shortcuts', 'Edit Album…', 'Change cassette face…', 'Settings…', 'Check for Updates…', 'About'])
+})
+
+test('contextMenu: Change cassette face… shares Edit Album enablement and calls its own action', () => {
+  let changed = 0
+  const editCassetteFace = () => changed++
+  for (const editAlbum of [undefined, () => {}]) {
+    const menu = contextMenu(windows, () => {}, { ...acts, editAlbum, editCassetteFace }, boost)
+    const edit = menu.findIndex((i) => i.label === 'Edit Album…')
+    const face = menu[edit + 1]
+    assert.equal(face.label, 'Change cassette face…')
+    assert.equal(face.enabled, !!editAlbum)
+    assert.equal(face.enabled, menu[edit].enabled)
+    if (face.enabled) (face.click as () => void)()
+  }
+  assert.equal(changed, 1)
 })
 
 test('contextMenu: Keyboard Shortcuts lists every app shortcut with its key, shown only (never bound)', () => {
