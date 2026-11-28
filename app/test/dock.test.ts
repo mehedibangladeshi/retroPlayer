@@ -132,6 +132,12 @@ test('snap: aligns the end edge when it is closer than the start edge', () => {
   assert.deepEqual(snap(r(196, 405, 300, 50), { player: P }), r(200, 402, 300, 50))
 })
 
+test('snap: a 1 px taller neighbour is end-aligned, not top-aligned', () => {
+  // Playlist 339..670, album dropped 345..675 (top 6 px off, bottom 5 px off): bottoms align, album y = 670 - 330.
+  const playlist = r(100, 339, 400, 331)
+  assert.deepEqual(snap(r(505, 345, 80, 330), { playlist }), r(502, 340, 80, 330))
+})
+
 test('snap: the start edge still wins when it is closer', () => {
   // top 3 px off the player's top, bottom 10 px off its bottom.
   assert.deepEqual(snap(r(505, 103, 80, 287), { player: P }), r(502, 100, 80, 287))
