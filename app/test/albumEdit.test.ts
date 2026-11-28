@@ -125,3 +125,19 @@ test('coverTooLarge: either side over 10000 px', () => {
   assert.equal(coverTooLarge({ width: 10001, height: 10 }), true)
   assert.equal(coverTooLarge({ width: 10, height: 10001 }), true)
 })
+
+test('planSave scopes even a broader customization parser to Album Edit fields', () => {
+  const parse = () => ({ text: 'New', independentEditor: { revision: 1 } })
+  const plan = planSave({ dir: '/m/a', design: 'red', custom: {} }, [entry()], null, parse, '/m/a')
+  assert.deepEqual(plan.custom, { text: 'New' })
+})
+
+test('planSave revalidation uses the current cover and rejects removal or retargeting during a save', () => {
+  const save = { dir: '/m/a', design: 'red', custom: { text: 'New' } }
+  const before = [entry({ custom: { cover: 'aaaaaaaa.jpg' } })]
+  assert.equal(planSave(save, before, null, parseAlbumCustom, '/m/a').custom.cover, 'aaaaaaaa.jpg')
+  const current = [entry({ custom: { cover: 'bbbbbbbb.jpg' } })]
+  assert.equal(planSave(save, current, null, parseAlbumCustom, '/m/a').custom.cover, 'bbbbbbbb.jpg')
+  assert.throws(() => planSave(save, [], null, parseAlbumCustom, '/m/a'), /album not in the rack/)
+  assert.throws(() => planSave(save, current, null, parseAlbumCustom, '/m/b'), /not the album being edited/)
+})

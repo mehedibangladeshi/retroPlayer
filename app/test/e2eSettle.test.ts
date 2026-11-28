@@ -67,3 +67,27 @@ test('waitStable uses the supplied equality function', async () => {
   assert.equal(t, 200)
   assert.equal(reads, 3)
 })
+
+test('geometry readiness waits past a stable intermediate resize before asserting the exact hinge', async () => {
+  let t = 0
+  const value = await waitStable(async () => ({ albumRight: 717, flapX: t < 600 ? 716 : 717 }), {
+    stableMs: 200,
+    intervalMs: 100,
+    sleep: async (ms) => { t += ms },
+    now: () => t,
+    ready: (bounds) => bounds.flapX === bounds.albumRight
+  })
+  assert.deepEqual(value, { albumRight: 717, flapX: 717 })
+  assert.equal(t, 800)
+})
+
+test('a persistent one-pixel hinge mismatch fails rather than accepting stable wrong bounds', async () => {
+  let t = 0
+  await assert.rejects(waitStable(async () => ({ albumRight: 717, flapX: 716 }), {
+    deadlineMs: 500,
+    intervalMs: 100,
+    sleep: async (ms) => { t += ms },
+    now: () => t,
+    ready: (bounds) => bounds.flapX === bounds.albumRight
+  }), /did not settle/)
+})

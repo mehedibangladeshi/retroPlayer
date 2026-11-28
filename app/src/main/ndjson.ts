@@ -1,7 +1,7 @@
 import { PROTOCOL_VERSION, SUPPORTED_EXTENSIONS, type EngineEvent } from '@shared/protocol'
 import { SOUNDS } from '@shared/sounds'
 
-const EVENT_TYPES = new Set(['state', 'position', 'ended', 'error', 'playlist', 'albumInfo', 'artwork', 'options', 'levels'])
+const EVENT_TYPES = new Set(['state', 'position', 'ended', 'error', 'playlist', 'albumInfo', 'artwork', 'options', 'levels', 'lyrics'])
 
 /** Splits a byte/text stream into lines, buffering partial chunks. Empty lines are ignored. */
 export class LineSplitter {

@@ -6,7 +6,10 @@ window must follow every rule here. A fix or change must not break any rule. To 
 then update this file and add an entry to `docs/DECISIONS.md` in the same commit.
 
 Terms: the **player** is the main window. A **side window** (called a satellite in code) is any other window, today the
-playlist (`playlist`), the album art (`album`), the cassette rack (`rack`) and the power deck (`power`). Each window's id in the dock graph is its hash, and the player is `player`.
+playlist (`playlist`), the album art (`album`), the cassette rack (`rack`), the power deck (`power`) and the J-Flap (`jflap`, URL `#jflap`). Each window's id in the dock graph is its hash, and the player is `player`.
+
+The J-Flap is a dependent side window with the approved exceptions in **J-Flap window** below. Those exceptions
+override only the named rules; all other window and OS safeguards still apply.
 
 ## Every window
 
@@ -26,10 +29,11 @@ playlist (`playlist`), the album art (`album`), the cassette rack (`rack`) and t
    composition to fill the rest (`stretchFit`): its art layers are drawn nine-slice (`nineSlice`, borders in `SLICE` in
    `layout.ts`) so the corners keep the title, buttons, lamps and grip, and only plain frame stretches. Text may keep a
    fixed screen size instead: the playlist divides `PLAYLIST.TEXT_PX` by its scale (`textMetrics` in `playlistText.ts`). Side-window chrome is the exception: it is drawn at a fixed scale (see Chrome scale).
-8. User-resizable within limits that depend on the display the window is on. With `H` the work-area height of that
+   J-Flap page composition follows J-Flap window rule 3 instead of fixed-window composition scaling.
+8. Except for the self-resizing J-Flap (J-Flap window rule 3), user-resizable within limits that depend on the display the window is on. With `H` the work-area height of that
    display: the height stays within `minHeight = 200` (flat, so small screens work) and
    `maxHeight = max(200, min(round(0.90·H), 2 × the window's design height))`, and the width within the widths its
-   design aspect gives at those heights (`displayLimits` in `windowSize.ts`, passed as the window's min and max size). Every window's minimum height is the same 200, so docked windows can always line up with the player; the playlist and the rack take only their minimum widths from `app/src/shared/freeMin.ts` (220 and 330 DIP).
+   design aspect gives at those heights (`displayLimits` in `windowSize.ts`, passed as the window's min and max size). Every ordinary window's minimum height is the same 200, so docked windows can always line up with the player; the playlist and the rack take only their minimum widths from `app/src/shared/freeMin.ts` (220 and 330 DIP).
    With no saved bounds, or saved bounds that no longer fit the display's work area (`fitsWorkArea`), a window opens
    at `initialHeight` (about 60% of `H`, never above its design height, aspect kept). The default player height (`defaultPlayerHeight`) fits the default five-window group in 75% of the primary work area.
    Limits are re-applied on display metrics changes, display added or removed, and when a window's move ends on another
@@ -45,13 +49,14 @@ playlist (`playlist`), the album art (`album`), the cassette rack (`rack`) and t
 1. Added to the `satellites` list in `app/src/main/index.ts` with its `hash`, `title`, `aspect`, `free`, size limits
    (`...displayLimits(...)`, rule 8 above) and settings `key`. Everything below then comes from the shared satellite code. Do not write per-window copies of it.
 2. Opens at launch with the player (after the player is shown, so it can dock), unless the user hid it.
+   The J-Flap starts folded, as specified in J-Flap window rule 2.
 3. No taskbar or Dock entry of its own: the app has one icon, and activating it (a taskbar or Dock click) brings every
    visible window forward. Side windows are `skipTaskbar: true`, and on Windows and Linux they are always children of the
    player (`parent: win`): Windows gives an owned window no taskbar button and raises it with its owner, and Linux
    taskbars fold a transient window into its main window (KWin ignores `skipTaskbar` for XWayland windows). macOS has
    one Dock icon per app anyway, and there only docked windows are children (a child window moves with its parent).
-   Closing it only hides it, and quitting closes it for real. Its bounds are saved under its settings key.
-4. User-resizable on its own (`resizable: true`), keeping its design aspect ratio (`setAspectRatio`) unless it is free
+   Closing it only hides it, and quitting closes it for real. Its bounds are saved under its settings key, except for the derived J-Flap bounds (J-Flap window rule 2).
+4. The J-Flap follows J-Flap window rules 3–5 instead. Every other side window is user-resizable on its own (`resizable: true`), keeping its design aspect ratio (`setAspectRatio`) unless it is free
    (rule 8 above). It opens at the player's height and its design shape the first time (`matchHeight`), then at its
    saved size. A shaded window's bar is drawn at the fixed chrome scale (see Chrome scale).
    Resizing the player never resizes it. Resizing one window leaves the others alone, unless the windows are locked
@@ -66,7 +71,8 @@ playlist (`playlist`), the album art (`album`), the cassette rack (`rack`) and t
    with it (openbox minimizes a transient window's whole group), that is a minimize of the app, and restoring the player brings it back.
 7. Minimizing the player hides the visible side windows, and restoring the player shows them again.
 8. Closing the player saves every window's bounds, then closes them all.
-9. Closing a side window only hides it. A right-click anywhere on the player opens a native menu, built only from the
+9. Closing the J-Flap folds it; its visibility and menu exceptions are in J-Flap window rule 2.
+   Closing any other side window only hides it. A right-click anywhere on the player opens a native menu, built only from the
    page's `context-menu` event on every OS (`app/src/main/contextMenu.ts`). Its Windows submenu lists every side window
    with a checkmark for visible, a separator, `Reset Windows`, `Fill Gaps` and, last, `Lock Windows` (see Window lock). Picking a window shows or hides it.
    Its Keyboard Shortcuts submenu lists every shortcut with its key, for display only (the windows handle the keys).
@@ -77,13 +83,14 @@ playlist (`playlist`), the album art (`album`), the cassette rack (`rack`) and t
    On Windows and Linux, `system-context-menu` comes first on a right-click over a drag region. It is only
    `preventDefault()`ed to hide the OS window menu and never opens a menu: a menu popped from it closed about 5 ms
    later on Linux, and two back to back left none open on Windows.
-10. `Windows → Reset Windows` does what a first launch does: all four side windows are shown and unshaded,
+10. The J-Flap folds on reset and does not join the default five-window layout.
+    `Windows → Reset Windows` does what a first launch does: all four side windows are shown and unshaded,
     `hiddenWindows` is cleared, the player goes to its default size on its display, the side windows go to the player's
     height, `DEFAULT_DOCKS` applies, the group is nudged onto the work area, and the bounds are saved once every window is shown.
 
 ## Docking
 
-1. Any window docks to any side (left, right, top, bottom) of any other window. Docks form a tree rooted at the
+1. Except for the album-dependent J-Flap (J-Flap window rule 4), any window docks to any side (left, right, top, bottom) of any other window. Docks form a tree rooted at the
    player: `Dock { to, side, ratio }`, where the ratio is the offset along the shared edge.
 2. Windows docked to a window follow it, so everything docked to the player, directly or through a chain, moves
    with the player, live while it is dragged.
@@ -95,10 +102,11 @@ playlist (`playlist`), the album art (`album`), the cassette rack (`rack`) and t
 3b. `Windows → Fill Gaps` (`fillGaps`) is on demand, never automatic. Inside the bounding box of the player's visible
    group, each visible free window grows right, down, left, then up into empty space, until it stops at the 2 px gap from another window
    (a shaded bar counts) or the box edge, within its limits. Aspect windows never change.
-4. Dragging a docked side window tears it off its dock, unless the windows are locked (see Window lock). Windows docked to it come along. Dropping the player near
+4. The J-Flap never tears off; see J-Flap window rule 4. Dragging any other docked side window tears it off its dock, unless the windows are locked (see Window lock). Windows docked to it come along. Dropping the player near
    a loose window snaps the player to it and picks the window up.
 5. A side window never ends up over the player. If it is saved over the player, it is docked back to its default side.
-6. Docks are not saved. They are rebuilt from the window positions (`inferDocks`) after every drop and at startup, so
+6. The J-Flap always has its explicit album-right attachment (J-Flap window rule 4), not an inferred dock.
+   Other docks are not saved. They are rebuilt from the window positions (`inferDocks`) after every drop and at startup, so
    a layout survives a restart. A new window needs an entry in `DEFAULT_DOCKS` to set where it docks by default.
 7. A shaded window stays docked, and windows docked below it move up.
 8. When a side window is shown, and after a user resize, the player's group is nudged onto the screen, unless
@@ -106,7 +114,7 @@ playlist (`playlist`), the album art (`album`), the cassette rack (`rack`) and t
    window, so it is retried every 250 ms until the group fits (`fitSoon`).
 9. Pure geometry lives in `app/src/main/dock.ts` and is unit-tested in `app/test/dock.test.ts`. Window code calls it.
    Do not put geometry in `index.ts`.
-10. Attached windows are 2 px apart. `GAP = 2` in `dock.ts` is in DIP, so the gap is the same at any display scaling.
+10. The album/J-Flap hinge is flush (0 DIP); it is the sole gap exception. Other attached windows are 2 px apart. `GAP = 2` in `dock.ts` is in DIP, so the gap is the same at any display scaling.
     Snap, place, layout, `snapResize` and `fillGaps` all leave exactly that gap, including at the corners where three
     windows meet. Dock inference accepts windows 0 to 3 px apart, so an older flush layout re-docks and gets the gap.
     The windows are transparent, so the desktop shows through the gap. A detached window has no gap rule.
@@ -126,6 +134,8 @@ drew its whole design composition, title bar included, inside one `scale(fit)` t
    misaligned frames or new art.
 3. A shaded window's bar is `round(barH · 0.55)` tall at any size.
 4. The player is unchanged, because its bezel is product art, not chrome.
+5. J-Flap chrome and its shaded bar keep the fixed chrome scale. Only square page content scales down to fit
+   (J-Flap window rule 3); page borders are part of that composition, not the shared docking gap.
 
 Limitation: the power window's side and bottom border is baked into its body art, so it still scales. Only its title bar
 is fixed. The "SUPER LX- RETRO" title is drawn as an `<img>` in the fixed bar.
@@ -140,15 +150,17 @@ through `useLocked()`.
 2. At startup the saved lock is restored. If the restored layout is not one attached group, the lock is cleared and
    saved as false.
 3. While locked, dragging any window moves every visible window in the group together. There is no tear-off, no snap and
-   no change of docks, and the gaps stay at 2 px.
+   no change of docks, and the gaps stay at 2 px except the flush album/J-Flap hinge.
 4. A single move report that jumps more than 200 px is ignored, unless the next report agrees or the position holds for
    50 ms. Openbox sends such bogus reports.
-5. While locked, resizing any window resizes the whole group by one factor at resize end (`groupResize` in `dock.ts`).
+5. J-Flap size is derived after group resizing, not multiplied as an independent window (J-Flap window rule 5).
+   While locked, resizing any other window resizes the whole group by one factor at resize end (`groupResize` in `dock.ts`).
    Every window's limits are respected. Fixed bars and gaps do not scale, matched heights stay matched, and the group's
    top-left corner stays put.
-6. Display or work-area changes resize the group as a whole and keep it on screen (`fitGroup`). One window is never
+6. The J-Flap has the page-fit exception in J-Flap window rules 3/5. Display or work-area changes resize the remaining group as a whole and keep it on screen (`fitGroup`). One window is never
    resized alone.
-7. A window docked to a hidden window is re-anchored to the nearest visible ancestor for layout. A window reopened while
+7. The J-Flap folds when the album hides; it is never re-anchored to another window.
+   Any other window docked to a hidden window is re-anchored to the nearest visible ancestor for layout. A window reopened while
    locked returns to its dock spot.
 8. The empty areas of the album and power windows become drag surfaces only while locked: the body gets the `.locked`
    class and `-webkit-app-region: drag`, and every button is `no-drag`. Rack and playlist content never drags.
@@ -160,6 +172,66 @@ resize end, so windows can overlap briefly during a drag. Untested on Windows an
 The album-art window shows an edit button over the cover while an album is loaded. It opens main's native image dialog
 to change the now-playing album's saved cover. The button has no `-webkit-app-region` and is covered by
 `app/test/dragRegions.test.ts`.
+
+## J-Flap window
+
+Approved on 2026-11-29 as part of the J-Flap plan; no further policy approval is needed before ticket 04.
+Design reference: `.scratch/j-flap/mockups/v2/option-a-final.html`, states `#state=closed`, `#state=empty` and
+`#state=p3`. This section defines policy for subsequent implementation; it does not claim the window exists yet.
+
+Amended rules: **Every window 7–8** (composition and sizing), **Side windows 2/4/9–10** (startup, resize,
+visibility/menu and reset), **Docking 1/4/6/10** (attachment, tear-off, inference and gap), **Chrome scale**
+(new rule 5), and **Window lock 5–7** (group resize, display fitting and hidden anchors). Window lock rule 3
+also preserves the flush hinge. Side windows 3/6 retain ownership and shade safeguards with the lifecycle
+clarifications below. No other window's size, gap, drag, security or OS rules change.
+
+1. One frameless, transparent side window, hash `#jflap`, id `jflap`, supervised through the shared satellite
+   machinery. Keep the secure preload, sender authorization, denied navigation/popups, `show: false`/ready-to-show,
+   single app icon and platform parenting rules. No maximize, full screen or double-click action. It has exactly
+   one childless top-bar drag strip left of its controls; its pages and editors never become drag surfaces, even
+   under the lock. Extend drag-region coverage when the window is implemented.
+2. Available only for the currently targeted album already in the cassette rack; no automatic rack entry.
+   Main owns eligibility, target and visibility. The album's J-Flap tab toggles it independently of cover/lyric mode.
+   Startup and Reset Windows always leave it folded, including with saved pages. Closing it, its fold control or
+   Escape folds/hides it without deleting saved pages, and returns focus to the album tab when available.
+   Closing, hiding or shading the album folds the J-Flap, clears its transient reveal/editor state and discards
+   unsaved drafts. Showing/unshading the album does not reopen it; the user must open it again. Losing rack
+   eligibility also folds it. Retargeting discards drafts and stale replies before showing the new target's pages.
+   It has no independent Windows-menu visibility toggle or persisted hidden/open flag, and no independently
+   restored bounds. Reset clears its transient state, not saved album pages. App minimization follows the shared
+   hide/restore path but does not reopen a flap folded by an album hide/close/shade action.
+3. Self-resizing, not user-resizable: no independent resize grip, aspect lock, 200 DIP minimum, `matchHeight`,
+   saved-size restoration or `displayLimits` aspect sizing. Each page is a 794×794 design-pixel square; adjacent
+   pages share a 2-design-pixel border. An open empty flap shows one add page. Otherwise width includes only
+   filled pages plus an explicitly revealed add page, at most three; folded pages reserve no window space.
+   Height and vertical alignment normally follow the album's cover/glass region in the reference. Compute a
+   single page scale for three pages even when fewer are visible, so adding a page does not change their size.
+   Cap that scale by the album-derived size, available work-area height after fixed chrome, and available width
+   to the right of the album for the full three-page composition including its fixed chrome/controls. Never
+   enlarge pages above the album-derived size. Resize native bounds to the current visible composition through
+   shared geometry and programmatic-move helpers; hidden content must be inert, not a transparent click target.
+   Recompute on album move/resize, display/work-area changes and page reveal/fold. Keep chrome at fixed scale.
+   First apply the ordinary on-screen group nudge where permitted, then shrink pages if three pages would not
+   fit. Do not detach, flip to the left, overlap the album, span displays or shrink unrelated windows to make room.
+   If there is insufficient space even for fixed chrome and a positive page square, fold the flap and show a
+   readable explanation in the album window; saved pages remain intact and reopening retries the fit.
+4. Always dock flush to the album window's right edge (0 DIP), vertically aligned with its cover/glass region;
+   smaller pages keep that top alignment. Its explicit dock overrides inference and `DEFAULT_DOCKS` for it;
+   it is not a new default-layout member. No other window docks to the J-Flap. It cannot tear off, snap to another
+   edge/window, or be grown by Fill Gaps. Dragging its sole strip delegates to an album drag: unlocked, the album
+   follows ordinary tear-off/snap rules with the flap attached; locked, the whole group moves. The hinge stays
+   flush through moves, resizing, shade and lock. All other window-to-window gaps remain 2 DIP.
+5. Under Window lock the visible J-Flap is a dependent member of the album's group, never an independent resize
+   driver or a reason to clear a valid lock. Group scaling/display fitting uses the ordinary windows first, then
+   derives the J-Flap bounds from the album and page-fit rule 3, preserving fixed chrome and the flush hinge.
+   Page reveal/fold may resize this window alone while locked; it never scales the rest of the group. It never
+   re-anchors to a visible ancestor when the album hides: it folds instead. Reopening while locked returns only
+   to the album-right hinge and recalculates fit.
+6. Its own minimize/shade control retains normal side-window shade behavior: roll up to the fixed-scale bar,
+   retain the page/reveal count, disallow user resizing, and recalculate fit on unshade. OS minimization is handled
+   by the shared restore/shade safeguards. An album hide/close/shade overrides this state and fully folds it;
+   reopening starts unshaded. The shared macOS detach-before-hide, Linux resize helper, Windows fractional-scale
+   move handling and programmatic-move suppression remain mandatory.
 
 ## Album Edit window
 

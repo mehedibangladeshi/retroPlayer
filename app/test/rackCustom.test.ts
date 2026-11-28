@@ -92,3 +92,17 @@ test('spineCrop offset 0 / 0.5 / 1 and clamping', () => {
   assert.equal(spineCrop(w, h, 9).x, w - cw)
   assert.equal(spineCrop(200, 2000, 1).y, 2000 - spineCrop(200, 2000, 1).height)
 })
+
+test('stale Album Edit saves replace only owned fields, including Reset, against current customization', () => {
+  // A future independent editor owns this field; no J-Flap schema is needed for this prefactor.
+  const unrelated = { independentEditor: { revision: 2 } }
+  const currentCustom = { ...unrelated, cover: 'aaaaaaaa.jpg', text: 'Old', spineColor: '#123456', ink: '#000000', spineOffset: 0.8, spineStyle: { bold: true } }
+  const f: RackFile = { sort: 'custom', entries: [{ ...old, custom: currentCustom, resume: { index: 0, path: '/a/1.wav', positionMs: 123 } }] }
+  const staleSave = { text: 'Edited', independentEditor: { revision: 1 } }
+  const saved = editAlbum(f, '/a', base, 'blue', staleSave)
+  assert.deepEqual(saved.entries[0].custom, { ...unrelated, text: 'Edited' })
+  assert.deepEqual(saved.entries[0].resume, f.entries[0].resume)
+  const reset = editAlbum(saved, '/a', base, 'blue', {})
+  assert.deepEqual(reset.entries[0].custom, unrelated)
+  assert.deepEqual(f.entries[0].custom, currentCustom)
+})

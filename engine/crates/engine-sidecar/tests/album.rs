@@ -49,7 +49,7 @@ impl Sidecar {
         loop {
             let l = self.lines.recv_timeout(Duration::from_secs(10)).expect("timed out waiting for a line");
             let v: Value = serde_json::from_str(&l).unwrap();
-            if v["type"] != "position" {
+            if v["type"] != "position" && v["type"] != "lyrics" {
                 return v;
             }
         }

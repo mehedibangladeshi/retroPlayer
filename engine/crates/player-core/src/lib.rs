@@ -6,6 +6,7 @@ pub mod decode;
 pub mod dsp;
 pub mod error;
 pub mod levels;
+pub mod lyrics;
 mod limiter;
 pub mod output;
 pub mod player;

@@ -30,3 +30,19 @@ test('options start unknown and become known on the first options event', async 
   e2({ v: 1, type: 'options', volume: 0.3, loop: false, shuffle: false, boostDb: 0 })
   assert.equal(fresh.getSnapshot().optionsKnown, true)
 })
+
+test('lyrics replace by load identity, reject stale replies and clear on engine restart', () => {
+  const none = { v: 1, type: 'lyrics', path: '/a.wav', loadId: 1, lyrics: { kind: 'none' } }
+  emit(none)
+  assert.deepEqual(store.getSnapshot().lyrics, none)
+  const plain = { ...none, lyrics: { kind: 'plain', text: 'Copper spool' } }
+  emit(plain)
+  assert.deepEqual(store.getSnapshot().lyrics, plain)
+  const reset = { ...none, loadId: 2 }
+  emit(reset)
+  emit(plain)
+  assert.deepEqual(store.getSnapshot().lyrics, reset)
+  emit({ v: 1, type: 'error', code: 'engine_crashed', message: 'restart' })
+  assert.equal(store.getSnapshot().lyrics, null)
+  store.clearError()
+})

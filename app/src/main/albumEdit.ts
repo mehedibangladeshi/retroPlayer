@@ -2,7 +2,7 @@
 // cover's file name, the state sent to the dialog and where the dialog opens.
 import { createHash } from 'node:crypto'
 import { isCassetteDesign, randomDesign, type CassetteDesign } from '@shared/cassettes'
-import type { AlbumCustom } from '@shared/rack'
+import { albumEditCustom, type AlbumCustom } from '@shared/rack'
 import type { Album } from '@shared/protocol'
 import { EDIT_SECTIONS, type AlbumEditState } from '@shared/api'
 import type { RackEntry } from './rack'
@@ -38,7 +38,7 @@ export function planSave(v: unknown, entries: RackEntry[], pending: PendingCover
   const entry = typeof o.dir === 'string' ? entries.find((e) => e.dir === o.dir) : undefined
   if (!entry) throw new Error('album not in the rack')
   if (!isCassetteDesign(o.design)) throw new Error('invalid cassette design')
-  const custom = { ...parseAlbumCustom(o.custom) }
+  const custom = albumEditCustom(parseAlbumCustom(o.custom) ?? {})
   delete custom.cover // never from the renderer
   if (o.coverToken === undefined) {
     const cover = o.clearCover === true ? undefined : entry.custom?.cover

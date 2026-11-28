@@ -1,5 +1,8 @@
+import { accentColour } from '@shared/jFlapAccent'
+import { imagePage } from '@shared/jFlapImage'
+import { textPage } from '@shared/jFlapText'
 // Pure model of the cassette-rack album history (no electron, no fs).
-import { SPINE_ASPECT, type AlbumCustom, type RackState, type SortMode, type Spine } from '@shared/rack'
+import { ALBUM_EDIT_FIELDS, albumEditCustom, SPINE_ASPECT, type AlbumCustom, type AlbumEditCustom, type RackState, type SortMode, type Spine } from '@shared/rack'
 import { isCassetteDesign, randomDesign, type CassetteDesign } from '@shared/cassettes'
 import type { Command, EngineEvent } from '@shared/protocol'
 import { parseSpineStyle } from '@shared/spineStyle'
@@ -29,11 +32,17 @@ export function parseAlbumCustom(v: unknown): AlbumCustom | undefined {
   if (!v || typeof v !== 'object') return undefined
   const o = v as Record<string, unknown>
   const c: AlbumCustom = {}
+  const accent = accentColour(o.accent)
+  if (accent) c.accent = accent
   if (typeof o.cover === 'string' && COVER_NAME.test(o.cover)) c.cover = o.cover
   if (typeof o.spineOffset === 'number' && o.spineOffset >= 0 && o.spineOffset <= 1) c.spineOffset = o.spineOffset
   if (typeof o.spineColor === 'string' && HEX.test(o.spineColor)) c.spineColor = o.spineColor
   if (typeof o.ink === 'string' && HEX.test(o.ink)) c.ink = o.ink
   if (typeof o.text === 'string' && o.text.trim() && plainTitle(o.text.trim())) c.text = o.text.trim().slice(0, 200)
+  if (Array.isArray(o.pages)) {
+    const pages = o.pages.flatMap((p) => { const parsed = imagePage(p) ?? textPage(p); return parsed ? [parsed] : [] }).slice(0, 3)
+    if (pages.length) c.pages = pages
+  }
   const spineStyle = parseSpineStyle(o.spineStyle)
   if (spineStyle) c.spineStyle = spineStyle
   return Object.keys(c).length ? c : undefined
@@ -112,10 +121,15 @@ export function record(f: RackFile, s: SpineBase, now: number, rand?: () => numb
   return { ...f, entries: old ? f.entries.map((e) => (e.dir === s.dir ? entry : e)) : [...f.entries, entry] }
 }
 
-/** Replaces one album's spine, design and overrides (the edit dialog's save). Unknown dir: unchanged. */
-export function editAlbum(f: RackFile, dir: string, s: SpineBase, design: CassetteDesign, custom: AlbumCustom): RackFile {
+/** Replaces Album Edit's fields, preserving other editors' current customization. Unknown dir: unchanged. */
+export function editAlbum(f: RackFile, dir: string, s: SpineBase, design: CassetteDesign, custom: AlbumEditCustom): RackFile {
   const base = withoutDesign(s)
-  return { ...f, entries: f.entries.map((e) => (e.dir === dir ? { ...e, ...base, dir, design, custom } : e)) }
+  return { ...f, entries: f.entries.map((e) => {
+    if (e.dir !== dir) return e
+    const merged = { ...e.custom }
+    for (const key of ALBUM_EDIT_FIELDS) delete merged[key]
+    return { ...e, ...base, dir, design, custom: { ...merged, ...albumEditCustom(custom) } }
+  }) }
 }
 
 export function remove(f: RackFile, dir: string): RackFile {

@@ -1,6 +1,8 @@
+import { lyricsCache } from '@shared/lyrics'
 import type { Album, ErrorCode, EngineEvent, Status, TrackInfo } from '@shared/protocol'
 
 export interface EngineState {
+  lyrics: import('@shared/protocol').LyricsEvent | null
   status: Status
   positionMs: number
   durationMs: number | null
@@ -17,7 +19,9 @@ export interface EngineState {
 
 const ERROR_TTL_MS = 8000
 
+const lyrics = lyricsCache()
 let state: EngineState = {
+  lyrics: null,
   status: 'empty',
   positionMs: 0,
   durationMs: null,
@@ -79,6 +83,9 @@ function handle(e: EngineEvent): void {
       })
       break
     }
+    case 'lyrics':
+      if (lyrics.accept(e)) set({ lyrics: lyrics.current() })
+      break
     case 'position':
       set({ positionMs: e.positionMs, lastPositionAt: performance.now() })
       break
@@ -96,6 +103,7 @@ function handle(e: EngineEvent): void {
       set({ optionsKnown: true, options: { volume: e.volume, loop: e.loop, shuffle: e.shuffle, boostDb: e.boostDb } })
       break
     case 'error':
+      if (e.code === 'engine_crashed') { lyrics.clear(); set({ lyrics: null }) }
       pendingAutoPlay = null
       setError(e.code, e.message)
       break

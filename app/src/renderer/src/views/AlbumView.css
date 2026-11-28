@@ -27,3 +27,36 @@ body { background: transparent; overflow: hidden; }
 /* While locked, the empty body drags the whole window group; every control opts out (drag regions swallow mouse events). */
 .al-stage.locked .al-body { -webkit-app-region: drag; }
 .al-stage.locked button, .al-stage.locked input { -webkit-app-region: no-drag; }
+/* Plates and labels are code-drawn; album-buttons.png contained the obsolete baked labels. */
+.al-tab { position: absolute; z-index: 1; margin: 0; padding: 0; border: 0; border-radius: 6px; background: #1f2126; box-shadow: inset 0 0 0 1px #3a3d44, 0 2px 4px rgb(0 0 0 / 50%); color: #6a6a6b; font: 600 12.5px Montserrat, sans-serif; letter-spacing: .07em; text-transform: uppercase; cursor: pointer; }
+.al-tab:hover:not(:disabled) { background: #272a30; color: #9d9da0; }
+.al-tab:active:not(:disabled) { transform: translateY(1px); }
+.al-tab[aria-pressed=true] { background: #373a41; color: #e8e8ec; }
+.al-tab[aria-pressed=true]::after { content: ''; position: absolute; left: 50%; bottom: 5px; width: 30px; height: 2px; margin-left: -15px; background: var(--jf-accent, #42c3e6); border-radius: 1px; }
+.al-tab:focus-visible { outline: 2px solid var(--jf-accent, #42c3e6); outline-offset: 3px; }
+.al-tab:disabled { cursor: default; }
+.al-lyrics { position: absolute; display: flex; flex-direction: column; background: #212329; font-family: Montserrat, sans-serif; }
+.al-lyrics-head { padding: 40px 56px 18px; border-bottom: 1px solid #33353c; }
+.al-lyrics-head h2 { margin: 0; font-size: 26px; font-weight: 700; color: #e8e8ec; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.al-lyrics-head p { margin: 4px 0 0; font-size: 14px; font-weight: 500; color: #8c8f99; overflow-wrap: anywhere; }
+.al-lyrics-body { position: relative; flex: 1; min-height: 0; }
+.al-lyrics-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
+.al-lyrics-empty b { font-size: 20px; font-weight: 600; color: #b6b8c0; }
+.al-lyrics-empty span { font-size: 13px; color: #7b7e88; }
+.al-flap-message { position: absolute; left: 82px; right: 82px; bottom: 95px; padding: 16px; background: #212329; color: #e8e8ec; font: 500 18px Montserrat, sans-serif; }
+
+.al-lyrics-plain { position: absolute; inset: 0; overflow-y: auto; padding: 48px 56px; mask-image: linear-gradient(transparent, #000 64px, #000 calc(100% - 64px), transparent); scrollbar-width: thin; scrollbar-color: #43464f transparent; font-size: 19px; font-weight: 500; line-height: 1.7; color: #b6b8c0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.al-lyrics-plain:focus-visible { outline: 2px solid var(--jf-accent, #42c3e6); outline-offset: -2px; }
+.al-lyrics-plain::selection { background: #43464f; color: #e8e8ec; }
+/* The lyrics are an interactive scroll/select region even under Window lock. */
+.al-stage.locked .al-lyrics { -webkit-app-region: no-drag; }
+
+.al-lyrics-sync { position: absolute; inset: 0; overflow-y: auto; padding: 300px 56px; mask-image: linear-gradient(transparent, #000 64px, #000 calc(100% - 64px), transparent); scrollbar-width: thin; scrollbar-color: #43464f transparent; overflow-anchor: none; }
+.al-lyric-line { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 7px 0; font: 600 23px/1.3 Montserrat, sans-serif; color: #8a8d98; white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer; transition: color .3s; }
+.al-lyric-line.past { color: #51545e; }
+.al-lyric-line.cur { color: #e8e8ec; font-size: 30px; font-weight: 700; }
+.al-lyric-line:hover:not(:disabled) { color: #c9cad1; }
+.al-lyric-line:disabled { cursor: default; }
+.al-lyrics-follow { position: absolute; right: 28px; bottom: 24px; z-index: 3; background: #373a41; border: 1px solid #505158; border-radius: 99px; padding: 7px 16px; font: 600 12px Montserrat, sans-serif; color: #e8e8ec; box-shadow: 0 2px 4px rgb(0 0 0 / 50%); cursor: pointer; }
+.al-lyrics-sync:focus-visible, .al-lyric-line:focus-visible, .al-lyrics-follow:focus-visible { outline: 2px solid var(--jf-accent, #42c3e6); outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) { .al-lyric-line { transition: none; } }
