@@ -88,12 +88,12 @@ Canvas 1874x1874 px at 2x, so the design size is 937x937 CSS px (cropped to the 
 | `playlist/default-cover.svg` | Our own placeholder cover (gradient, blobs, grain), used when an album has no cover. Square viewBox | `COVER` 57.5,76 810.5x811, drawn between base and paper |
 | `playlist/fonts/Montserrat-VariableFont_wght.ttf` | Montserrat variable font (weights 100..900), SIL Open Font License, from Google Fonts | album heading and song rows (`PLAYLIST.FONT_FAMILY`) |
 | `playlist/fonts/Montserrat-OFL.txt` | Licence of the font (SIL Open Font License 1.1) | n/a |
-| `fonts/LiberationSans-Regular.ttf` | Liberation Sans 2.1.5 Regular, SIL Open Font License, from the artist's font set | all code-drawn text except the playlist (`app/src/renderer/src/fonts.css`) |
+| `fonts/LiberationSans-Regular.ttf` | Liberation Sans 2.1.5 Regular, SIL Open Font License, from the artist's font set | code-drawn text outside the playlist, rack spine and Album Edit (`app/src/renderer/src/fonts.css`) |
 | `fonts/LiberationSans-OFL.txt` | Licence of the font (SIL Open Font License 1.1) | n/a |
 | `playlist/reference/cover-example.png` | Example cover from the artist, reference only, not shipped | n/a |
 | `playlist/reference/preview.png` | Composed reference of the window, reference only, not shipped | n/a |
 
-Font choice: Montserrat replaces Another Typewriter (see `docs/DECISIONS.md`, 2026-11-08). It is used only for the album heading and the song rows, with a sans-serif fallback. The footer and the title's dashes are painted in the artwork; the title "TRACK LIST" is drawn by code in Liberation Sans like the rack title (`PLAYLIST.TITLE`), and the red "Track List" was erased from `playlist-base.png`. Text sizes are fixed screen px (`PLAYLIST.TEXT_PX`): 16 px for the heading and 13 px for rows, the same at every window size.
+Font choice: Montserrat replaces Another Typewriter (see `docs/DECISIONS.md`, 2026-11-08). The playlist uses it for the album heading and song rows, with a sans-serif fallback; the rack and Album Edit also use the bundled font through inline `@font-face`. The footer and the title's dashes are painted in the artwork; the title "TRACK LIST" is drawn by code in Liberation Sans like the rack title (`PLAYLIST.TITLE`), and the red "Track List" was erased from `playlist-base.png`. Playlist text sizes are fixed screen px (`PLAYLIST.TEXT_PX`): 16 px for the heading and 13 px for rows, the same at every window size.
 
 ## Album cover deck
 
@@ -130,7 +130,7 @@ The album spines in the rack come from `source/cassette spine/`. These files are
 | `source/cassette spine/3 bg outer line.png` | Thin light inset outline around the spine |
 | `source/cassette spine/4 name reff.png` | Rotated name placement |
 
-Composition: the spine is a 211:1527 box with a rounded mask (CSS mask). The album cover's centre strip fills it (cropped and downscaled in the main process). A thin light inset outline (CSS) sits on top. With no cover, a solid colour from a hash of the text fills it. The "Artist - Album (Year)" text is Montserrat, rotated to read top to bottom, in black or white for contrast.
+Composition: the spine is a 211:1527 box with rounded corners in CSS. The album cover's centre strip fills it (cropped and downscaled in the main process). A thin light inset outline (CSS) sits on top. With no cover, a solid colour from a hash of the text fills it. The "Artist - Album (Year)" text is Montserrat, vertical from top to bottom and centred along the spine by default, in black or white for contrast. Its size follows spine width, with per-album small, medium and large scales of 0.75, 1 and 1.25; bold, italic, underline, alignment and safe text CSS can also be set in Album Edit.
 
 ## App icon
 

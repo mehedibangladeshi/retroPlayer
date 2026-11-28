@@ -21,7 +21,7 @@ import { FREE_MIN_COMP, freeMinWindow } from '@shared/freeMin'
 import { clampToLimits, defaultPlayerHeight, displayLimits, fitsWorkArea, fitSize, initialHeight, limitsFor, proportional, type Limits } from './windowSize'
 import { Sidecar } from './sidecar'
 import { clear, editAlbum, foldResume, parseAlbumCustom, spineText, rackPlayCommands, record, remove, reorder, resumePlan, setSort, view, type RackFile } from './rack'
-import { coverTooLarge, editBounds, editState, planSave, type PendingCover } from './albumEdit'
+import { coverTooLarge, editBounds, editState, planSave, savedCoverAfterEdit, type PendingCover } from './albumEdit'
 import { loadRack, makeSpine, saveRack } from './rackStore'
 import { dirArg, dirsArg, rackMenuTemplate } from './rackIpc'
 import { scanWaiter } from './rackTracks'
@@ -332,11 +332,12 @@ async function saveAlbumEdit(arg: unknown): Promise<void> {
   if (!rackFile.entries.some((e) => e.dir === plan.dir)) throw new Error('The album was removed from the rack.')
   const cover = readCover(plan.custom.cover)
   setRack(editAlbum(rackFile, plan.dir, makeSpine(album, plan.custom, cover ?? undefined), plan.design, plan.custom))
-  // The playing album's new cover goes to the windows now, and into the cached artwork for windows that load later.
-  if (cover && nowPlaying === plan.dir) {
-    if (lastArt) lastArt.cover = cover
-    if (sessionAlbum?.dir === plan.dir) sessionAlbum.cover = cover
-    for (const w of allWindows()) w.webContents.send(IPC.event, { v: 1, type: 'artwork', cover })
+  // Update live and cached artwork, including a return to the folder cover after Reset.
+  if (nowPlaying === plan.dir) {
+    const nextCover = savedCoverAfterEdit(cover, album.cover)
+    if (lastArt) lastArt.cover = nextCover
+    if (sessionAlbum?.dir === plan.dir) sessionAlbum.cover = nextCover
+    for (const w of allWindows()) w.webContents.send(IPC.event, { v: 1, type: 'artwork', cover: nextCover })
   }
 }
 

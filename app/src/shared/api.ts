@@ -3,10 +3,10 @@ import type { AlbumCustom, RackState } from './rack'
 import type { CassetteDesign } from './cassettes'
 export type VisualizerMode = 'bars' | 'wave'
 export const parseVisualizerMode = (v: unknown): VisualizerMode | undefined => (v === 'bars' || v === 'wave' ? v : undefined)
-/** The Album Edit dialog's target. defaultText = spineText(album) (no override); cover = custom cover if set, else the folder's. */
-export interface AlbumEditState { dir: string; defaultText: string; cover: string | null; design: CassetteDesign | null; custom: AlbumCustom }
+/** The Album Edit dialog's target. cover is the saved custom cover if set, else the folder's; defaultCover is the folder's. */
+export interface AlbumEditState { dir: string; defaultText: string; cover: string | null; defaultCover: string | null; design: CassetteDesign | null; custom: AlbumCustom }
 /** custom.cover is ignored by main: a new cover is named only through coverToken (from pickAlbumCover). */
-export interface AlbumEditSave { dir: string; design: CassetteDesign; custom: AlbumCustom; coverToken?: string }
+export interface AlbumEditSave { dir: string; design: CassetteDesign; custom: AlbumCustom; coverToken?: string; clearCover?: boolean }
 export interface RetroApi {
   send(cmd: Command): void
   onEvent(cb: (e: EngineEvent) => void): () => void   // returns unsubscribe

@@ -175,6 +175,12 @@ The Album Edit window is a dialog, not a side window. It edits the customisation
    the rack), the rack spine's right-click menu, `Edit album…`, and an Edit button shown on a spine on hover in the rack.
 7. Its IPC is listed in `docs/ARCHITECTURE.md` (Album edit). The app windows may open it, and only the edit window
    may use the rest.
+8. The 760x532 DIP size stays fixed. Only the design grid in the right column scrolls, above a separate bottom action row (about y=472–508)
+   with Reset, Cancel and Save. These buttons use the player's button style: 9px 18px padding, 9px radius,
+   `#2c2f38` background and 14px text. The whole dialog uses the bundled Montserrat font.
+9. Reset clears the form's spine colour, ink, text, position and style, drops a newly picked cover, and previews the
+   default cover while keeping the cassette design. It does not save. Cancel discards the form; Save after Reset removes
+   an existing saved custom cover unless a new cover was picked after Reset.
 
 ## OS rules (keep these when you change window code)
 

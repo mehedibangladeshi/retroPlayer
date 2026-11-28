@@ -703,3 +703,11 @@ Alternatives considered: CI on `dev` (the old way), which ran on every push. A P
 Decision: Sixteen designs from `assets/ui/custom tape collection/` ship as three PNG layers each. They are pick-only in the scrolling Album Edit design picker. `CUSTOM_DESIGNS` lists them separately from the original eight `BASIC_DESIGNS` in `app/src/shared/cassettes.ts`; `randomDesign` still uses only the original eight. The custom designs use the default spine because no spine art was supplied.
 
 Why: The supplied layers let albums use the new designs without changing the existing random selection or inventing spine art. The picker scrolls so every design remains accessible.
+
+## 2026-11-28 — Album Edit styling and per-album spine text
+
+Decision: Album Edit stays 760x532 DIP, uses Montserrat throughout and puts Reset, Cancel and Save in a bottom row below the scrolling controls, styled like the player buttons. This is a deliberate exception to the Liberation Sans rule. Each album stores optional spine text style in `rack.json`: bold, italic, underline, alignment, size and custom CSS. Custom CSS is limited to an allowlisted declarations object with bounded values; it is applied through a React style object, with no HTML. Reset clears form customisation and a newly picked cover, previews the default cover, and keeps the cassette design. Only Save persists changes; Save after Reset removes an existing saved custom cover unless a new cover was picked afterward. Saving without Reset or a new pick retains the existing cover.
+
+Why: The dialog needs to match the rack's Montserrat spine preview while keeping its existing window size. Per-album style survives reloads and older rack files still load. Restricting CSS to text properties and bounded values keeps the text editable without letting it change layout or load content. Form-only Reset lets the owner review changes before saving.
+
+Alternatives considered: A global spine style, which would make albums share one look. Raw CSS or HTML, which could change layout or load content. Saving on Reset, which would prevent Cancel from discarding it. Enlarging the dialog, which is unnecessary with the scrolling controls and bottom action row.

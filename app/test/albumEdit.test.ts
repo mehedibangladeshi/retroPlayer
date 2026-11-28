@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { coverName, coverTooLarge, editBounds, editState, planSave, EDIT_SIZE } from '../src/main/albumEdit.ts'
+import { coverName, coverTooLarge, editBounds, editState, savedCoverAfterEdit, planSave, EDIT_SIZE } from '../src/main/albumEdit.ts'
 import { contextMenu } from '../src/main/contextMenu.ts'
 import { rackMenuTemplate } from '../src/main/rackIpc.ts'
 import { parseAlbumCustom, spineText, type RackEntry } from '../src/main/rack.ts'
@@ -19,6 +19,21 @@ test('planSave: a renderer-supplied custom.cover is ignored; the entry keeps its
   const entries = [entry({ custom: { cover: 'aaaaaaaa.jpg' } })]
   const p = planSave({ dir: '/m/a', design: 'red', custom: { cover: 'bbbbbbbb.jpg', text: ' Hi ' } }, entries, null, parseAlbumCustom, '/m/a')
   assert.deepEqual(p, { dir: '/m/a', design: 'red', custom: { cover: 'aaaaaaaa.jpg', text: 'Hi' } })
+})
+
+test('planSave: clearCover removes a saved cover, while an omitted flag preserves it', () => {
+  const entries = [entry({ custom: { cover: 'aaaaaaaa.jpg' } })]
+  const base = { dir: '/m/a', design: 'red', custom: { text: 'Hi' } }
+  assert.deepEqual(planSave({ ...base, clearCover: true }, entries, null, parseAlbumCustom, '/m/a').custom, { text: 'Hi' })
+  assert.deepEqual(planSave(base, entries, null, parseAlbumCustom, '/m/a').custom, { text: 'Hi', cover: 'aaaaaaaa.jpg' })
+  assert.deepEqual(planSave({ ...base, clearCover: true, coverToken: 'tok' }, entries, { token: 'tok', jpeg: bytes }, parseAlbumCustom, '/m/a').custom,
+    { text: 'Hi', cover: coverName(bytes) })
+})
+
+test('savedCoverAfterEdit restores the folder cover after a custom cover is cleared', () => {
+  assert.equal(savedCoverAfterEdit(null, 'data:folder'), 'data:folder')
+  assert.equal(savedCoverAfterEdit('data:custom', 'data:folder'), 'data:custom')
+  assert.equal(savedCoverAfterEdit(null, null), null)
 })
 
 test('planSave: no cover anywhere stays without one, even if the renderer names a file', () => {
@@ -50,15 +65,22 @@ test('planSave: invalid custom fields are dropped, a missing custom is empty', (
   assert.deepEqual(planSave({ dir: '/m/a', design: 'red' }, [entry()], null, parseAlbumCustom, '/m/a').custom, {})
 })
 
+test('planSave: preserves valid spine style and drops unsafe CSS', () => {
+  const save = (spineStyle: unknown) => planSave({ dir: '/m/a', design: 'red', custom: { spineStyle } }, [entry()], null, parseAlbumCustom, '/m/a').custom
+  assert.deepEqual(save({ bold: true, size: 'large', css: 'letter-spacing: 2px' }), { spineStyle: { bold: true, size: 'large', css: 'letter-spacing: 2px' } })
+  assert.deepEqual(save({ italic: true, css: 'background: url(https://bad)' }), { spineStyle: { italic: true } })
+  assert.deepEqual(save({ css: 'color: expression(alert(1))' }), {})
+})
+
 test('editState: custom cover wins over the folder cover; default text ignores the override', () => {
   const album = { dir: '/m/a', title: 'T', artist: 'X', year: '2020', cover: 'data:folder', tracks: [] }
   const e = entry({ design: 'red', custom: { text: 'Mine', cover: 'aaaaaaaa.jpg' } })
-  assert.deepEqual(editState(e, album, 'data:custom', spineText), { dir: '/m/a', defaultText: 'X - T (2020)', cover: 'data:custom', design: 'red', custom: { text: 'Mine', cover: 'aaaaaaaa.jpg' } })
+  assert.deepEqual(editState(e, album, 'data:custom', spineText), { dir: '/m/a', defaultText: 'X - T (2020)', cover: 'data:custom', defaultCover: 'data:folder', design: 'red', custom: { text: 'Mine', cover: 'aaaaaaaa.jpg' } })
   assert.equal(editState(e, album, null, spineText).cover, 'data:folder')
 })
 
 test('editState: an unreadable folder falls back to its name and no cover', () => {
-  assert.deepEqual(editState(entry({ dir: '/m/Some Album' }), null, null, spineText), { dir: '/m/Some Album', defaultText: 'Some Album', cover: null, design: null, custom: {} })
+  assert.deepEqual(editState(entry({ dir: '/m/Some Album' }), null, null, spineText), { dir: '/m/Some Album', defaultText: 'Some Album', cover: null, defaultCover: null, design: null, custom: {} })
 })
 
 test('editBounds: centred over the parent, kept on the work area', () => {
