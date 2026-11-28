@@ -358,7 +358,7 @@ Empty --load--> Stopped --play--> Playing <--pause/play--> Paused
 - `positionMs` and `deltaMs` accept any JSON number. The engine rounds to the nearest integer, halves away from zero. A negative `positionMs` is treated as 0. The Electron main process also rounds before sending.
 - A line that is not valid UTF-8, is longer than 1 MiB, is not JSON, has an unknown `type`, or has a `v` other than 1 is answered with `error` and code `bad_message`. The engine keeps running.
 - If the engine panics while handling a command, it emits `error` with code `internal` and a message starting with `engine panic:`. It then resets the player, loads the key sounds again on the fresh player, and emits a fresh `state` (empty).
-- The audio device is opened on the first `load` or `playSound`. With no device, `load` fails with `no_output_device` and nothing else changes.
+- The audio device is opened on the first `load` or `playSound`. With no device, `load` fails with `no_output_device` and playback state is unchanged. Track-identified lyrics metadata is still published before the error.
 - `loadSound` and `playSound` never produce events, including `error`: a missing file, an unknown name or no audio device is logged to stderr only, so a key sound can't put an error message in front of the user. A sound that can't play is skipped.
 - The Electron main process forwards a renderer command only if it passes validation: `load` needs a path with a supported audio extension (`flac`, `wav`, `mp3`, `m4a`, `aac`, `ogg`, `oga`, any case), and `playSound` needs a known sound name. `loadSound` is sent by main only. `setVolume` and `setBoost` need a finite number, and `setLoop` and `setShuffle` need a boolean `on`. Main logs a dropped command and sends no reply.
 
@@ -415,7 +415,7 @@ Late-window replay sends the matching none identity immediately before a cached 
 ```
 
 Plain-tag selection and limits (ticket 11): the pure core probes only the loaded local file on the
-sidecar's non-real-time load thread, after a successful audio load. It walks up to 64 metadata
+sidecar's non-real-time load thread, after the audio load attempt, even if output cannot open. It walks up to 64 metadata
 revisions, inspecting up to 4096 selected-track/media tags. Standard lyrics strings are used once;
 raw aliases are accepted only without a standard mapping and only for string values. Never scan
 comments, external files, or other audio tracks for lyrics. Select at most 32 usable candidates,

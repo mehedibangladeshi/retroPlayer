@@ -172,9 +172,9 @@ fn load_track(
     let r = player.load(path);
     let cover = if r.is_ok() { track_cover(path).or_else(|| album_cover.cloned()) } else { None };
     publish_art(art, cover, send);
-    r?;
     // Optional probing runs here, never on the decoder/output callback. A metadata
     // failure leaves the load's none event in place and cannot stop successful audio.
+    // Tags do not require output hardware; publish them before propagating load errors.
     let lyrics = catch_unwind(AssertUnwindSafe(|| player_core::lyrics::read_lyrics(path)));
     match lyrics {
         Ok(Some(lyrics)) => {
@@ -187,6 +187,7 @@ fn load_track(
         Err(_) => eprintln!("engine-sidecar: optional lyrics metadata failed"),
         Ok(None) => {}
     }
+    r?;
     if play { player.play() } else { Ok(()) }
 }
 
