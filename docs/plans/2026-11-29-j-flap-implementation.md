@@ -30,3 +30,6 @@ One task per wave, order 01,02,03,04,05,06,07,08,09,10,11,12.
 - 10 done. codex 30%.
 - 11 done. codex 40%.
 - 12 done. All tickets implemented, uncommitted. Next: commit, merges, release 0.6.0, promote, PRs.
+- Committed ecc69f5 (docs) + 50efaf8 (feat), hook green. Next: merge dev->retroPlayerPerformance->dev.
+- Merged dev->RPP (8c67ce2, conflicts resolved by codex + e2e flake fixes) and RPP->dev.
+- Release 0.6.0 beta (default channel, all prior tags beta).
