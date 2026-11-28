@@ -1,3 +1,5 @@
+import { hexRgb, inkFor } from '@shared/ink'
+
 export const BASIC_DESIGNS = ['black', 'blue', 'cream', 'grey', 'pastel-green', 'red', 'white', 'yellow'] as const
 export const CUSTOM_DESIGNS = [
   'analogic', 'audio-king', 'audio-master', 'audio-red', 'audio-star', 'blue-bolt', 'geq', 'hero',
@@ -5,6 +7,40 @@ export const CUSTOM_DESIGNS = [
 ] as const
 export const CASSETTE_DESIGNS = [...BASIC_DESIGNS, ...CUSTOM_DESIGNS] as const
 export type CassetteDesign = (typeof CASSETTE_DESIGNS)[number]
+
+// Mean RGB of the title strip (84,90)-(1110,150) in each shipped 1172x684
+// cassette PNG, compositing base, mid and reel in paint order; rounded to bytes.
+export const LABEL_COLOURS: Record<CassetteDesign, string> = {
+  black: '#3c3c3c',
+  blue: '#4558a3',
+  cream: '#d7d3c5',
+  grey: '#a3a3a3',
+  'pastel-green': '#add0b3',
+  red: '#cc0000',
+  white: '#e0e0e0',
+  yellow: '#e5cf34',
+  analogic: '#a569a2',
+  'audio-king': '#e3e2e1',
+  'audio-master': '#c3dac6',
+  'audio-red': '#d7d3c5',
+  'audio-star': '#86af8d',
+  'blue-bolt': '#528ea8',
+  geq: '#d6d2ba',
+  hero: '#dad9c9',
+  hissmate: '#48a1a1',
+  junkman: '#cbcccd',
+  'low-fry-cassette': '#d5d6db',
+  'nagasaki-j': '#6e827d',
+  'red-tape': '#d8caa8',
+  'red-velvet': '#82283a',
+  'sound-machine': '#af8a85',
+  'tape-to-tape': '#e7adad'
+}
+
+export function titleInk(design: CassetteDesign | null): string {
+  const colour = design === null ? undefined : LABEL_COLOURS[design]
+  return colour ? inkFor(hexRgb(colour)) : '#7f2a3c'
+}
 
 export const isCassetteDesign = (v: unknown): v is CassetteDesign => (CASSETTE_DESIGNS as readonly unknown[]).includes(v)
 

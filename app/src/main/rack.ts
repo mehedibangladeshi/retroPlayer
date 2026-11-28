@@ -3,6 +3,9 @@ import { SPINE_ASPECT, type AlbumCustom, type RackState, type SortMode, type Spi
 import { isCassetteDesign, randomDesign, type CassetteDesign } from '@shared/cassettes'
 import type { Command, EngineEvent } from '@shared/protocol'
 import { parseSpineStyle } from '@shared/spineStyle'
+import { hexRgb, inkFor, luminance } from '@shared/ink'
+
+export { hexRgb, inkFor, luminance }
 
 /** A spine as makeSpine returns it: the design is assigned by record/editAlbum. */
 export type SpineBase = Omit<Spine, 'design'>
@@ -99,25 +102,6 @@ export function meanRgb(bgra: Uint8Array): [number, number, number] {
     r += bgra[i + 2]
   }
   return [Math.round(r / n), Math.round(g / n), Math.round(b / n)]
-}
-
-function luminance([r, g, b]: [number, number, number]): number {
-  const lin = (v: number): number => {
-    const c = v / 255
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
-  }
-  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
-}
-
-export function inkFor(rgb: [number, number, number]): string {
-  const l = luminance(rgb)
-  // contrast vs white (1.05 / (l + .05)) beats vs black ((l + .05) / .05) only when l is low
-  return 1.05 / (l + 0.05) > (l + 0.05) / 0.05 ? '#ffffff' : '#000000'
-}
-
-export function hexRgb(hex: string): [number, number, number] {
-  const n = parseInt(hex.slice(1), 16)
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
 }
 
 export function spineCrop(w: number, h: number, offset = 0.5): { x: number; y: number; width: number; height: number } {
