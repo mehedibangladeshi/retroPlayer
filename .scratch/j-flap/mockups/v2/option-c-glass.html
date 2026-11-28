@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>J-Flap v2 - Option C - Glass Film</title>
+<style>
+/* Montserrat from the repo (relative path, no network). */
+@font-face{font-family:Montserrat;font-weight:400;src:url(../../../../assets/font/Montserrat/static/Montserrat-Regular.ttf)}
+@font-face{font-family:Montserrat;font-weight:500;src:url(../../../../assets/font/Montserrat/static/Montserrat-Medium.ttf)}
+@font-face{font-family:Montserrat;font-weight:600;src:url(../../../../assets/font/Montserrat/static/Montserrat-SemiBold.ttf)}
+@font-face{font-family:Montserrat;font-weight:700;src:url(../../../../assets/font/Montserrat/static/Montserrat-Bold.ttf)}
+@font-face{font-family:Montserrat;font-weight:800;src:url(../../../../assets/font/Montserrat/static/Montserrat-ExtraBold.ttf)}
+
+/*
+ PANEL PROPORTIONS (design choice): each flap page is 400 x 794 design px (about 1:2, a J-card panel).
+ 794 = the glass hole height, so the strip lines up with the cover. Image pages hold a 352x352 (1:1) crop
+ (400 - 2x24 padding). Three pages = 1200 px strip, hinged on the album's right edge.
+ EMPTY SLOTS: the first free slot shows the big add card; later free slots stay as dim dashed ghost folds
+ so the strip visibly "waits" for more pages.
+*/
+:root{
+  --accent:#e0709a;
+  --accent-glow:color-mix(in srgb,var(--accent) 55%,transparent);
+  --accent-soft:color-mix(in srgb,var(--accent) 22%,transparent);
+  --ink:#eef0f5; --ink2:#b4b8c4; --ink3:#8b90a0;
+  --panel:#2F3138; --rim:#23252A; --scratch:#3A3C44;
+  --ease:cubic-bezier(.2,.7,.2,1);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:#0e0f12;color:var(--ink);font-family:Montserrat,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+button{font-family:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* ---------- demo toolbar (outside the app) ---------- */
+#bar{flex:none;display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;padding:10px 16px;background:#16171b;border-bottom:1px solid #2a2c33;font-size:12px}
+#bar .grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#bar .lbl{color:var(--ink3);font-weight:600;text-transform:uppercase;letter-spacing:.08em;font-size:10.5px;margin-right:2px}
+.tb{background:#23252b;border:1px solid #373a43;border-radius:5px;padding:5px 9px;font-size:12px;font-weight:500}
+.tb:hover{background:#2c2f37}
+.tb.on{border-color:var(--accent);color:#fff}
+.sw{width:20px;height:20px;border-radius:50%;border:2px solid #0e0f12;box-shadow:0 0 0 1px #4a4d58;padding:0}
+.sw[aria-pressed=true]{box-shadow:0 0 0 2px #fff}
+#scrub{width:170px;accent-color:var(--accent)}
+#clock{font-variant-numeric:tabular-nums;color:var(--ink2);min-width:74px}
+#cap{flex:none;padding:6px 16px 8px;font-size:11px;color:var(--ink3);background:#16171b;border-top:1px solid #23252a;order:3;line-height:1.5}
+#area{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#vp{position:relative}
+#stage{position:absolute;left:0;top:0;width:2140px;height:937px;transform-origin:0 0}
+
+/* ---------- album window ---------- */
+#album{position:absolute;left:0;top:0;width:937px;height:937px;z-index:3;background:var(--panel);border:2px solid #696969;border-radius:12px;box-shadow:inset 0 0 0 1px var(--rim)}
+.scr{position:absolute;background:var(--scratch);width:2px;border-radius:1px}
+.chbtn{position:absolute;top:21.5px;width:29.5px;height:29px;background:#43464F;border:1px solid #22242A;padding:0;color:#6A6D78;display:grid;place-items:center;border-radius:0}
+.chbtn:hover{background:#4b4e58}
+.drag{position:absolute;left:20px;top:21px;width:800px;height:30px}
+#bezel{position:absolute;left:69.5px;top:69.5px;width:794px;height:794px;border:1px solid #CDCDCD;border-radius:8px;overflow:hidden;background:#101114}
+.cover{position:absolute;inset:0;transition:filter .5s var(--ease),transform .5s var(--ease);
+  background:radial-gradient(circle at 70% 28%,#ffd9a6 0 10%,transparent 10.4%),radial-gradient(ellipse 80% 55% at 30% 100%,#12384a 0 60%,transparent 60.5%),radial-gradient(ellipse 70% 50% at 85% 110%,#0b2230 0 60%,transparent 60.5%),linear-gradient(180deg,#2a2f58 0%,color-mix(in srgb,var(--accent) 75%,#402) 62%,#f3a77c 100%)}
+.cover .t{position:absolute;left:44px;top:40px;font-weight:800;font-size:54px;line-height:.95;letter-spacing:-.02em;color:#fff6ea;mix-blend-mode:normal}
+.cover .t small{display:block;font-weight:500;font-size:14px;letter-spacing:.4em;margin-top:14px;opacity:.85}
+#bezel[data-view=lyrics] .cover{filter:blur(26px) brightness(.5) saturate(1.1);transform:scale(1.18)}
+.film{position:absolute;inset:0;pointer-events:none;background:rgba(255,255,255,.035)}
+.film::before{content:"";position:absolute;left:12px;top:8px;bottom:8px;width:30px;border-radius:8px;background:rgba(0,0,0,.12)}
+.film::after{content:"";position:absolute;right:12px;top:8px;bottom:8px;width:230px;border-radius:30px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.07))}
+
+/* tabs */
+.tab{position:absolute;top:878.5px;width:130.5px;height:37px;border-radius:6px;border:1px solid #14161a;background:#1F2126;color:#6A6A6B;font-weight:600;font-size:12.5px;letter-spacing:.06em;text-transform:uppercase;box-shadow:inset 0 1px 0 #3A3D44,0 2px 4px rgba(0,0,0,.5);transition:background .15s,color .15s,transform .1s;padding:0}
+.tab:hover{background:#272A30;color:#8d8d90}
+.tab:active{transform:translateY(1px);box-shadow:inset 0 1px 2px rgba(0,0,0,.6)}
+.tab.on{background:#373A41;color:#E8E8EC;box-shadow:inset 0 1px 0 #50545d,0 2px 4px rgba(0,0,0,.5)}
+.tab.on::after{content:"";position:absolute;left:50%;bottom:5px;width:22px;height:2px;margin-left:-11px;border-radius:1px;background:var(--accent);box-shadow:0 0 8px var(--accent-glow)}
+
+/* ---------- lyrics ---------- */
+#lyr{position:absolute;inset:34px;border:1px solid rgba(255,255,255,.2);border-radius:8px;background:rgba(255,255,255,.06);backdrop-filter:blur(14px) saturate(1.2);-webkit-backdrop-filter:blur(14px) saturate(1.2);display:none;flex-direction:column;box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 0 40px -10px var(--accent-glow)}
+#bezel[data-view=lyrics] #lyr{display:flex}
+#lyr .lh{padding:30px 40px 14px;border-bottom:1px solid rgba(255,255,255,.12)}
+#lyr h2{margin:0;font-size:28px;font-weight:800;letter-spacing:-.01em}
+#lyr .ar{margin-top:4px;font-size:14px;font-weight:500;color:var(--ink2);letter-spacing:.14em;text-transform:uppercase}
+#ls{flex:1;min-height:0;overflow-y:auto;padding:0 40px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent;-webkit-mask-image:linear-gradient(transparent,#000 12%,#000 88%,transparent);mask-image:linear-gradient(transparent,#000 12%,#000 88%,transparent)}
+#ls .pad{height:42%}
+.ln{margin:0;padding:9px 0;max-width:78%;font-size:25px;font-weight:600;line-height:1.3;color:var(--ink);opacity:.5;transform-origin:0 50%;transition:opacity .35s,transform .35s var(--ease),color .35s}
+.ln.past{opacity:.28}
+.ln.cur{opacity:1;transform:scale(1.26);text-shadow:0 0 22px var(--accent-glow)}
+.ln.gap{height:18px;padding:0}
+.sy .ln{cursor:pointer}
+.pl .ln{opacity:.88;transform:none;font-size:20px;font-weight:500;max-width:100%;cursor:default;padding:6px 0}
+.pl .pad{height:20px}
+#none{margin:auto;text-align:center;padding:40px}
+#none b{display:block;font-size:24px;font-weight:700}
+#none span{display:block;margin-top:10px;color:var(--ink3);font-size:14px}
+#follow{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);border:1px solid var(--accent);background:rgba(20,16,12,.7);color:#f1e3c8;border-radius:999px;padding:8px 18px;font-weight:600;font-size:13px;display:none;box-shadow:0 0 18px -2px var(--accent-glow)}
+#follow.show{display:block}
+
+/* ---------- flap ---------- */
+.lightbox{position:absolute;left:937px;top:71.5px;width:1200px;height:794px;border-radius:12px;opacity:0;transition:opacity .5s;pointer-events:none;
+  background:radial-gradient(circle at 12% 22%,var(--accent-glow),transparent 34%),radial-gradient(circle at 52% 78%,rgba(110,150,255,.32),transparent 36%),radial-gradient(circle at 92% 18%,var(--accent-glow),transparent 28%),radial-gradient(circle at 70% 40%,rgba(255,255,255,.08),transparent 22%),#14151a}
+.lightbox.open{opacity:1}
+.fchrome{position:absolute;left:937px;top:0;width:1200px;height:71.5px;z-index:2;opacity:0;pointer-events:none;transition:opacity .4s}
+.fchrome.open{opacity:1;pointer-events:auto;transition-delay:.5s}
+.fchrome .cap{position:absolute;left:28px;top:30px;font-size:12px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--ink2)}
+.fchrome .cap b{color:var(--accent);font-weight:700}
+.fchrome .chbtn{right:6px;top:23.5px}
+#foldh{position:absolute;left:921px;top:420px;width:30px;height:90px;z-index:5;border:1px solid rgba(255,255,255,.35);border-radius:15px;background:rgba(20,16,12,.75);color:#f1e3c8;display:grid;place-items:center;padding:0;opacity:0;pointer-events:none;transition:opacity .3s,background .15s;box-shadow:0 0 16px -2px var(--accent-glow)}
+#foldh.open{opacity:1;pointer-events:auto;transition-delay:.5s}
+#foldh:hover{background:rgba(60,40,50,.85)}
+
+#flap{position:absolute;left:937px;top:71.5px;width:1200px;height:794px;z-index:1;perspective:2600px;perspective-origin:20% 50%}
+.hinge{position:absolute;left:0;top:0;width:400px;height:794px;transform-style:preserve-3d;transform-origin:0 50%;transform:rotateY(90deg);
+  transition:transform .5s var(--ease);will-change:transform}
+.hinge .hinge{left:400px}
+.h1{transform:rotateY(-180deg)}
+.h2{transform:rotateY(180deg)}
+#flap .h0{transition-delay:.6s}#flap .h1{transition-delay:.3s}#flap .h2{transition-delay:0s}
+#flap{visibility:hidden}#flap.open,#flap.anim{visibility:visible}
+#flap.open .hinge{transform:rotateY(0)}
+#flap.open .h0{transition-delay:0s}#flap.open .h1{transition-delay:.3s}#flap.open .h2{transition-delay:.6s}
+
+.face{position:absolute;inset:0;border-radius:12px;backface-visibility:hidden;-webkit-backface-visibility:hidden;overflow:hidden;
+  background:rgba(236,240,255,.075);backdrop-filter:blur(20px) saturate(1.25);-webkit-backdrop-filter:blur(20px) saturate(1.25);
+  border:1px solid var(--accent);
+  box-shadow:0 0 0 1px var(--accent-soft),0 0 26px -6px var(--accent-glow),inset 0 1px 0 rgba(255,255,255,.28),inset 0 0 0 1px rgba(255,255,255,.07)}
+/* gloss strips like the album glass: darker left, lighter right */
+.face::before{content:"";position:absolute;inset:6px 6px 6px 6px;border-radius:8px;pointer-events:none;
+  background:linear-gradient(90deg,rgba(0,0,0,.16) 0,rgba(0,0,0,.16) 22px,transparent 22px,transparent calc(100% - 120px),rgba(255,255,255,.06) 100%)}
+.shade{position:absolute;inset:0;background:#000;opacity:.6;pointer-events:none;z-index:3;transition:opacity .5s var(--ease)}
+#flap.open .shade{opacity:0}
+#flap .h0 .shade{transition-delay:.6s}#flap .h1 .shade{transition-delay:.3s}
+#flap.open .h0 .shade{transition-delay:0s}#flap.open .h1 .shade{transition-delay:.3s}#flap.open .h2 .shade{transition-delay:.6s}
+#flap .h2 .shade{transition-delay:0s}
+.edge{position:absolute;top:0;bottom:0;left:0;width:2px;background:var(--accent);box-shadow:0 0 22px 6px var(--accent-glow);opacity:0;z-index:4;pointer-events:none}
+.edge.r{left:auto;right:0}
+#flap.anim .edge{animation:edge 1s ease-out both}
+#flap.anim .h0 .edge{animation-delay:0s}#flap.anim .h1 .edge{animation-delay:.3s}#flap.anim .h2 .edge{animation-delay:.6s}
+#flap.anim.closing .h0 .edge{animation-delay:.6s}#flap.anim.closing .h2 .edge{animation-delay:0s}
+@keyframes edge{0%{opacity:0}25%{opacity:1}100%{opacity:0}}
+.face.ghost{background:rgba(236,240,255,.025);backdrop-filter:none;-webkit-backdrop-filter:none;border:1px dashed color-mix(in srgb,var(--accent) 45%,transparent);box-shadow:none}
+.face.ghost::before{display:none}
+.ghostlabel{height:100%;display:grid;place-items:center;font-size:12px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:var(--ink3);opacity:.7}
+
+.body{position:absolute;inset:0;padding:24px;z-index:1;display:flex;flex-direction:column}
+.body.slidein{animation:slidein .5s var(--ease)}
+@keyframes slidein{from{transform:translateX(60px);opacity:0}to{transform:none;opacity:1}}
+.imgwrap{margin-top:auto;position:relative;width:352px;height:352px;overflow:hidden;border-radius:6px;border:1px solid rgba(255,255,255,.3);box-shadow:0 8px 24px -8px rgba(0,0,0,.6);flex:none}
+.pcap{margin-bottom:auto;margin-top:16px;font-size:11.5px;font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:var(--ink3)}
+.fimg{position:absolute;overflow:hidden;user-select:none}
+.sc{position:absolute;inset:0;background:linear-gradient(#25304f,#c4627f 68%,#eeaa78)}
+.sc b{position:absolute;display:block}
+.sun{left:62%;top:22%;width:16%;aspect-ratio:1;border-radius:50%;background:#ffe7b8}
+.hill.a{left:-10%;top:62%;width:80%;height:70%;border-radius:50%;background:#1c2433}
+.hill.b{left:30%;top:72%;width:90%;height:70%;border-radius:50%;background:#10141e}
+.fig{width:4.5%;height:17%;border-radius:40% 40% 4px 4px;background:#080b12}
+.f1{left:30%;top:55%}.f2{left:38%;top:59%;height:13%}
+.tools{position:absolute;right:20px;top:20px;display:flex;gap:8px;z-index:2}
+.rbtn{width:30px;height:30px;border-radius:50%;border:1px solid rgba(255,255,255,.5);background:rgba(20,16,12,.7);color:#f1e3c8;display:grid;place-items:center;padding:0}
+.rbtn:hover{background:rgba(70,40,55,.85)}
+.tools{opacity:0;transform:translateY(-6px);transition:opacity .2s,transform .2s;pointer-events:none}
+.face:hover .tools,.face:focus-within .tools{opacity:1;transform:none;pointer-events:auto}
+.txt h2{margin:44px 0 12px;font-size:30px;line-height:1.1;font-weight:800;letter-spacing:-.01em;overflow-wrap:anywhere}
+.txt.nt h2{margin-top:0}
+.desc{flex:1;min-height:0;overflow-y:auto;font-size:15.5px;line-height:1.65;color:var(--ink2);white-space:pre-wrap;overflow-wrap:anywhere;padding-right:6px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent}
+.confirm{position:absolute;inset:0;z-index:5;background:rgba(10,10,14,.7);backdrop-filter:blur(6px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px}
+.confirm p{margin:0;font-size:18px;font-weight:700}
+.row{display:flex;gap:10px}
+.btn{border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.07);border-radius:8px;padding:10px 18px;font-size:13.5px;font-weight:600;transition:background .15s,transform .1s}
+.btn:hover{background:rgba(255,255,255,.15)}
+.btn:active{transform:translateY(1px)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#1a0d13}
+.btn.pri:hover{filter:brightness(1.1)}
+.btn:disabled{opacity:.35;pointer-events:none}
+.btn.dng{border-color:var(--accent);box-shadow:0 0 14px -4px var(--accent-glow)}
+
+.add{flex:1;border:1.5px dashed color-mix(in srgb,var(--accent) 70%,transparent);border-radius:14px;display:flex;flex-direction:column;justify-content:center;gap:16px;padding:22px;background:rgba(255,255,255,.03)}
+.add h3{margin:0 0 4px;text-align:center;font-size:12px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:var(--ink2)}
+.big{display:flex;align-items:center;justify-content:center;gap:14px;height:150px;border:1px solid rgba(255,255,255,.4);border-radius:12px;background:rgba(255,255,255,.07);font-size:19px;font-weight:700;box-shadow:inset 0 1px 0 rgba(255,255,255,.25);transition:background .15s,border-color .15s,transform .1s}
+.big:hover{background:rgba(255,255,255,.14);border-color:var(--accent)}
+.big:active{transform:translateY(1px)}
+.big svg{color:var(--accent)}
+
+.ed{display:flex;flex-direction:column;gap:14px;height:100%}
+.ed h3{margin:0;font-size:12px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:var(--ink2)}
+.work{position:relative;width:352px;height:352px;overflow:hidden;border-radius:6px;background:#0b0c10;cursor:grab;touch-action:none;flex:none}
+.work:active{cursor:grabbing}
+.crop{position:absolute;left:28px;top:28px;width:296px;height:296px;border:1px solid rgba(255,255,255,.85);box-shadow:0 0 0 999px rgba(8,10,14,.66);pointer-events:none}
+.crop i{position:absolute;background:rgba(255,255,255,.4)}
+.crop i.v{top:0;bottom:0;width:1px}.crop i.h{left:0;right:0;height:1px}
+.zr{display:flex;align-items:center;gap:10px}
+.zr input{flex:1;accent-color:var(--accent)}
+.zb{width:30px;height:30px;border-radius:50%;border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.07);font-size:18px;line-height:1;padding:0}
+.end{margin-top:auto;justify-content:flex-end}
+.fld{display:flex;flex-direction:column;gap:6px}
+.fld label{display:flex;justify-content:space-between;font-size:11.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--ink2)}
+.fld .cnt{font-variant-numeric:tabular-nums;letter-spacing:0}
+.fld .cnt.warn{color:#ffb454}.fld .cnt.max{color:#ff6b6b}
+.fld input,.fld textarea{width:100%;background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.28);border-radius:8px;color:var(--ink);font:500 15px/1.5 Montserrat,sans-serif;padding:10px 12px;resize:none}
+.fld input{font-weight:700;font-size:18px}
+.fld textarea{height:340px}
+.fld input:focus,.fld textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.note{font-size:11.5px;color:var(--ink3)}
+
+.noanim,.noanim *{transition:none!important;animation:none!important}
+@media (prefers-reduced-motion:reduce){
+  .hinge,.shade,.cover,.ln,.lightbox,.fchrome,#foldh{transition-duration:.01s!important;transition-delay:0s!important}
+  .edge,.body.slidein{animation:none!important}
+}
+</style>
+</head>
+<body>
+<div id="bar">
+  <div class="grp"><span class="lbl">State</span>
+    <button class="tb" data-go="closed">Flap closed</button><button class="tb" data-go="empty">Flap open empty</button><button class="tb" data-go="p1">1 page</button><button class="tb" data-go="p2">2 pages</button><button class="tb" data-go="p3">3 pages</button><button class="tb" data-go="img-editor">Image editor</button><button class="tb" data-go="text-editor">Text editor</button>
+  </div>
+  <div class="grp"><span class="lbl">Lyrics</span>
+    <button class="tb" data-go="lyrics-synced">Synced</button><button class="tb" data-go="lyrics-plain">Unsynced</button><button class="tb" data-go="lyrics-none">None</button>
+    <button class="tb" id="play" aria-label="Play or pause the fake clock" style="min-width:58px">Play</button>
+    <input id="scrub" type="range" min="0" max="100" step="0.1" value="0" aria-label="Fake playback position"><span id="clock">0:00</span>
+  </div>
+  <div class="grp"><span class="lbl">Accent</span><span id="sws"></span></div>
+</div>
+<div id="area"><div id="vp"><div id="stage">
+
+  <div id="album">
+    <i class="scr" style="left:46px;top:62px;height:40px"></i><i class="scr" style="left:52px;top:70px;height:18px"></i><i class="scr" style="left:36px;top:110px;height:60px"></i>
+    <i class="scr" style="right:44px;bottom:36px;height:16px;width:2px"></i>
+    <div class="drag" aria-hidden="true"></div>
+    <button class="chbtn" style="left:850.5px" aria-label="Minimize" tabindex="-1"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M2 11h10" stroke="currentColor" stroke-width="1.2" fill="none"/></svg></button>
+    <button class="chbtn" style="left:884px" aria-label="Close window" tabindex="-1"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.2" fill="none"/></svg></button>
+    <div id="bezel" data-view="cover">
+      <div class="cover" role="img" aria-label="Album cover: Salt Light Hours"><div class="t">SALT<br>LIGHT<br>HOURS<small>THE QUIET ORCHARD</small></div></div>
+      <div id="lyr"><div class="lh"><h2>Salt Light Hours</h2><div class="ar">The Quiet Orchard</div></div><div id="ls" tabindex="0" aria-label="Lyrics"></div><button id="follow">Follow</button></div>
+      <div class="film"></div>
+    </div>
+    <button class="tab" id="tCass" style="left:74.5px">Cassette Box</button>
+    <button class="tab" id="tFlap" style="left:212.5px">J-Flap</button>
+    <button class="tab" id="tLyr" style="left:350.5px">Lyric</button>
+  </div>
+
+  <div class="lightbox" id="lb"></div>
+  <div class="fchrome" id="fch"><span class="cap">J-Flap <b id="cnt"></b></span><button class="chbtn" data-act="close" aria-label="Close J-Flap"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.2" fill="none"/></svg></button></div>
+  <button id="foldh" data-act="close" aria-label="Fold the J-Flap back"><svg width="14" height="22" viewBox="0 0 14 22"><path d="M10 3L4 11l6 8" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+
+  <div id="flap">
+    <div class="hinge h0"><div class="face" id="f0"><i class="edge"></i><i class="edge r"></i><div class="shade"></div><div class="body" id="b0"></div></div>
+      <div class="hinge h1"><div class="face" id="f1"><i class="edge"></i><i class="edge r"></i><div class="shade"></div><div class="body" id="b1"></div></div>
+        <div class="hinge h2"><div class="face" id="f2"><i class="edge"></i><i class="edge r"></i><div class="shade"></div><div class="body" id="b2"></div></div></div>
+      </div>
+    </div>
+  </div>
+</div></div></div>
+<div id="cap">Click J-FLAP to unfold the three pages (again, Esc, the chevron on the hinge, or the close box to fold back). Hover a page for Edit / Clear. Add card: Add image or Add text. Image editor: drag, mouse wheel or slider to zoom. LYRIC replaces the cover, CASSETTE BOX brings it back; click a synced line to seek; scroll manually to pause follow.</div>
+
+<script>
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const W=2140,H=937,C=296,PW=352,MAX=3;
+const S={open:false,pages:[],view:'cover',lyric:'synced',edit:null,draft:null,confirm:-1,t:0,playing:false,follow:true,cur:-1};
+let scale=1;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const PEN='<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M2 14l1-4 8-8 3 3-8 8-4 1zM10 3l3 3"/></svg>';
+const BIN='<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 9h5.6l.7-9M7 7v4M9 7v4"/></svg>';
+const PLUS='<svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M13 4v18M4 13h18"/></svg>';
+const LOREM="Recorded across three winters in a borrowed greenhouse, these songs were built from tape hiss, rain on glass and one slightly out-of-tune upright piano.\n\nThe booklet follows the order the pieces were written: first the quiet ones, then the louder ones that arrived once the heating was fixed.\n\nThanks to everyone who held a microphone steady, carried a cable, or stayed to hear the last take.";
+const LYR=["Salt on the window, light on the floor","We counted the hours till we couldn't anymore","Turn the key slowly, the orchard is asleep","Every little promise was ours to keep","","Hold the tape steady, let the reels go round","Every silver second makes a softer sound","Paper lanterns drifting over the bay","We were never leaving, we just looked away","","Salt light hours, falling through the glass","Every little moment is learning how to pass","Salt light hours, tell me what you saw","Footprints in the morning and the tide withdrawn","","Radio static in a quiet kitchen","Half a sentence, half a decision","Somewhere past the fence the apples ripen red","Leave the porch light burning for what lies ahead","","Salt light hours, falling through the glass","Every little moment is learning how to pass","Salt light hours, tell me what you saw","Footprints in the morning and the tide withdrawn","","Fold the evening over, tuck it in the seam","Carry all the colours of a half-remembered dream","Close the cover gently, let the needle rest","Salt light hours, we gave them our best"];
+// synced timing: cumulative with uneven gaps
+const TIMES=[];let tt=2;LYR.forEach((l,i)=>{TIMES.push(tt);tt+=l===""?1.6:[3,3.6,2.6,4][i%4]});const DUR=Math.ceil(tt+2);
+const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+
+/* ---- fake photo: crop maths in fractions of the crop square ---- */
+function box(Sz,z,ox,oy){const w=1000/700*Sz*z,h=Sz*z;return{w,h,l:Sz/2+ox*Sz-w/2,t:Sz/2+oy*Sz-h/2}}
+function limit(d){d.z=clamp(d.z,1,4);const mx=(1000/700*d.z-1)/2,my=(d.z-1)/2;d.ox=clamp(d.ox,-mx,mx);d.oy=clamp(d.oy,-my,my)}
+const scene=(b,hue,off=0)=>`<div class="fimg" style="width:${b.w}px;height:${b.h}px;left:${b.l+off}px;top:${b.t+off}px"><div class="sc" style="filter:hue-rotate(${hue}deg)"><b class="sun"></b><b class="hill a"></b><b class="hill b"></b><b class="fig f1"></b><b class="fig f2"></b></div></div>`;
+
+/* ---- slots ---- */
+function tools(i){return `<div class="tools"><button class="rbtn" data-act="edit" data-i="${i}" aria-label="Edit page ${i+1}">${PEN}</button><button class="rbtn" data-act="clear" data-i="${i}" aria-label="Clear page ${i+1}">${BIN}</button></div>`+(S.confirm===i?`<div class="confirm" role="alertdialog" aria-label="Clear this page?"><p>Clear this page?</p><div class="row"><button class="btn dng" data-act="clear-yes" data-i="${i}">Clear</button><button class="btn" data-act="clear-no" autofocus>Keep</button></div></div>`:'')}
+function filled(i,p){
+  if(p.type==='image')return `<div class="imgwrap">${scene(box(PW,p.z,p.ox,p.oy),p.hue)}</div><div class="pcap">Page ${i+1} / Photo</div>`+tools(i);
+  return `<div class="txt ${p.title?'':'nt'}">${p.title?`<h2>${esc(p.title)}</h2>`:''}</div><div class="desc">${esc(p.desc)}</div><div class="pcap">Page ${i+1} / Text</div>`+tools(i);
+}
+function addCard(i){return `<div class="add"><h3>Page ${i+1} is empty</h3><button class="big" data-act="add-image" data-i="${i}">${PLUS}Add image</button><button class="big" data-act="add-text" data-i="${i}">${PLUS}Add text</button></div>`}
+function imgEditor(){return `<div class="ed"><h3>Crop photo</h3><div class="work" id="work" tabindex="0" aria-label="Crop area. Drag or use arrow keys to move, wheel to zoom"><div id="wimg"></div><div class="crop"><i class="v" style="left:33.33%"></i><i class="v" style="left:66.66%"></i><i class="h" style="top:33.33%"></i><i class="h" style="top:66.66%"></i></div></div>
+<div class="zr"><button class="zb" data-act="zout" aria-label="Zoom out">&minus;</button><input id="zoom" type="range" min="1" max="4" step="0.01" aria-label="Zoom"><button class="zb" data-act="zin" aria-label="Zoom in">+</button></div>
+<div class="row"><button class="btn" data-act="reset">Reset</button><button class="btn" data-act="choose">Choose another image</button></div><div class="note" id="enote">Stub: cycles a placeholder photo.</div>
+<div class="row end"><button class="btn" data-act="cancel">Cancel</button><button class="btn pri" data-act="save-img">Save</button></div></div>`}
+function textEditor(){const d=S.draft;return `<div class="ed"><h3>Edit text</h3>
+<div class="fld"><label for="ttl">Title <span class="cnt" id="c1"></span></label><input id="ttl" maxlength="60" value="${esc(d.title)}" autocomplete="off"></div>
+<div class="fld"><label for="dsc">Description <span class="cnt" id="c2"></span></label><textarea id="dsc" maxlength="600">${esc(d.desc)}</textarea></div>
+<div class="row end"><button class="btn" data-act="cancel">Cancel</button><button class="btn pri" id="stxt" data-act="save-text">Save</button></div></div>`}
+function slot(i){
+  if(S.edit&&S.edit.idx===i)return S.edit.type==='image'?imgEditor():textEditor();
+  if(S.pages[i])return filled(i,S.pages[i]);
+  if(i===S.pages.length)return addCard(i);
+  return `<div class="ghostlabel">Page ${i+1}</div>`;
+}
+function applyCrop(){const d=S.draft;limit(d);const b=box(C,d.z,d.ox,d.oy);$('#wimg').innerHTML=scene(b,d.hue,28);$('#zoom').value=d.z}
+function counters(){const t=$('#ttl'),s=$('#dsc');if(!t)return;
+  [['c1',t.value.length,60],['c2',s.value.length,600]].forEach(([id,n,m])=>{const e=$('#'+id);e.textContent=n+' / '+m;e.className='cnt'+(n>=m?' max':n>=m*.9?' warn':'')});
+  $('#stxt').disabled=!t.value.trim()&&!s.value.trim()}
+
+function render(){
+  const lyr=S.view==='lyrics';
+  $('#tCass').classList.toggle('on',!lyr);$('#tCass').setAttribute('aria-pressed',!lyr);
+  $('#tLyr').classList.toggle('on',lyr);$('#tLyr').setAttribute('aria-pressed',lyr);
+  $('#tFlap').classList.toggle('on',S.open);$('#tFlap').setAttribute('aria-pressed',S.open);$('#tFlap').setAttribute('aria-expanded',S.open);
+  $('#bezel').dataset.view=S.view;
+  for(let i=0;i<MAX;i++){
+    $('#b'+i).innerHTML=slot(i);
+    $('#f'+i).classList.toggle('ghost',i>S.pages.length&&!(S.edit&&S.edit.idx===i));
+  }
+  $('#cnt').textContent=S.pages.length+' / '+MAX+' pages';
+  ['#flap','#lb','#fch','#foldh'].forEach(s=>$(s).classList.toggle('open',S.open));
+  $$('#foldh,#fch .chbtn').forEach(b=>b.tabIndex=S.open?0:-1);
+  if(S.edit){S.edit.type==='image'?(applyCrop(),$('#work').focus({preventScroll:true})):(counters(),$('#ttl').focus({preventScroll:true}))}
+  renderLyrics();
+}
+
+let animT;
+function setOpen(v,focus){
+  if(v===S.open)return;S.open=v;
+  const f=$('#flap');f.classList.add('anim');f.classList.toggle('closing',!v);clearTimeout(animT);animT=setTimeout(()=>f.classList.remove('anim'),1300);
+  if(!v){S.edit=null;S.confirm=-1;if(focus!==false)$('#tFlap').focus()}
+  render();
+}
+
+/* ---- lyrics ---- */
+function renderLyrics(){
+  const ls=$('#ls'),m=S.lyric;ls.className=m==='synced'?'sy':m==='plain'?'pl':'';
+  $('#follow').classList.toggle('show',m==='synced'&&!S.follow);
+  if(m==='none'){ls.innerHTML='<div id="none"><b>No lyrics for this track</b><span>Lyrics are read from the track\'s tags</span></div>';ls.style.cssText='display:flex;-webkit-mask-image:none;mask-image:none';return}
+  ls.style.cssText='';
+  ls.innerHTML='<div class="pad"></div>'+LYR.map((l,i)=>l===''?'<p class="ln gap"></p>':`<p class="ln" data-i="${i}" ${m==='synced'?'role="button" tabindex="0"':''}>${esc(l)}</p>`).join('')+'<div class="pad"></div>';
+  S.cur=-2;if(m==='synced')tick(true);
+}
+function curIdx(){let c=-1;TIMES.forEach((t,i)=>{if(LYR[i]!==''&&t<=S.t)c=i});return c}
+function tick(force){
+  $('#scrub').value=S.t/DUR*100;$('#clock').textContent=fmt(S.t)+' / '+fmt(DUR);
+  if(S.lyric!=='synced')return;
+  const c=curIdx();if(c===S.cur&&!force)return;S.cur=c;
+  $$('#ls .ln').forEach(e=>{const i=+e.dataset.i;e.classList.toggle('cur',i===c);e.classList.toggle('past',i<c)});
+  if(S.follow&&c>=0)center(c,!force)
+}
+function center(i,smooth){const e=$(`#ls .ln[data-i="${i}"]`),ls=$('#ls');if(!e)return;
+  ls.scrollTo({top:e.offsetTop-ls.clientHeight/2+e.offsetHeight/2,behavior:smooth&&!matchMedia('(prefers-reduced-motion:reduce)').matches?'smooth':'auto'})}
+function unfollow(){if(S.lyric==='synced'&&S.follow){S.follow=false;$('#follow').classList.add('show')}}
+['wheel','touchmove','pointerdown'].forEach(ev=>$('#ls').addEventListener(ev,unfollow,{passive:true}));
+$('#ls').addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','PageUp','PageDown','Home','End'].includes(e.key))unfollow()});
+$('#follow').onclick=()=>{S.follow=true;tick(true)};
+$('#ls').addEventListener('click',e=>{const p=e.target.closest('.ln');if(p&&S.lyric==='synced'){S.t=TIMES[+p.dataset.i];S.follow=true;tick(true)}});
+$('#ls').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList.contains('ln')){e.preventDefault();e.target.click()}});
+setInterval(()=>{if(!S.playing)return;S.t+=.1;if(S.t>=DUR){S.t=0;S.playing=false;$('#play').textContent='Play'}tick()},100);
+$('#play').onclick=()=>{S.playing=!S.playing;$('#play').textContent=S.playing?'Pause':'Play'};
+$('#scrub').oninput=e=>{S.t=e.target.value/100*DUR;tick(true)};
+
+/* ---- actions ---- */
+function startEdit(idx,type,isNew){S.edit={idx,type,isNew};S.confirm=-1;
+  const p=S.pages[idx];
+  S.draft=type==='image'?(p&&p.type==='image'?{...p}:{z:1,ox:0,oy:0,hue:0}):(p&&p.type==='text'?{...p}:{title:'',desc:''});render()}
+let drag=null;
+$('#stage').addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,i=+b.dataset.i;
+  if(a==='close')setOpen(false);
+  else if(a==='add-image')startEdit(i,'image',true);
+  else if(a==='add-text')startEdit(i,'text',true);
+  else if(a==='edit')startEdit(i,S.pages[i].type,false);
+  else if(a==='clear'){S.confirm=i;render()}
+  else if(a==='clear-no'){S.confirm=-1;render()}
+  else if(a==='clear-yes'){S.pages.splice(i,1);S.confirm=-1;render();for(let j=i;j<MAX;j++){const bd=$('#b'+j);bd.classList.add('slidein');setTimeout(()=>bd.classList.remove('slidein'),600)}}
+  else if(a==='cancel'){S.edit=null;S.draft=null;render()}
+  else if(a==='save-text'){const t=$('#ttl').value.trim(),d=$('#dsc').value.trim();if(!t&&!d)return;S.pages[S.edit.idx]={type:'text',title:t.slice(0,60),desc:d.slice(0,600)};S.edit=null;render()}
+  else if(a==='save-img'){S.pages[S.edit.idx]={type:'image',...S.draft};S.edit=null;render()}
+  else if(S.edit&&S.edit.type==='image'){
+    if(a==='reset'){Object.assign(S.draft,{z:1,ox:0,oy:0})}
+    else if(a==='choose'){S.draft.hue=(S.draft.hue+70)%360;S.draft.z=1;S.draft.ox=S.draft.oy=0}
+    else if(a==='zin')S.draft.z+=.25;else if(a==='zout')S.draft.z-=.25;
+    applyCrop()}
+});
+$('#stage').addEventListener('input',e=>{
+  if(e.target.id==='zoom'){S.draft.z=+e.target.value;applyCrop()}
+  else if(e.target.id==='ttl'||e.target.id==='dsc')counters()});
+$('#stage').addEventListener('pointerdown',e=>{const w=e.target.closest('#work');if(!w)return;drag={x:e.clientX,y:e.clientY};w.setPointerCapture(e.pointerId)});
+$('#stage').addEventListener('pointermove',e=>{if(!drag)return;S.draft.ox+=(e.clientX-drag.x)/scale/C;S.draft.oy+=(e.clientY-drag.y)/scale/C;drag={x:e.clientX,y:e.clientY};applyCrop()});
+['pointerup','pointercancel'].forEach(ev=>$('#stage').addEventListener(ev,()=>drag=null));
+$('#stage').addEventListener('wheel',e=>{if(!e.target.closest('#work'))return;e.preventDefault();S.draft.z-=e.deltaY*.0015;applyCrop()},{passive:false});
+$('#stage').addEventListener('keydown',e=>{if(!e.target.closest('#work'))return;const k={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(k){e.preventDefault();S.draft.ox+=k[0]*.02;S.draft.oy+=k[1]*.02;applyCrop()}});
+
+$('#tFlap').onclick=()=>setOpen(!S.open);
+$('#tCass').onclick=()=>{S.view='cover';render()};
+$('#tLyr').onclick=()=>{S.view='lyrics';render()};
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;
+  if(S.confirm>=0){S.confirm=-1;render()}else if(S.edit){S.edit=null;render()}else if(S.open)setOpen(false)});
+
+/* ---- states ---- */
+const SAMPLE=[{type:'image',z:1.5,ox:.08,oy:-.04,hue:0},{type:'text',title:'Liner notes',desc:LOREM},{type:'image',z:1.15,ox:-.06,oy:0,hue:150}];
+function go(n){
+  const root=document.body;root.classList.add('noanim');
+  S.edit=null;S.draft=null;S.confirm=-1;
+  const pages=k=>SAMPLE.slice(0,k).map(p=>({...p}));
+  const lyr=(m,t)=>{S.lyric=m;S.view='lyrics';S.t=t;S.follow=true;S.open=false;S.pages=S.pages;};
+  if(n==='closed'){S.open=false;S.view='cover'}
+  else if(n==='empty'){S.pages=[];S.open=true}
+  else if(/^p[123]$/.test(n)){S.pages=pages(+n[1]);S.open=true}
+  else if(n==='img-editor'){S.pages=pages(1);S.open=true;S.edit={idx:1,type:'image',isNew:true};S.draft={z:1.6,ox:.1,oy:-.05,hue:40}}
+  else if(n==='text-editor'){S.pages=pages(1);S.open=true;S.edit={idx:1,type:'text',isNew:true};S.draft={title:'Credits',desc:LOREM}}
+  else if(n==='lyrics-synced')lyr('synced',34);
+  else if(n==='lyrics-plain')lyr('plain',0);
+  else if(n==='lyrics-none')lyr('none',0);
+  else return;
+  $('#flap').classList.toggle('open',S.open);
+  render();
+  requestAnimationFrame(()=>requestAnimationFrame(()=>root.classList.remove('noanim')));
+}
+$$('[data-go]').forEach(b=>b.onclick=()=>{const n=b.dataset.go;
+  if(n==='closed'){setOpen(false,false);return}
+  if(/^lyrics/.test(n)){S.lyric=n.slice(7);S.view='lyrics';S.follow=true;S.t=n==='lyrics-synced'?34:0;render();return}
+  if(!S.open&&['empty','p1','p2','p3','img-editor','text-editor'].includes(n)){ // animate open with the new content
+    const pages=k=>SAMPLE.slice(0,k).map(p=>({...p}));
+    S.edit=null;S.confirm=-1;
+    if(n==='empty')S.pages=[];else if(/^p/.test(n))S.pages=pages(+n[1]);
+    else{S.pages=pages(1);S.edit={idx:1,type:n==='img-editor'?'image':'text',isNew:true};S.draft=n==='img-editor'?{z:1.6,ox:.1,oy:-.05,hue:40}:{title:'Credits',desc:LOREM}}
+    setOpen(true);return}
+  go(n)});
+
+/* ---- accent swatches ---- */
+['#e0709a','#f2a33a','#4fc2a7','#6c8cff','#b58cff'].forEach((c,i)=>{const b=document.createElement('button');b.className='sw';b.style.background=c;b.setAttribute('aria-label','Accent '+c);b.setAttribute('aria-pressed',i===0);
+  b.onclick=()=>{document.documentElement.style.setProperty('--accent',c);$$('.sw').forEach(x=>x.setAttribute('aria-pressed',x===b))};$('#sws').append(b)});
+
+/* ---- fit stage to viewport ---- */
+function fit(){const a=$('#area');scale=Math.min((a.clientWidth-16)/W,(a.clientHeight-16)/H);
+  $('#vp').style.width=W*scale+'px';$('#vp').style.height=H*scale+'px';$('#stage').style.transform=`scale(${scale})`}
+addEventListener('resize',fit);fit();
+render();tick(true);
+const m=/state=([\w-]+)/.exec(location.hash);if(m)go(m[1]);
+addEventListener('hashchange',()=>{const m=/state=([\w-]+)/.exec(location.hash);if(m)go(m[1])});
+</script>
+</body>
+</html>

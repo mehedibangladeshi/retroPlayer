@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>J-Flap v2 · Option B · Liner Notes</title>
+<style>
+/* Montserrat from the repo (relative path, no network) */
+@font-face{font-family:"Montserrat";font-weight:400;src:url("../../../../assets/font/Montserrat/static/Montserrat-Regular.ttf") format("truetype")}
+@font-face{font-family:"Montserrat";font-weight:500;src:url("../../../../assets/font/Montserrat/static/Montserrat-Medium.ttf") format("truetype")}
+@font-face{font-family:"Montserrat";font-weight:600;src:url("../../../../assets/font/Montserrat/static/Montserrat-SemiBold.ttf") format("truetype")}
+@font-face{font-family:"Montserrat";font-weight:700;src:url("../../../../assets/font/Montserrat/static/Montserrat-Bold.ttf") format("truetype")}
+@font-face{font-family:"Montserrat";font-weight:800;src:url("../../../../assets/font/Montserrat/static/Montserrat-ExtraBold.ttf") format("truetype")}
+
+:root{
+  --accent:#e0709a;
+  --graphite:#2F3138; --rim:#23252A; --scratch:#3A3C44; --edge:#696969;
+  --ink:#1d1b17; --ink-soft:#5b574d; --paper:#e4e1d8;
+  --plate:#1F2126; --plate-hi:#3A3D44; --plate-on:#373A41; --play-grey:#6A6A6B;
+  --font:"Montserrat",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#16171a;color:#cfd0d6;font-family:var(--font)}
+body{display:flex;flex-direction:column;overflow:hidden}
+button{font-family:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* ---------- demo toolbar (outside the app) ---------- */
+.demo{padding:10px 16px 8px;display:flex;flex-direction:column;gap:8px;font-size:12px;border-bottom:1px solid #2a2c32;background:#1b1c20}
+.demo .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.demo b{font-weight:600;letter-spacing:.12em;text-transform:uppercase;font-size:10px;color:#8b8d97;margin-right:4px}
+.dbtn{background:#2a2c33;border:1px solid #3a3d46;color:#c9cad2;border-radius:4px;padding:5px 9px;font-size:11.5px;cursor:pointer}
+.dbtn:hover{background:#33363e}
+.dbtn[aria-pressed=true]{background:#43464F;color:#fff;border-color:#6a6d78}
+.sw{width:18px;height:18px;border-radius:50%;border:2px solid #1b1c20;box-shadow:0 0 0 1px #4a4d56;cursor:pointer;padding:0}
+.sw[aria-pressed=true]{box-shadow:0 0 0 2px #e8e8ec}
+.scrub{width:260px;accent-color:var(--accent)}
+.caption{padding:7px 16px;font-size:11px;color:#8b8d97;border-top:1px solid #2a2c32;background:#1b1c20;line-height:1.5}
+.caption kbd{background:#2a2c33;border:1px solid #3a3d46;border-radius:3px;padding:0 4px;font-family:inherit;font-size:10.5px}
+
+/* ---------- stage (scaled with JS) ---------- */
+.viewport{flex:1;position:relative;overflow:hidden}
+.stage{position:absolute;left:0;top:0;width:2200px;height:937px;transform-origin:0 0}
+
+/* ---------- ALBUM WINDOW ---------- */
+.album{position:absolute;left:0;top:0;width:937px;height:937px;z-index:3;background:var(--graphite);border:2px solid var(--edge);border-radius:12px;box-shadow:inset 0 0 0 1px var(--rim),10px 6px 28px rgba(0,0,0,.55);overflow:visible}
+.scr{position:absolute;background:var(--scratch);border-radius:1px}
+.winbtn{position:absolute;top:21.5px;width:29.5px;height:29px;background:#43464F;border:1px solid #22242A;display:grid;place-items:center;color:#6A6D78;padding:0;cursor:pointer}
+.winbtn:hover{color:#a0a3ae}
+.drag{position:absolute;left:90px;top:21.5px;width:740px;height:29px}
+.glass{position:absolute;left:69.5px;top:69.5px;width:794px;height:794px;border:1px solid #CDCDCD;border-radius:8px;overflow:hidden;background:#111}
+.glass::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:9;border-radius:7px;background:linear-gradient(90deg,rgba(0,0,0,.14) 0 5%,rgba(255,255,255,.035) 5% 94%,rgba(255,255,255,.09) 94%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.05)}
+/* fake cover: invented, flat shapes */
+.cover{position:absolute;inset:0;background:
+  radial-gradient(circle at 68% 34%,#f2c46d 0 15%,transparent 15.3%),
+  radial-gradient(circle at 68% 34%,rgba(242,196,109,.28) 0 26%,transparent 26.3%),
+  linear-gradient(176deg,transparent 0 52%,#1c2a3c 52% 60%,#2b4560 60% 70%,#15202e 70%),
+  linear-gradient(#c9573f,#e98a52 55%,#f1b47a);}
+.cover .t{position:absolute;left:48px;bottom:56px;color:#f6ead2;font-weight:800;font-size:64px;line-height:.95;letter-spacing:-.01em;text-transform:uppercase}
+.cover .t small{display:block;font-weight:500;font-size:16px;letter-spacing:.3em;margin-top:16px}
+.cover.hide{visibility:hidden}
+
+/* tabs */
+.tab{position:absolute;top:878.5px;width:130.5px;height:37px;border-radius:6px;background:var(--plate);border:1px solid var(--plate-hi);box-shadow:0 2px 4px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.04);color:var(--play-grey);font-weight:600;font-size:12.5px;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;padding:0;transition:background .15s,color .15s,transform .08s,box-shadow .08s}
+.tab:hover{background:#262930;color:#9a9ba3}
+.tab:active{transform:translateY(1px);box-shadow:0 1px 2px rgba(0,0,0,.5),inset 0 1px 3px rgba(0,0,0,.5)}
+.tab[aria-pressed=true]{background:var(--plate-on);color:#E8E8EC;border-color:#4b4f58}
+.tab[aria-pressed=true]::after{content:"";position:absolute;left:22%;right:22%;bottom:5px;height:2px;border-radius:1px;background:var(--accent)}
+
+/* ---------- PAPER (shared) ---------- */
+.paperbg{background:
+  radial-gradient(rgba(70,58,34,.075) 1px,transparent 1.3px) 0 0/5px 5px,
+  radial-gradient(rgba(255,255,255,.4) 1px,transparent 1.4px) 2px 3px/7px 7px,
+  repeating-linear-gradient(0deg,rgba(0,0,0,.016) 0 1px,transparent 1px 3px),
+  linear-gradient(#e7e4db,#dedbd0);
+  background-color:var(--paper)}
+.marks{position:absolute;inset:14px;pointer-events:none;opacity:.5;
+  background:
+  linear-gradient(var(--ink),var(--ink)) 0 5px/11px 1px,linear-gradient(var(--ink),var(--ink)) 5px 0/1px 11px,
+  linear-gradient(var(--ink),var(--ink)) 100% 5px/11px 1px,linear-gradient(var(--ink),var(--ink)) calc(100% - 5px) 0/1px 11px,
+  linear-gradient(var(--ink),var(--ink)) 0 calc(100% - 5px)/11px 1px,linear-gradient(var(--ink),var(--ink)) 5px 100%/1px 11px,
+  linear-gradient(var(--ink),var(--ink)) 100% calc(100% - 5px)/11px 1px,linear-gradient(var(--ink),var(--ink)) calc(100% - 5px) 100%/1px 11px;
+  background-repeat:no-repeat}
+.cat{font-weight:700;font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink)}
+.cat i{font-style:normal;color:var(--ink-soft);font-weight:500}
+.hd{display:flex;align-items:center;gap:10px;height:26px;margin-bottom:16px;border-bottom:1.5px solid var(--ink);padding-bottom:10px;height:auto}
+.foot{margin-top:auto;display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding-top:14px;color:var(--ink-soft);font-size:9px;font-weight:600;letter-spacing:.18em;text-transform:uppercase}
+.bars{height:26px;width:110px;background:repeating-linear-gradient(90deg,var(--ink) 0 1px,transparent 1px 3px,var(--ink) 3px 5px,transparent 5px 6px,var(--ink) 6px 7px,transparent 7px 10px);opacity:.75}
+
+/* ---------- FLAP (concertina) ---------- */
+/* Panels: 400 x 794 design px (portrait J-card leaf, same height as the glass). 3 leaves = 1200 px.
+   Image pages hold a 1:1 photo of 342 px inside the leaf. */
+.flap{position:absolute;left:937px;top:71.5px;width:400px;height:794px;z-index:1;perspective:2600px;perspective-origin:0 50%;visibility:hidden;transition:visibility 0s linear 1.25s}
+.flap.open{visibility:visible;transition-delay:0s}
+.panel{position:absolute;top:0;width:400px;height:794px;transform-style:preserve-3d;transform-origin:0 50%;transition:transform .5s cubic-bezier(.16,.8,.3,1) var(--d,0s)}
+.p1{left:0;transform:rotateY(90deg);--d:.6s}
+.p2{left:100%;transform:rotateY(-178deg);--d:.3s}
+.p3{left:100%;transform:rotateY(178deg);--d:0s}
+.flap.open .panel{transform:rotateY(0)}
+.flap.open .p1{--d:0s}.flap.open .p2{--d:.3s}.flap.open .p3{--d:.6s}
+.face{position:absolute;inset:0;backface-visibility:hidden;border:3px solid var(--accent);border-top-width:10px;border-bottom-width:10px;box-shadow:0 8px 20px rgba(0,0,0,.35);display:flex;flex-direction:column;padding:22px 24px 16px;overflow:hidden;color:var(--ink)}
+/* crease: highlight + soft shadow either side of each fold */
+.face::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:6;background:
+  linear-gradient(90deg,rgba(255,255,255,.75) 0 1px,rgba(0,0,0,.2) 1px,rgba(0,0,0,.05) 14px,transparent 30px),
+  linear-gradient(270deg,rgba(0,0,0,.22) 0 1px,rgba(0,0,0,.07) 8px,transparent 26px,transparent),
+  linear-gradient(270deg,rgba(255,255,255,.5) 1px,transparent 2px)}
+/* swing shadow follows the leaf */
+.face::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:7;background:#0c0a06;opacity:.55;transition:opacity .5s ease-out var(--d,0s)}
+.flap.open .face::after{opacity:0}
+.curl{position:absolute;inset:0;pointer-events:none;z-index:8;opacity:0;background:linear-gradient(90deg,transparent 55%,rgba(255,255,255,.4) 82%,rgba(0,0,0,.22))}
+.flap.anim .curl{animation:curl .6s ease-in-out var(--d,0s)}
+@keyframes curl{0%{opacity:0}45%{opacity:1}100%{opacity:0}}
+.flap.noanim,.flap.noanim *,.flap.noanim *::after,html.boot *,html.boot *::after{transition:none!important;animation:none!important}
+
+.slide{animation:slide .38s cubic-bezier(.2,.8,.3,1)}
+@keyframes slide{from{transform:translateX(70px);opacity:0}}
+
+.inner{position:relative;flex:1;display:flex;flex-direction:column;min-height:0}
+.ibtns{position:absolute;right:0;top:-6px;display:flex;gap:6px;opacity:0;transform:translateY(-4px);transition:opacity .15s,transform .15s;z-index:5}
+.face:hover .ibtns,.face:focus-within .ibtns{opacity:1;transform:none}
+.ibtn{width:30px;height:30px;border-radius:50%;background:rgba(20,16,12,.7);color:#f1e3c8;border:1px solid rgba(255,255,255,.5);display:grid;place-items:center;padding:0;cursor:pointer}
+.ibtn:hover{background:rgba(20,16,12,.9)}
+
+/* image page */
+.sq{position:relative;width:100%;aspect-ratio:1;overflow:hidden;background:#222;box-shadow:0 0 0 1px var(--ink)}
+.photo{position:absolute;width:calc(var(--z,1)*150%);height:calc(var(--z,1)*100%);left:calc(var(--ox,0)*100%);top:calc(var(--oy,0)*100%)}
+.ph0{background:radial-gradient(circle at 30% 36%,#f3c37a 0 7%,transparent 7.4%),linear-gradient(176deg,transparent 0 55%,#3a3340 55% 72%,#221f28 72%),linear-gradient(#33405c,#7f5c5c 55%)}
+.ph1{background:radial-gradient(ellipse at 28% 70%,#c9c5ba 0 11%,transparent 11.4%),radial-gradient(ellipse at 52% 52%,#e1ded3 0 13%,transparent 13.4%),radial-gradient(ellipse at 76% 66%,#b8b4a8 0 12%,transparent 12.4%),linear-gradient(110deg,#3a3a3a,#8a8a8a 60%,#555);filter:grayscale(1)}
+.ph2{background:radial-gradient(circle at 70% 30%,#f5e9c8 0 5%,transparent 5.4%),linear-gradient(160deg,transparent 0 40%,#10424a 40% 62%,#0b2c33 62%),linear-gradient(#e8905a,#d6644b)}
+.cap{margin-top:14px;font-weight:800;font-size:17px;letter-spacing:.02em;text-transform:uppercase;line-height:1.15}
+.sub{margin-top:6px;font-size:11.5px;line-height:1.55;color:var(--ink-soft);font-weight:500}
+.rules{margin-top:18px;height:46px;background:repeating-linear-gradient(0deg,rgba(29,27,23,.35) 0 1px,transparent 1px 11px)}
+
+/* text page */
+.ttl{font-weight:800;font-size:25px;line-height:1.1;text-transform:uppercase;letter-spacing:.01em;margin:2px 0 12px;word-break:break-word}
+.desc{flex:1;min-height:0;overflow:auto;font-size:13.5px;line-height:1.68;font-weight:500;color:#2c2923;white-space:pre-wrap;padding-right:6px;scrollbar-width:thin;scrollbar-color:var(--ink-soft) transparent}
+.desc::first-line{font-weight:700}
+
+/* empty / add / ghost */
+.add{flex:1;border:1.5px dashed rgba(29,27,23,.55);margin:2px 0 0;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:26px 22px;text-align:center}
+.add p{margin:0 0 6px;font-size:11px;font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-soft)}
+.big{display:flex;flex-direction:column;align-items:center;gap:8px;padding:26px 10px;background:transparent;border:1.5px solid var(--ink);color:var(--ink);font-weight:800;font-size:15px;letter-spacing:.14em;text-transform:uppercase;cursor:pointer;transition:background .15s,color .15s,transform .08s}
+.big:hover{background:var(--ink);color:#e4e1d8}
+.big:active{transform:translateY(1px)}
+.big svg{width:30px;height:30px}
+.ghost{opacity:.5;filter:saturate(.6)}
+.ghost .gl{flex:1;display:grid;place-items:center;font-size:10px;font-weight:600;letter-spacing:.28em;text-transform:uppercase;color:var(--ink-soft);background:repeating-linear-gradient(135deg,transparent 0 9px,rgba(29,27,23,.07) 9px 10px)}
+
+/* confirm */
+.confirm{position:absolute;inset:0;z-index:9;background:rgba(228,225,216,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;animation:slide .25s ease-out}
+.confirm h4{margin:0;font-weight:800;font-size:18px;letter-spacing:.06em;text-transform:uppercase}
+.btnrow{display:flex;gap:10px;align-items:center}
+.pbtn{font-weight:700;font-size:11px;letter-spacing:.16em;text-transform:uppercase;padding:10px 16px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+.pbtn:hover{background:rgba(29,27,23,.1)}
+.pbtn.pri{background:var(--ink);color:#e4e1d8}
+.pbtn.pri:hover{background:#000}
+.pbtn:disabled{opacity:.35;cursor:not-allowed}
+.pbtn.danger{background:#8a2a1c;border-color:#8a2a1c;color:#f4e6d6}
+
+/* image editor */
+.frame{position:relative;width:100%;aspect-ratio:1;overflow:hidden;background:#24211c;box-shadow:0 0 0 1px var(--ink);cursor:grab;touch-action:none}
+.frame.drag{cursor:grabbing}
+.crop{position:absolute;inset:7%}
+.shade{position:absolute;inset:7%;pointer-events:none;box-shadow:0 0 0 999px rgba(20,17,12,.62);outline:1.5px solid #f1e3c8;background:
+  linear-gradient(rgba(241,227,200,.55),rgba(241,227,200,.55)) 33.33% 0/1px 100% no-repeat,
+  linear-gradient(rgba(241,227,200,.55),rgba(241,227,200,.55)) 66.66% 0/1px 100% no-repeat,
+  linear-gradient(rgba(241,227,200,.55),rgba(241,227,200,.55)) 0 33.33%/100% 1px no-repeat,
+  linear-gradient(rgba(241,227,200,.55),rgba(241,227,200,.55)) 0 66.66%/100% 1px no-repeat}
+.zoom{display:flex;align-items:center;gap:8px;margin-top:14px}
+.zoom input{flex:1;accent-color:var(--ink)}
+.zbtn{width:26px;height:26px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);font-weight:800;font-size:15px;line-height:1;cursor:pointer;padding:0}
+.zbtn:hover{background:rgba(29,27,23,.12)}
+.ed-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.hint{font-size:10.5px;color:var(--ink-soft);margin-top:10px;font-weight:500;line-height:1.5}
+
+/* text editor */
+.fld{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+.fld label{display:flex;justify-content:space-between;font-weight:700;font-size:10px;letter-spacing:.18em;text-transform:uppercase}
+.fld .n{font-weight:600;letter-spacing:.06em;color:var(--ink-soft)}
+.fld .n.warn{color:#a3361f;font-weight:800}
+.fld input,.fld textarea{font-family:var(--font);font-size:14px;font-weight:500;color:var(--ink);background:rgba(255,255,255,.4);border:1.5px solid var(--ink);padding:9px 10px;resize:none;border-radius:0}
+.fld textarea{height:300px;line-height:1.55}
+.fld input:focus,.fld textarea:focus{outline:2px solid var(--accent);outline-offset:1px}
+
+/* flap-level controls */
+.handle{position:absolute;z-index:4;left:919px;top:392px;width:34px;height:110px;background:#43464F;border:1px solid #22242A;border-radius:0 6px 6px 0;color:#c0c2cb;display:grid;place-items:center;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .2s,background .15s;padding:0;box-shadow:3px 2px 8px rgba(0,0,0,.4)}
+.handle.on{opacity:1;pointer-events:auto;transition-delay:.9s}
+.handle:hover{background:#51545e}
+.handle::before{content:"";position:absolute;left:11px;right:11px;top:14px;height:6px;border-top:1px solid #6A6D78;border-bottom:1px solid #6A6D78}
+.handle::after{content:"";position:absolute;left:11px;right:11px;bottom:14px;height:6px;border-top:1px solid #6A6D78;border-bottom:1px solid #6A6D78}
+.fclose{position:absolute;z-index:4;left:2150px;top:71.5px;width:29.5px;height:29px;background:#43464F;border:1px solid #22242A;color:#8f929d;display:grid;place-items:center;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .2s;padding:0}
+.fclose.on{opacity:1;pointer-events:auto;transition-delay:.9s}
+.fclose:hover{color:#e8e8ec}
+
+/* ---------- LYRICS (liner-notes sheet over the glass) ---------- */
+.lyr{position:absolute;inset:0;z-index:5;opacity:0;visibility:hidden;transition:opacity .25s,visibility 0s linear .25s;display:flex;flex-direction:column;padding:30px 44px 0;border:6px solid var(--accent);color:var(--ink)}
+.lyr.on{opacity:1;visibility:visible;transition-delay:0s}
+.lyr .head{border-bottom:1.5px solid var(--ink);padding-bottom:14px;margin-bottom:0}
+.lyr h2{margin:8px 0 2px;font-size:34px;font-weight:800;text-transform:uppercase;letter-spacing:.01em;line-height:1.05}
+.lyr .art{font-weight:600;font-size:12px;letter-spacing:.22em;text-transform:uppercase;color:var(--ink-soft)}
+.scroller{position:relative;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:var(--ink-soft) transparent;-webkit-mask-image:linear-gradient(transparent,#000 46px,#000 calc(100% - 46px),transparent);mask-image:linear-gradient(transparent,#000 46px,#000 calc(100% - 46px),transparent)}
+.lines{padding:50% 0;margin:0}
+.ln{display:block;width:100%;text-align:left;background:none;border:0;border-left:3px solid transparent;font-family:var(--font);font-weight:600;font-size:22px;line-height:1.4;padding:6px 0 6px 16px;color:#8a867b;cursor:pointer;transition:color .25s,font-size .25s,border-color .25s,font-weight .25s}
+.ln.past{color:rgba(29,27,23,.34)}
+.ln.cur{color:var(--ink);font-weight:800;font-size:30px;border-left-color:var(--accent)}
+.ln:hover{color:var(--ink)}
+.plain{padding:46px 4px;font-size:20px;line-height:1.75;font-weight:500;white-space:pre-wrap;color:#2c2923}
+.plain p{margin:0 0 22px}
+.none{flex:1;display:grid;place-content:center;text-align:center;gap:10px}
+.none b{font-size:22px;font-weight:800;letter-spacing:.02em;text-transform:uppercase}
+.none span{font-size:12px;color:var(--ink-soft);font-weight:500;letter-spacing:.04em}
+.follow{position:absolute;left:50%;bottom:26px;transform:translate(-50%,10px);z-index:6;background:var(--ink);color:#e4e1d8;border:0;padding:10px 20px;font-weight:700;font-size:11px;letter-spacing:.2em;text-transform:uppercase;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;box-shadow:0 4px 10px rgba(0,0,0,.3)}
+.follow.on{opacity:1;pointer-events:auto;transform:translate(-50%,0)}
+
+@media (prefers-reduced-motion:reduce){
+  .panel,.face::after,.flap,.tab,.ln,.lyr,.ibtns,.handle,.fclose{transition-duration:.01s!important;transition-delay:0s!important}
+  .flap.anim .curl,.slide,.confirm{animation:none!important}
+}
+</style>
+</head>
+<body>
+<div class="demo">
+  <div class="row" id="states"><b>State</b></div>
+  <div class="row">
+    <b>Accent</b><span id="swatches" class="row"></span>
+    <b style="margin-left:14px">Clock</b>
+    <button class="dbtn" id="play" aria-label="Play or pause the fake clock">Play</button>
+    <input class="scrub" id="scrub" type="range" min="0" max="124" step="0.1" value="0" aria-label="Seek the fake playback clock">
+    <span id="clock" style="font-variant-numeric:tabular-nums;color:#8b8d97">0:00 / 2:04</span>
+  </div>
+</div>
+
+<div class="viewport" id="vp">
+ <div class="stage" id="stage">
+  <div class="flap" id="flap" aria-label="J-Flap booklet">
+    <div class="panel p1"><div class="face paperbg" data-slot="0"></div>
+      <div class="panel p2"><div class="face paperbg" data-slot="1"></div>
+        <div class="panel p3"><div class="face paperbg" data-slot="2"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <button class="handle" id="handle" aria-label="Fold the J-Flap back"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2L4 7l5 5"/></svg></button>
+  <button class="fclose" id="fclose" aria-label="Close the J-Flap"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M1 1l10 10M11 1L1 11"/></svg></button>
+
+  <section class="album" aria-label="Album window">
+    <i class="scr" style="left:52px;top:70px;width:3px;height:48px"></i><i class="scr" style="left:48px;top:150px;width:3px;height:104px"></i><i class="scr" style="left:56px;top:116px;width:3px;height:22px"></i>
+    <i class="scr" style="left:830px;top:898px;width:36px;height:2px"></i><i class="scr" style="left:872px;top:898px;width:16px;height:2px"></i><i class="scr" style="left:895px;top:890px;width:3px;height:12px"></i>
+    <div class="drag" aria-hidden="true"></div>
+    <button class="winbtn" style="left:850.5px" aria-label="Minimize"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 9h8" stroke="currentColor" stroke-width="1.2"/></svg></button>
+    <button class="winbtn" style="left:884px" aria-label="Close window"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M2 2l8 8M10 2L2 10"/></svg></button>
+
+    <div class="glass" id="glass">
+      <div class="cover" id="cover"><div class="t">Salt<br>Lines<small>The Paper Moons</small></div></div>
+      <div class="lyr paperbg" id="lyr" aria-label="Lyrics"></div>
+    </div>
+
+    <button class="tab" style="left:74.5px" id="tBox" aria-pressed="true">Cassette Box</button>
+    <button class="tab" style="left:212.5px" id="tFlap" aria-pressed="false" aria-expanded="false">J-Flap</button>
+    <button class="tab" style="left:350.5px" id="tLyr" aria-pressed="false">Lyric</button>
+  </section>
+ </div>
+</div>
+
+<div class="caption">
+  <b>Interactions:</b> <kbd>J-Flap</kbd> tab / fold-back grip / close box / <kbd>Esc</kbd> fold the booklet shut (focus returns to the tab) &middot; hover a page for Edit and Clear &middot; image editor: drag, wheel or slider to zoom, Reset, Choose another (stub) &middot; text editor: Title 60, Description 600 &middot; <kbd>Lyric</kbd> / <kbd>Cassette Box</kbd> swap the cover area &middot; synced lyrics: click a line to seek, scroll by hand to pause follow.
+</div>
+
+<script>
+(function(){
+"use strict";
+var $=function(s,r){return (r||document).querySelector(s)};
+var reduce=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+var S={pages:[],open:false,view:"box",lyr:"synced",edit:null,confirm:-1,playing:false,t:0,follow:true,slideFrom:-1,state:"closed"};
+var DUR=124, scale=1;
+
+/* ---------- helpers ---------- */
+function h(tag,attrs,kids){var e=document.createElement(tag);
+  if(attrs)for(var k in attrs){var v=attrs[k];if(k==="class")e.className=v;else if(k==="html")e.innerHTML=v;else if(k==="text")e.textContent=v;else if(k.slice(0,2)==="on")e.addEventListener(k.slice(2),v);else if(v!==false&&v!=null)e.setAttribute(k,v);}
+  (kids||[]).forEach(function(c){if(c)e.appendChild(typeof c==="string"?document.createTextNode(c):c)});return e}
+var PENCIL='<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 14l1-4 8-8 3 3-8 8-4 1zM10 3l3 3"/></svg>';
+var TRASH='<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h10M6 4V2.5h4V4M4.5 4l.6 9.5h5.8l.6-9.5M7 6.5v5M9 6.5v5"/></svg>';
+var PLUS='<svg viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5v20M5 15h20"/></svg>';
+function pad(n){return n<10?"0"+n:""+n}
+function fmt(t){t=Math.floor(t);return Math.floor(t/60)+":"+pad(t%60)}
+
+/* ---------- layout scaling ---------- */
+function fit(){var vp=$("#vp"),st=$("#stage");
+  scale=Math.min(vp.clientWidth/2200,vp.clientHeight/937);
+  var w=2200*scale,hh=937*scale;
+  st.style.transform="translate("+Math.max(0,(vp.clientWidth-w)/2)+"px,"+Math.max(0,(vp.clientHeight-hh)/2)+"px) scale("+scale+")"}
+window.addEventListener("resize",fit);if(window.ResizeObserver)new ResizeObserver(fit).observe($("#vp"));
+
+/* ---------- flap open / close ---------- */
+var animTimer;
+function setOpen(o,instant){
+  if(S.open===o)return;
+  var f=$("#flap");S.open=o;
+  if(instant){f.classList.add("noanim")}
+  f.classList.toggle("open",o);
+  if(!instant){f.classList.add("anim");clearTimeout(animTimer);animTimer=setTimeout(function(){f.classList.remove("anim")},1300)}
+  else{void f.offsetWidth;f.classList.remove("noanim")}
+  $("#handle").classList.toggle("on",o);$("#fclose").classList.toggle("on",o);
+  syncTabs();
+}
+function closeFlap(){if(!S.open)return;S.edit=null;S.confirm=-1;setOpen(false);renderFlap();$("#tFlap").focus()}
+function syncTabs(){
+  $("#tBox").setAttribute("aria-pressed",S.view==="box");
+  $("#tLyr").setAttribute("aria-pressed",S.view==="lyric");
+  $("#tFlap").setAttribute("aria-pressed",S.open);$("#tFlap").setAttribute("aria-expanded",S.open);
+  $("#cover").classList.toggle("hide",S.view==="lyric");
+  $("#lyr").classList.toggle("on",S.view==="lyric");
+}
+$("#tFlap").onclick=function(){if(S.open)closeFlap();else{setOpen(true)}};
+$("#handle").onclick=closeFlap;$("#fclose").onclick=closeFlap;
+$("#tBox").onclick=function(){S.view="box";syncTabs()};
+$("#tLyr").onclick=function(){S.view="lyric";renderLyrics();syncTabs()};
+document.addEventListener("keydown",function(e){if(e.key==="Escape"&&S.open){e.preventDefault();closeFlap()}});
+
+/* ---------- pages ---------- */
+function photoEl(p){var d=h("div",{class:"photo ph"+p.photo});d.style.setProperty("--z",p.z);d.style.setProperty("--ox",p.ox);d.style.setProperty("--oy",p.oy);return d}
+function header(i,label,withBtns){
+  var kids=[h("span",{class:"cat"},["Page "+pad(i+1),h("i",{text:" / 03 — "+label})])];
+  var hd=h("div",{class:"hd"},kids);return hd}
+function foot(i){return h("div",{class:"foot"},[h("span",{text:"Liner notes · side "+(i+1)}),h("span",{class:"bars"})])}
+function ibtns(i){return h("div",{class:"ibtns"},[
+  h("button",{class:"ibtn",html:PENCIL,"aria-label":"Edit page "+(i+1),title:"Edit",onclick:function(){startEdit(i,S.pages[i].kind,false)}}),
+  h("button",{class:"ibtn",html:TRASH,"aria-label":"Clear page "+(i+1),title:"Clear",onclick:function(){S.confirm=i;renderFlap();var b=$('[data-slot="'+i+'"] .pbtn.pri');if(b)b.focus()}})])}
+
+function pageView(i){
+  var p=S.pages[i];
+  var inner=h("div",{class:"inner"});
+  inner.appendChild(header(i,p.kind==="img"?"Photograph":"Notes"));
+  if(p.kind==="img"){
+    var sq=h("div",{class:"sq"},[photoEl(p)]);inner.appendChild(sq);
+    inner.appendChild(h("div",{class:"cap",text:p.title||"Untitled plate"}));
+    inner.appendChild(h("div",{class:"sub",text:p.cap}));
+    inner.appendChild(h("div",{class:"rules"}));
+  }else{
+    inner.appendChild(h("div",{class:"ttl",text:p.title||""}));
+    inner.appendChild(h("div",{class:"desc",tabindex:"0",role:"region","aria-label":"Page text",text:p.desc||""}));
+  }
+  inner.appendChild(foot(i));
+  inner.appendChild(ibtns(i));
+  if(S.confirm===i)inner.appendChild(h("div",{class:"confirm",role:"alertdialog","aria-label":"Clear this page?"},[
+    h("h4",{text:"Clear this page?"}),
+    h("div",{class:"btnrow"},[h("button",{class:"pbtn pri danger",text:"Clear",onclick:function(){clearPage(i)}}),h("button",{class:"pbtn",text:"Keep",onclick:function(){S.confirm=-1;renderFlap()}})])]));
+  return inner}
+
+function addCard(i){
+  var inner=h("div",{class:"inner"});
+  inner.appendChild(header(i,"Blank leaf"));
+  inner.appendChild(h("div",{class:"add"},[h("p",{text:"This leaf is empty"}),
+    h("button",{class:"big",html:PLUS+"<span>Add image</span>",onclick:function(){startEdit(i,"img",true)}}),
+    h("button",{class:"big",html:PLUS+"<span>Add text</span>",onclick:function(){startEdit(i,"text",true)}})]));
+  inner.appendChild(foot(i));return inner}
+function ghost(i){var inner=h("div",{class:"inner ghost"});inner.appendChild(header(i,"Folded"));inner.appendChild(h("div",{class:"gl",text:"Waiting"}));inner.appendChild(foot(i));return inner}
+
+function clearPage(i){S.pages.splice(i,1);S.confirm=-1;S.slideFrom=i;renderFlap();S.slideFrom=-1}
+
+/* ---------- editors ---------- */
+function startEdit(i,kind,isNew){
+  var base=isNew?(kind==="img"?{kind:"img",photo:i%3,z:1,ox:0,oy:0,title:"",cap:"Plate "+(i+1)}:{kind:"text",title:"",desc:""}):JSON.parse(JSON.stringify(S.pages[i]));
+  if(kind==="img"&&isNew)base.title="";
+  S.edit={slot:i,kind:kind,isNew:isNew,draft:base};S.confirm=-1;renderFlap();
+  var f=$('[data-slot="'+i+'"] input, [data-slot="'+i+'"] .frame');if(f)f.focus()}
+function endEdit(save){var e=S.edit;
+  if(save){if(e.isNew)S.pages.push(e.draft);else S.pages[e.slot]=e.draft}
+  S.edit=null;renderFlap();
+  var b=$('[data-slot="'+e.slot+'"] .ibtn, [data-slot="'+e.slot+'"] .big');if(b&&!save)b.focus()}
+
+function imgEditor(i){
+  var d=S.edit.draft, inner=h("div",{class:"inner"});
+  inner.appendChild(header(i,"Crop photograph"));
+  var photo=photoEl(d);photo.classList.add("ph"+d.photo);
+  var crop=h("div",{class:"crop"},[photo]);
+  var frame=h("div",{class:"frame",tabindex:"0","aria-label":"Image crop area. Drag to reposition, wheel to zoom."},[crop,h("div",{class:"shade"})]);
+  var slider=h("input",{type:"range",min:"100",max:"300",step:"1",value:String(Math.round(d.z*100)),"aria-label":"Zoom"});
+  function clamp(){d.z=Math.max(1,Math.min(3,d.z));d.ox=Math.min(0,Math.max(1-1.5*d.z,d.ox));d.oy=Math.min(0,Math.max(1-d.z,d.oy))}
+  function apply(){clamp();photo.style.setProperty("--z",d.z);photo.style.setProperty("--ox",d.ox);photo.style.setProperty("--oy",d.oy);slider.value=String(Math.round(d.z*100))}
+  function zoomTo(z){var u=(0.5-d.ox)/(1.5*d.z),v=(0.5-d.oy)/d.z;d.z=z;d.ox=0.5-u*1.5*z;d.oy=0.5-v*z;apply()}
+  var drag=null;
+  frame.addEventListener("pointerdown",function(e){drag={x:e.clientX,y:e.clientY,ox:d.ox,oy:d.oy};frame.classList.add("drag");frame.setPointerCapture(e.pointerId)});
+  frame.addEventListener("pointermove",function(e){if(!drag)return;var side=crop.offsetWidth*scale;d.ox=drag.ox+(e.clientX-drag.x)/side;d.oy=drag.oy+(e.clientY-drag.y)/side;apply()});
+  var up=function(){drag=null;frame.classList.remove("drag")};frame.addEventListener("pointerup",up);frame.addEventListener("pointercancel",up);
+  frame.addEventListener("wheel",function(e){e.preventDefault();zoomTo(Math.max(1,Math.min(3,d.z*Math.exp(-e.deltaY*0.0015))))},{passive:false});
+  frame.addEventListener("keydown",function(e){var st=0.03;if(e.key==="ArrowLeft")d.ox+=st;else if(e.key==="ArrowRight")d.ox-=st;else if(e.key==="ArrowUp")d.oy+=st;else if(e.key==="ArrowDown")d.oy-=st;else if(e.key==="+"||e.key==="=")zoomTo(d.z+.1);else if(e.key==="-")zoomTo(d.z-.1);else return;e.preventDefault();apply()});
+  slider.addEventListener("input",function(){zoomTo(slider.value/100)});
+  inner.appendChild(frame);
+  inner.appendChild(h("div",{class:"zoom"},[h("button",{class:"zbtn","aria-label":"Zoom out",text:"−",onclick:function(){zoomTo(d.z-.1)}}),slider,h("button",{class:"zbtn","aria-label":"Zoom in",text:"+",onclick:function(){zoomTo(d.z+.1)}})]));
+  inner.appendChild(h("div",{class:"ed-actions"},[
+    h("button",{class:"pbtn",text:"Reset",onclick:function(){d.z=1;d.ox=0;d.oy=0;apply()}}),
+    h("button",{class:"pbtn",text:"Choose another image",onclick:function(){d.photo=(d.photo+1)%3;photo.className="photo ph"+d.photo}})]));
+  inner.appendChild(h("div",{class:"hint",text:"Cover-fit: you cannot zoom out past the frame or show empty paper. Choose another image is a stub that cycles sample photos."}));
+  inner.appendChild(h("div",{class:"ed-actions",style:"margin-top:auto"},[
+    h("button",{class:"pbtn",text:"Cancel",onclick:function(){endEdit(false)}}),
+    h("button",{class:"pbtn pri",text:"Save",onclick:function(){endEdit(true)}})]));
+  apply();return inner}
+
+function textEditor(i){
+  var d=S.edit.draft, inner=h("div",{class:"inner"});
+  inner.appendChild(header(i,"Set notes"));
+  var save;
+  function field(label,max,el,key){var n=h("span",{class:"n"});
+    function upd(){var len=el.value.length;n.textContent=len+" / "+max;n.classList.toggle("warn",len>=max*0.9);d[key]=el.value;if(save)save.disabled=!(d.title.trim()||d.desc.trim())}
+    el.addEventListener("input",upd);el.maxLength=max;el.value=d[key]||"";
+    var id="f"+key;el.id=id;var w=h("div",{class:"fld"},[h("label",{for:id},[label,n]),el]);return {w:w,upd:upd}}
+  var ti=h("input",{type:"text"}), de=h("textarea",{});
+  var f1=field("Title",60,ti,"title"), f2=field("Description",600,de,"desc");
+  save=h("button",{class:"pbtn pri",text:"Save",onclick:function(){d.title=d.title.trim();d.desc=d.desc.trim();endEdit(true)}});
+  inner.appendChild(f1.w);inner.appendChild(f2.w);
+  inner.appendChild(h("div",{class:"ed-actions",style:"margin-top:auto"},[h("button",{class:"pbtn",text:"Cancel",onclick:function(){endEdit(false)}}),save]));
+  f1.upd();f2.upd();return inner}
+
+/* ---------- render all three leaves ---------- */
+function renderFlap(){
+  document.querySelectorAll(".face").forEach(function(face){
+    var i=+face.dataset.slot,n=S.pages.length,e=S.edit,node;
+    face.innerHTML="";
+    if(e&&e.slot===i)node=e.kind==="img"?imgEditor(i):textEditor(i);
+    else if(i<n)node=pageView(i);
+    else if(i===n)node=addCard(i);
+    else node=ghost(i);
+    face.appendChild(h("div",{class:"marks"}));
+    face.appendChild(h("div",{class:"curl"}));
+    if(S.slideFrom>=0&&i>=S.slideFrom&&!reduce)node.classList.add("slide");
+    face.appendChild(node);
+  })}
+
+/* ---------- lyrics ---------- */
+var LINES=["Salt on the window, the morning is thin","Coffee gone cold where the radio hums","I fold up the map along the creases it kept","Every road is a sentence that never quite ends","Paper moons rising over the car park","We counted the streetlamps like beads","You said the tide was only a rumour","I wrote it down in pencil, just in case","Hold the line, hold the line","Let the static carry us home","Hold the line, hold the line","There is a light in the hallway still","Tape hiss and the turning of wheels","Your handwriting leaning on every label","Side A is the summer we never named","Side B is the quiet after the rain","Somewhere a train is learning our names","Somewhere a gull is arguing with the wind","I keep the ticket stubs in a shoebox","Dust gathers softly on all the good days","Hold the line, hold the line","Let the static carry us home","Turn it over, begin again","The ocean keeps its own time","We keep ours in the margins","Paper moons falling over the harbour","Fold me back where the light gets in","Press play on the last of the evening","Hold the line, hold the line","And let the static carry us home"];
+var TIMES=LINES.map(function(_,i){return 3+i*4});
+var curIdx=-1,scr;
+function renderLyrics(){
+  var el=$("#lyr");el.innerHTML="";
+  el.appendChild(h("div",{class:"marks"}));
+  el.appendChild(h("div",{class:"head"},[h("div",{class:"cat",html:"Lyrics <i>&mdash; transcribed from tags</i>"}),h("h2",{text:"Salt Lines"}),h("div",{class:"art",text:"The Paper Moons"})]));
+  scr=null;curIdx=-1;
+  if(S.lyr==="none"){el.appendChild(h("div",{class:"none"},[h("b",{text:"No lyrics for this track"}),h("span",{text:"Lyrics are read from the track’s tags"})]));return}
+  scr=h("div",{class:"scroller",tabindex:"0","aria-label":"Lyrics"});
+  if(S.lyr==="synced"){
+    var ul=h("div",{class:"lines"});
+    LINES.forEach(function(t,i){ul.appendChild(h("button",{class:"ln",text:t,"data-i":i,onclick:function(){S.t=TIMES[i];S.follow=true;tick(true)}}))});
+    scr.appendChild(ul);
+    ["wheel","touchmove"].forEach(function(ev){scr.addEventListener(ev,userScroll,{passive:true})});
+    scr.addEventListener("pointerdown",function(e){if(e.target===scr)userScroll()});
+    scr.addEventListener("keydown",function(e){if(["ArrowUp","ArrowDown","PageUp","PageDown"].indexOf(e.key)>=0)userScroll()});
+    var fb=h("button",{class:"follow",text:"Follow",id:"follow",onclick:function(){S.follow=true;tick(true)}});
+    el.appendChild(scr);el.appendChild(fb);
+  }else{
+    var d=h("div",{class:"plain"});
+    for(var i=0;i<LINES.length;i+=4)d.appendChild(h("p",{text:LINES.slice(i,i+4).join("\n")}));
+    scr.appendChild(d);el.appendChild(scr);
+  }
+  tick(true)}
+function userScroll(){if(S.follow){S.follow=false;syncFollow()}}
+function syncFollow(){var f=$("#follow");if(f)f.classList.toggle("on",!S.follow)}
+function tick(force){
+  $("#scrub").value=S.t;$("#clock").textContent=fmt(S.t)+" / "+fmt(DUR);
+  if(S.lyr!=="synced"||!scr)return;
+  var idx=-1;for(var i=0;i<TIMES.length;i++)if(TIMES[i]<=S.t)idx=i;
+  if(idx!==curIdx||force){
+    var els=scr.querySelectorAll(".ln");
+    els.forEach(function(e,i){e.classList.toggle("cur",i===idx);e.classList.toggle("past",i<idx);if(i===idx)e.setAttribute("aria-current","true");else e.removeAttribute("aria-current")});
+    curIdx=idx;
+    if(S.follow&&idx>=0&&S.view==="lyric")center(els[idx],force);
+  }
+  syncFollow()}
+function center(el,instant){
+  /* wait one frame so the size change of the current line is measured */
+  requestAnimationFrame(function(){if(!scr)return;
+    var top=el.offsetTop-scr.clientHeight/2+el.offsetHeight/2;
+    scr.scrollTo({top:top,behavior:(instant||reduce)?"auto":"smooth"})})}
+var timer=null;
+function setPlaying(p){S.playing=p;$("#play").textContent=p?"Pause":"Play";clearInterval(timer);
+  if(p)timer=setInterval(function(){S.t+=0.1;if(S.t>=DUR)S.t=0;tick()},100)}
+$("#play").onclick=function(){setPlaying(!S.playing)};
+$("#scrub").addEventListener("input",function(){S.t=+this.value;S.follow=true;tick(true)});
+
+/* ---------- demo toolbar ---------- */
+var DEMO={
+  closed:"Flap closed",empty:"Flap open · empty",p1:"1 page",p2:"2 pages",p3:"3 pages",
+  "img-editor":"Image editor","text-editor":"Text editor",
+  "lyrics-synced":"Lyrics synced","lyrics-plain":"Lyrics unsynced","lyrics-none":"Lyrics none"};
+var SAMPLE=[
+  {kind:"img",photo:0,z:1.25,ox:-.18,oy:-.1,title:"Dusk at the pier",cap:"Plate 1 · photographed on the last night of the sessions."},
+  {kind:"text",title:"About the record",desc:"Salt Lines was written across one wet winter in a rented room above a chandler’s shop, then recorded live to a four-track in a single week.\nThe band: Ana Ferreira (vocals, guitar), Tomas Reyes (bass), Ines Kovac (drums) and Luka Barr (keys).\n\nThanks to everyone who lent us amplifiers, spare rooms and patience. Mixed by hand, mastered to tape, and best played a little too loud."},
+  {kind:"img",photo:1,z:1,ox:0,oy:0,title:"The four of us",cap:"Plate 2 · rehearsal room, second take."}];
+function setState(name,instant){
+  S.state=name;S.edit=null;S.confirm=-1;
+  var pagesN={closed:0,empty:0,p1:1,p2:2,p3:3,"img-editor":1,"text-editor":1}[name];
+  var lyr=name.indexOf("lyrics-")===0;
+  if(pagesN!==undefined){S.pages=JSON.parse(JSON.stringify(SAMPLE.slice(0,pagesN)));S.view="box";S.lyr=S.lyr}
+  if(lyr){S.lyr=name.slice(7);S.view="lyric";S.follow=true;renderLyrics()}
+  var wantOpen=pagesN!==undefined&&name!=="closed";
+  if(name==="img-editor"){S.pages=JSON.parse(JSON.stringify(SAMPLE.slice(0,2)));S.edit={slot:2,kind:"img",isNew:true,draft:{kind:"img",photo:2,z:1.4,ox:-.2,oy:-.15,title:"",cap:"Plate 3"}}}
+  if(name==="text-editor"){S.pages=JSON.parse(JSON.stringify(SAMPLE.slice(0,1)));S.edit={slot:1,kind:"text",isNew:true,draft:{kind:"text",title:"Credits",desc:"Written and arranged by the band."}}}
+  if(lyr)wantOpen=false;
+  renderFlap();setOpen(wantOpen,instant);syncTabs();
+  document.querySelectorAll("#states .dbtn").forEach(function(b){b.setAttribute("aria-pressed",b.dataset.s===name)})}
+var sb=$("#states");
+Object.keys(DEMO).forEach(function(k){sb.appendChild(h("button",{class:"dbtn","data-s":k,"aria-pressed":"false",text:DEMO[k],onclick:function(){setState(k)}}))});
+["#e0709a","#e4a23a","#5fb0a0","#6f8de0","#c9573f"].forEach(function(c,i){var b=h("button",{class:"sw",style:"background:"+c,"aria-label":"Accent "+c,"aria-pressed":i===0,onclick:function(){document.documentElement.style.setProperty("--accent",c);document.querySelectorAll(".sw").forEach(function(x){x.setAttribute("aria-pressed",x===b)})}});$("#swatches").appendChild(b)});
+
+/* ---------- boot ---------- */
+fit();renderFlap();renderLyrics();syncTabs();
+function fromHash(){var m=/state=([\w-]+)/.exec(location.hash);if(m&&DEMO[m[1]]){if(m[1].indexOf("lyrics-synced")===0)S.t=30;setState(m[1],true);if(m[1]==="lyrics-synced")tick(true)}}
+document.documentElement.classList.add("boot");fromHash();setTimeout(function(){document.documentElement.classList.remove("boot")},300);window.addEventListener("hashchange",fromHash);
+})();
+</script>
+</body>
+</html>
