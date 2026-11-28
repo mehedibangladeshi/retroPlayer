@@ -4,25 +4,33 @@ import { readFileSync } from 'node:fs'
 
 const view = readFileSync(new URL('../src/renderer/src/views/EditView.tsx', import.meta.url), 'utf8')
 const css = readFileSync(new URL('../src/renderer/src/views/EditView.css', import.meta.url), 'utf8')
+const preview = readFileSync(new URL('../src/renderer/src/views/EditPreview.tsx', import.meta.url), 'utf8')
+const previewCss = readFileSync(new URL('../src/renderer/src/views/EditPreview.css', import.meta.url), 'utf8')
 
 test('edit dialog uses shared dropdowns, design paging and title markup', () => {
   assert.doesNotMatch(view, /<select\b|\bcssError\b|\bCSS_MAX\b|styleError|type="checkbox"|form\.solid\b/)
   assert.doesNotMatch(view, /setStyle\(\{\s*css:|>CSS<|letter-spacing: 2px/)
   assert.equal((view.match(/<Dropdown\b/g) ?? []).length, 3)
   assert.match(view, /<DesignPager\b/)
-  assert.match(view, /<SpineTitle\s+text=\{text\}/)
+  assert.match(view, /import \{ EditPreview \} from '\.\/EditPreview'/)
+  assert.match(view, /<EditPreview cover=\{cover\} spineOffset=\{form\.spineOffset\} spineMode=\{form\.spineMode\} spineColor=\{form\.spineColor\} ink=\{form\.ink\} text=\{text\} spineStyle=\{form\.spineStyle\} design=\{form\.design\} \/>/)
+  assert.match(preview, /<SpineTitle\s+text=\{text\}/)
   assert.match(view, /Tip:.*&lt;b&gt;.*&lt;i&gt;.*&lt;u&gt;.*&lt;span style=/)
   assert.match(view, /maxLength=\{200\}/)
 })
 
 test('preview reuses the rack spine structure, geometry and text styles', () => {
-  assert.match(view, /import ['"]\.\/RackView\.css['"]/)
+  assert.match(preview, /import ['"]\.\/RackView\.css['"]/)
   assert.match(view, /STRIP_W = COVER \* SPINE_ASPECT/)
   assert.doesNotMatch(view, /STRIP_W \* 1\.4/)
-  assert.match(view, /className="rk-spine"/)
-  assert.match(view, /className="rk-spine-text" style=\{spineTextStyle\(form\.spineStyle, ink\)\}/)
-  assert.match(view, /\['--sw' as string\]: `\$\{STRIP_W\}px`/)
-  assert.doesNotMatch(css, /\.ed-spine span|font-size: calc\(13px/)
+  assert.match(preview, /SPINE_WIDTH = SPINE_HEIGHT \* SPINE_ASPECT/)
+  assert.match(preview, /STRIP_WIDTH = COVER \* SPINE_ASPECT/)
+  assert.doesNotMatch(preview, /(?:SPINE_WIDTH|STRIP_WIDTH) \* 1\.4/)
+  assert.match(preview, /className="ep-figure ep-spine-figure rk"/)
+  assert.match(preview, /className="ep-spine rk-spine"/)
+  assert.match(preview, /className="ep-spine-text rk-spine-text" style=\{spineTextStyle\(spineStyle, ink\)\}/)
+  assert.match(preview, /width: SPINE_WIDTH, height: SPINE_HEIGHT, \['--sw' as string\]: `\$\{SPINE_WIDTH\}px`/)
+  assert.doesNotMatch(css + previewCss, /\.(?:ed|ep)-spine span|font-size: calc\(13px/)
 })
 
 test('Border uses a compact width dropdown and conditional atomic colour controls', () => {
@@ -41,9 +49,10 @@ test('Border uses a compact width dropdown and conditional atomic colour control
 
 test('preview applies shared colours to the displayed title and preserves the cover background', () => {
   assert.match(view, /previewColors\(\{ \.\.\.form, text \}, !!cover\)/)
-  assert.match(view, /const spineBg = form\.spineMode === 'solid' \|\| !cover \? bg : `url\(/)
-  assert.match(view, /background: spineBg, color: ink/)
-  assert.doesNotMatch(view, /form\.ink \?\? '#f4f4f0'/)
+  assert.match(preview, /const \{ bg, ink \} = previewColors\(props, !!cover\)/)
+  assert.match(preview, /const spineBg = spineMode === 'solid' \|\| !cover\s*\? bg\s*: `url\("\$\{cover\}"\) \$\{backgroundPosition\(spineOffset\)\} \/ auto 100% no-repeat`/)
+  assert.match(preview, /background: spineBg, color: ink/)
+  assert.doesNotMatch(view + preview, /(?:form|props)\.ink \?\? '#f4f4f0'/)
 })
 
 test('colour picking updates mode and value together; Save awaits success before closing', () => {
