@@ -239,6 +239,16 @@ test('rackPlayCommands: with a plan loads paused, seeks if > 0, then plays; with
   assert.deepEqual(rackPlayCommands('/a', null), [{ v: 1, type: 'loadAlbum', path: '/a' }])
 })
 
+test('rackPlayCommands: an explicit index loads the album and plays that track from the start', () => {
+  assert.deepEqual(rackPlayCommands('/a', 2), [{ v: 1, type: 'loadAlbum', path: '/a', index: 2, play: true }])
+  assert.deepEqual(rackPlayCommands('/a', 0), [{ v: 1, type: 'loadAlbum', path: '/a', index: 0, play: true }])
+})
+
+test('rackPlayCommands: clamp an explicit index to the scanned track count', () => {
+  assert.deepEqual(rackPlayCommands('/a', 9, 3), [{ v: 1, type: 'loadAlbum', path: '/a', index: 2, play: true }])
+  assert.deepEqual(rackPlayCommands('/a', 1, 0), [{ v: 1, type: 'loadAlbum', path: '/a', index: 0, play: true }])
+})
+
 test('rack:play with a plan: load and seek states are skipped by restoreLeft, the seek state lands the time, play keeps it', () => {
   let f = withResume(rs)
   let left = 2 // rackPlayCommands(...).length - 1 for load, seek, play

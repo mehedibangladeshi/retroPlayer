@@ -719,3 +719,9 @@ Decision: Album Edit stays 760x532 DIP, uses Montserrat throughout and puts Rese
 Why: The dialog needs to match the rack's Montserrat spine preview while keeping its existing window size. Per-album style survives reloads and older rack files still load. Restricting CSS to text properties and bounded values keeps the text editable without letting it change layout or load content. Form-only Reset lets the owner review changes before saving.
 
 Alternatives considered: A global spine style, which would make albums share one look. Raw CSS or HTML, which could change layout or load content. Saving on Reset, which would prevent Cancel from discarding it. Enlarging the dialog, which is unnecessary with the scrolling controls and bottom action row.
+
+## 2026-11-28 — Completed albums restart from track 1
+
+Decision: When the engine emits `ended` for the last track of the loaded album with Loop Song off, main immediately saves the session at track 1, 0:00 and clears that album's rack resume. It consumes the following stopped state without saving the old track again. Manual stops, pauses, single files and other albums' resume points keep their existing behavior.
+
+Why: Starting an album again from the rack or after relaunch should begin at the start after a complete listen. The existing natural-end event distinguishes completion from a manual stop without changing the engine or protocol.

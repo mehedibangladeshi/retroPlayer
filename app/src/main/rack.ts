@@ -5,7 +5,8 @@ import type { Command, EngineEvent } from '@shared/protocol'
 import { parseSpineStyle } from '@shared/spineStyle'
 import { plainTitle } from '@shared/titleMarkup'
 
-export { nameColor, inkFor, hexRgb } from '@shared/spineColor'
+export { nameColor } from '@shared/spineColor'
+export { hexRgb, inkFor, luminance } from '@shared/ink'
 
 /** A spine as makeSpine returns it: the design is assigned by record/editAlbum. */
 export type SpineBase = Omit<Spine, 'design'>
@@ -165,8 +166,12 @@ export function foldResume(f: RackFile, album: { dir: string; tracks: { path: st
   return { ...f, entries: f.entries.map((x) => (x === e ? { ...x, resume } : x)) }
 }
 
-/** The commands for double-clicking a spine: a paused load, seek and play when there is a plan, else the engine's own track 1 autoplay. */
-export function rackPlayCommands(dir: string, plan: { index: number; positionMs: number } | null): Command[] {
+/** An explicit track starts fresh; a spine resumes its plan or uses track 1 autoplay. */
+export function rackPlayCommands(dir: string, plan: { index: number; positionMs: number } | number | null, trackCount?: number): Command[] {
+  if (typeof plan === 'number') {
+    const index = trackCount === undefined ? plan : Math.min(plan, Math.max(0, trackCount - 1))
+    return [{ v: 1, type: 'loadAlbum', path: dir, index, play: true }]
+  }
   if (!plan) return [{ v: 1, type: 'loadAlbum', path: dir }]
   return [
     { v: 1, type: 'loadAlbum', path: dir, index: plan.index, play: false },

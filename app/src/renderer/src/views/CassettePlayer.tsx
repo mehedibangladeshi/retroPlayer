@@ -9,7 +9,7 @@ import { useFileDrop } from '../input/useFileDrop'
 import { useKeyboard } from '../input/useKeyboard'
 import { useSeekHold } from '../input/useSeekHold'
 import type { RackState } from '@shared/rack'
-import type { CassetteDesign } from '@shared/cassettes'
+import { titleInk, type CassetteDesign } from '@shared/cassettes'
 import { cassetteFiles, nowPlayingDesign } from './cassetteDesign'
 import { transportDisabled } from './transport'
 import { useReels } from './useReels'
@@ -178,7 +178,7 @@ export default function CassettePlayer() {
         />
       ))}
 
-      <div className={`cp-title${title === PROMPT ? ' empty' : ''}`} style={rectStyle(LABEL.title)}>
+      <div className={`cp-title${title === PROMPT ? ' empty' : ''}`} style={{ ...rectStyle(LABEL.title), color: titleInk(design) }}>
         {/* TODO: bundle a condensed display font for identical cross-OS rendering. */}
         {title}
       </div>

@@ -46,7 +46,7 @@ const api: RetroApi = {
       ipcRenderer.removeListener(IPC.rackChanged, listener)
     }
   },
-  rackPlay: (dir) => ipcRenderer.send(IPC.rackPlay, dir),
+  rackPlay: (dir, index) => ipcRenderer.send(IPC.rackPlay, dir, index),
   rackAdd: (dirs) => ipcRenderer.send(IPC.rackAdd, dirs),
   rackReorder: (dirs) => ipcRenderer.send(IPC.rackReorder, dirs),
   rackMenu: (dir) => ipcRenderer.send(IPC.rackMenu, dir),
