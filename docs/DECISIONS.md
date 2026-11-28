@@ -683,3 +683,31 @@ Why: The owner chose to keep the rule. A change to a window rule needs the owner
 Decision: under the window lock, a no-drag `.pd::after` box over the visualizer (PowerView.css, a copy of POWER.VIS) cuts the drag hole; the `.pvis` rule on the `<svg>` alone cuts none.
 
 Why: Chromium does not collect an outer `<svg>` box as a no-drag region, and the full-size layer images after it inherit drag, so a hole must be the last child of `.pd`. On Windows a drag region is HTCAPTION, so the OS swallowed every click and the visualizer looked frozen. Reproduced with real XTest drags on Linux X11 too. The dock E2E checks it with a real OS click, since CDP input skips the OS hit test.
+
+## 2026-11-21 — Underrun counter rides on the `position` event
+
+Decision: the engine counts underruns in a lock-free `AtomicU64` (one per output callback that zero-filled while playing, plus each cpal `Xrun`) and sends the cumulative total as `underruns` on every `position` event. The protocol version stays 1.
+
+Why: the resource benchmark needs to know when audio drops out, and there were reports of slowdowns under load. `position` already ticks about 20 Hz while playing, so no new event or poll is needed, and a renderer that ignores the field is unaffected. The audio callback only does a `fetch_add`.
+
+## 2026-11-21 — Staging is the CI gate; main holds released code only
+
+Decision: Work lands on `dev`, and a push to `dev` runs no CI. `/promote` merges `dev` into `staging` (`chore: merge dev into staging`), asks before pushing, then pushes both branches and watches staging CI. A push to `staging` runs `dock-e2e.yml` and the `check` job of `package.yml`. `/release` bumps the version on `dev`, promotes it, and once staging CI is green tags the staging merge commit, which builds the bundles and the draft release. It then merges `staging` into `main` (`chore: merge staging into main`), fast-forwards `dev` to `staging`, and publishes. `main` only ever holds released code.
+
+Why: CI on every dev push was slow and noisy, and the dock E2E runs are flaky enough that they should gate promotions, not every work push. Tagging the staging merge commit means the tagged commit is the one CI tested.
+
+Alternatives considered: CI on `dev` (the old way), which ran on every push. A PR-based promotion, which adds more ceremony than a solo repo needs. Tagging `main` after the merge, which was rejected because the tested commit should be the one tagged.
+
+## 2026-11-28 — Sixteen custom cassette designs are picked in Album Edit
+
+Decision: Sixteen designs from `assets/ui/custom tape collection/` ship as three PNG layers each. They are pick-only in the scrolling Album Edit design picker. `CUSTOM_DESIGNS` lists them separately from the original eight `BASIC_DESIGNS` in `app/src/shared/cassettes.ts`; `randomDesign` still uses only the original eight. The custom designs use the default spine because no spine art was supplied.
+
+Why: The supplied layers let albums use the new designs without changing the existing random selection or inventing spine art. The picker scrolls so every design remains accessible.
+
+## 2026-11-28 — Album Edit styling and per-album spine text
+
+Decision: Album Edit stays 760x532 DIP, uses Montserrat throughout and puts Reset, Cancel and Save in a bottom row below the scrolling controls, styled like the player buttons. This is a deliberate exception to the Liberation Sans rule. Each album stores optional spine text style in `rack.json`: bold, italic, underline, alignment, size and custom CSS. Custom CSS is limited to an allowlisted declarations object with bounded values; it is applied through a React style object, with no HTML. Reset clears form customisation and a newly picked cover, previews the default cover, and keeps the cassette design. Only Save persists changes; Save after Reset removes an existing saved custom cover unless a new cover was picked afterward. Saving without Reset or a new pick retains the existing cover.
+
+Why: The dialog needs to match the rack's Montserrat spine preview while keeping its existing window size. Per-album style survives reloads and older rack files still load. Restricting CSS to text properties and bounded values keeps the text editable without letting it change layout or load content. Form-only Reset lets the owner review changes before saving.
+
+Alternatives considered: A global spine style, which would make albums share one look. Raw CSS or HTML, which could change layout or load content. Saving on Reset, which would prevent Cancel from discarding it. Enlarging the dialog, which is unnecessary with the scrolling controls and bottom action row.

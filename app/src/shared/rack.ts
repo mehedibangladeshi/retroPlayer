@@ -1,4 +1,5 @@
 import type { CassetteDesign } from './cassettes'
+import type { SpineStyle } from './spineStyle'
 
 export type SortMode = 'recent' | 'custom'
 export interface Spine {
@@ -8,6 +9,7 @@ export interface Spine {
   bg: string // '#rrggbb'
   ink: string // '#rrggbb'
   design: CassetteDesign | null // cassette artwork for this album; null = not assigned yet
+  style?: SpineStyle // validated per-album spine text style
 }
 /** User overrides for one album; every field optional. */
 export interface AlbumCustom {
@@ -16,6 +18,7 @@ export interface AlbumCustom {
   spineColor?: string // '#rrggbb': solid spine, no image
   ink?: string // '#rrggbb' text colour
   text?: string // spine text override
+  spineStyle?: SpineStyle
 }
 export interface RackState {
   sort: SortMode

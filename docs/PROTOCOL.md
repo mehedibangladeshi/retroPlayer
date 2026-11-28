@@ -220,10 +220,10 @@ Fields:
 
 Playback position. Sent about 20 times per second (roughly every 50 ms) while `Playing`. Not sent in other states.
 
-Fields: `positionMs` (integer, milliseconds).
+Fields: `positionMs` (integer, milliseconds). `underruns` (integer): how many output callbacks since the engine process started had to fill missing audio with silence while `Playing`, plus device xruns reported by the audio backend. Cumulative, starts at 0, never reset by load or seek. It is in every `position` event; a rising value means audible dropouts. The ring draining at the natural end of a track is not counted. Additive field, so the protocol version stays 1.
 
 ```json
-{"v":1,"type":"position","positionMs":12360}
+{"v":1,"type":"position","positionMs":12360,"underruns":0}
 ```
 
 ### ended

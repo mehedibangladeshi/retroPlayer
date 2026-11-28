@@ -5,6 +5,7 @@ import { IPC } from '@shared/api'
 import { PROTOCOL_VERSION, type Command, type EngineEvent } from '@shared/protocol'
 import { SOUNDS } from '@shared/sounds'
 import { LineSplitter, parseEvent } from './ndjson'
+import { wantsEvent } from './eventFanout'
 
 const BACKOFF_MIN_MS = 500
 const BACKOFF_MAX_MS = 8000
@@ -142,7 +143,11 @@ export class Sidecar {
   private emit(evt: EngineEvent): void {
     if (this.onEvent?.(evt) === false) return
     if (evt.type === 'options') this.lastOptions = evt // replayed to a window that opens or reloads later
-    for (const win of this.getWindows()) this.sendTo(win, evt)
+    for (const win of this.getWindows()) {
+      // Hidden or minimized windows cannot show the 20 Hz position/levels stream, so skip it there.
+      if (!wantsEvent(evt.type, { visible: win.isVisible(), minimized: win.isMinimized() })) continue
+      this.sendTo(win, evt)
+    }
   }
 
   private sendTo(win: BrowserWindow, evt: EngineEvent): void {

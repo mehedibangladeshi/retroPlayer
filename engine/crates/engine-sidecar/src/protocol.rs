@@ -117,7 +117,7 @@ pub enum Event {
         track_info: Option<WireTrackInfo>,
     },
     #[serde(rename_all = "camelCase")]
-    Position { position_ms: u64 },
+    Position { position_ms: u64, underruns: u64 },
     Ended,
     Error { code: WireErrorCode, message: String },
     Playlist { album: Option<WireAlbum> },
@@ -304,7 +304,7 @@ impl From<PlayerEvent> for Event {
     fn from(e: PlayerEvent) -> Self {
         match e {
             PlayerEvent::State(s) => s.into(),
-            PlayerEvent::Position { position_ms } => Event::Position { position_ms },
+            PlayerEvent::Position { position_ms, underruns } => Event::Position { position_ms, underruns },
             PlayerEvent::Ended { .. } => Event::Ended,
             PlayerEvent::Error(e) => e.into(),
         }

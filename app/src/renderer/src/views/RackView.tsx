@@ -6,6 +6,7 @@ import { RACK as R, type Rect } from '@shared/layout'
 import { SHADE } from '@shared/shade'
 import { cassetteCount } from './rackCount'
 import { SPINE_ASPECT, type RackState } from '@shared/rack'
+import { spineTextStyle } from '@shared/spineStyle'
 import { moveDir } from './rackOrder'
 import { dragGhostBox } from './rackDrag'
 import { PREVIEW_DELAY_MS, spineClick, spineKey } from './rackClick'
@@ -227,7 +228,7 @@ export default function RackView() {
               onKeyDown={(e) => onSpineKey(e, s.dir)}
               onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); closePreview(); window.retro.rackMenu(s.dir) }}
             >
-              <span className="rk-spine-text">{s.text}</span>
+              <span className="rk-spine-text" style={spineTextStyle(s.style)}>{s.text}</span>
             </button>
             {/* Sibling of the spine (a button can't nest in a button), so its clicks never reach the spine's preview/play/drag. */}
             <button

@@ -2,6 +2,7 @@
 import { SPINE_ASPECT, type AlbumCustom, type RackState, type SortMode, type Spine } from '@shared/rack'
 import { isCassetteDesign, randomDesign, type CassetteDesign } from '@shared/cassettes'
 import type { Command, EngineEvent } from '@shared/protocol'
+import { parseSpineStyle } from '@shared/spineStyle'
 
 /** A spine as makeSpine returns it: the design is assigned by record/editAlbum. */
 export type SpineBase = Omit<Spine, 'design'>
@@ -29,6 +30,8 @@ export function parseAlbumCustom(v: unknown): AlbumCustom | undefined {
   if (typeof o.spineColor === 'string' && HEX.test(o.spineColor)) c.spineColor = o.spineColor
   if (typeof o.ink === 'string' && HEX.test(o.ink)) c.ink = o.ink
   if (typeof o.text === 'string' && o.text.trim()) c.text = o.text.trim().slice(0, 200)
+  const spineStyle = parseSpineStyle(o.spineStyle)
+  if (spineStyle) c.spineStyle = spineStyle
   return Object.keys(c).length ? c : undefined
 }
 
@@ -165,7 +168,7 @@ export function setSort(f: RackFile, sort: SortMode): RackFile {
 
 export function view(f: RackFile, playing: string | null = null): RackState {
   const list = f.sort === 'recent' ? [...f.entries].sort((a, b) => b.lastUsed - a.lastUsed) : f.entries
-  return { sort: f.sort, nowPlaying: playing !== null && f.entries.some((e) => e.dir === playing) ? playing : null, spines: list.map((e) => ({ dir: e.dir, text: e.text, image: e.image, bg: e.bg, ink: e.ink, design: e.design ?? null })) }
+  return { sort: f.sort, nowPlaying: playing !== null && f.entries.some((e) => e.dir === playing) ? playing : null, spines: list.map((e) => ({ dir: e.dir, text: e.text, image: e.image, bg: e.bg, ink: e.ink, design: e.design ?? null, ...(e.custom?.spineStyle && { style: e.custom.spineStyle }) })) }
 }
 
 /** Where to resume an album: the saved file's index in the album's current track list (by path), or null to start fresh. */

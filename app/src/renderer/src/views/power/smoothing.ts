@@ -13,3 +13,10 @@ export function wavePoints(wave: number[], w: number, h: number): string {
   const pts = wave.length >= 2 ? wave : [0, 0]
   return pts.map((v, i) => `${((i / (pts.length - 1)) * w).toFixed(1)},${((1 - v) * h / 2).toFixed(1)}`).join(' ')
 }
+
+/** True once every shown value is within eps of its target (a short side counts as zeros): the rAF loop may sleep. */
+export function settled(shown: number[], target: number[], eps = 0.001): boolean {
+  const n = Math.max(shown.length, target.length)
+  for (let i = 0; i < n; i++) if (Math.abs((shown[i] ?? 0) - (target[i] ?? 0)) > eps) return false
+  return true
+}

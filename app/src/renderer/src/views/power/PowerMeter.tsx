@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { POWER } from '@shared/layout'
 import { useLevels } from '../../engine/useLevels'
+import { settled } from './smoothing'
 import { decay, needleAngle } from '../powerMath'
 import './PowerMeter.css'
 
@@ -12,9 +13,7 @@ const HUB = '#9f9f9f'
 export default function PowerMeter(): React.JSX.Element {
   const level = useLevels().rms
   const rms = useRef(level)
-  useEffect(() => {
-    rms.current = level
-  })
+  const wake = useRef<() => void>(() => {})
   const needle = useRef<SVGGElement>(null)
 
   useEffect(() => {
@@ -22,14 +21,25 @@ export default function PowerMeter(): React.JSX.Element {
     let last = performance.now()
     let v = 0
     const frame = (now: number): void => {
+      raf = 0
       v = decay(v, rms.current, Math.min(now - last, 100), 0.0008)
       last = now
       needle.current?.setAttribute('transform', `rotate(${needleAngle(v, METER_MIN_DEG, METER_MAX_DEG) - METER_MIN_DEG} ${P.x} ${P.y})`)
+      if (!settled([v], [rms.current])) raf = requestAnimationFrame(frame)
+    }
+    // Sleeps once the needle reached the level; a new level wakes it.
+    wake.current = () => {
+      if (raf) return
+      last = performance.now()
       raf = requestAnimationFrame(frame)
     }
-    raf = requestAnimationFrame(frame)
+    wake.current()
     return () => cancelAnimationFrame(raf)
   }, [])
+  useEffect(() => {
+    rms.current = level
+    wake.current()
+  }, [level])
 
   // The needle is drawn at the rest pose (pointing left, METER_MIN_DEG) and rotated by the difference.
   const tipX = P.x - METER_NEEDLE

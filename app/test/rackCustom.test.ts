@@ -29,6 +29,30 @@ test('parseAlbumCustom rejects path-like cover names and caps text', () => {
   assert.equal(parseAlbumCustom(null), undefined)
 })
 
+test('parseAlbumCustom keeps valid spine style fields and drops invalid or unsafe ones', () => {
+  assert.deepEqual(parseAlbumCustom({ spineStyle: { bold: true, italic: 'yes', align: 'end', size: 'huge', css: ' COLOR: #ABCDEF; letter-spacing: 2px ' } }), {
+    spineStyle: { bold: true, align: 'end', css: 'color: #abcdef; letter-spacing: 2px' }
+  })
+  assert.deepEqual(parseAlbumCustom({ spineStyle: { underline: false, css: 'background: url(https://bad)' } }), { spineStyle: { underline: false } })
+  assert.equal(parseAlbumCustom({ spineStyle: { css: 'color: expression(alert(1))', size: 'huge' } }), undefined)
+  assert.equal(parseAlbumCustom({ spineStyle: { unknown: true } }), undefined)
+})
+
+test('parseRack round-trips a spine style and leaves legacy entries unchanged', () => {
+  const styled = { ...old, custom: { spineStyle: { bold: true, css: 'color: #ABCDEF' } } }
+  const parsed = parseRack(JSON.parse(JSON.stringify({ sort: 'recent', entries: [styled, { ...old, dir: '/legacy' }] })))
+  assert.deepEqual(parsed.entries[0].custom, { spineStyle: { bold: true, css: 'color: #abcdef' } })
+  assert.equal(parsed.entries[1].custom, undefined)
+  assert.deepEqual(parseRack(JSON.parse(JSON.stringify(parsed))), parsed)
+})
+
+test('view sends an album style only when present', () => {
+  const f: RackFile = { sort: 'recent', entries: [{ ...old, custom: { spineStyle: { italic: true } } }, { ...old, dir: '/legacy' }] }
+  const spines = view(f).spines
+  assert.deepEqual(spines[0].style, { italic: true })
+  assert.equal(Object.hasOwn(spines[1], 'style'), false)
+})
+
 test('record keeps design, custom and resume; assigns a design only when none', () => {
   const resume = { index: 1, path: '/a/1.flac', positionMs: 5 }
   const f: RackFile = { sort: 'recent', entries: [{ ...old, design: 'red', custom: { ink: '#000000' }, resume }] }

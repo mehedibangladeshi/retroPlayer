@@ -22,13 +22,20 @@ test('the app stylesheet loads Liberation Sans and sets it on the page, and main
   assert.match(read('main.tsx'), /import '\.\/fonts\.css'/)
 })
 
-test('no view but the playlist picks another font', () => {
+test('only the playlist, rack, and album edit views pick another font', () => {
   const views = readdirSync(new URL('views/', src), { recursive: true }) as string[]
-  for (const f of views.filter((f) => /\.(css|tsx)$/.test(f) && !/^(PlaylistView|RackView)/.test(f))) {
+  for (const f of views.filter((f) => /\.(css|tsx)$/.test(f) && !/^(PlaylistView|RackView|EditView)/.test(f))) {
     const code = read(`views/${f}`)
     assert.doesNotMatch(code, /font-family:\s*(?!inherit)|fontFamily/, f)
     assert.doesNotMatch(code, /font:\s*(?!inherit)[^;]*(serif|system-ui|monospace)/, f)
   }
+})
+
+test('the album edit window uses Montserrat throughout', () => {
+  assert.match(read('views/EditView.tsx'), /@font-face\s*\{[^}]*font-family:\s*'Montserrat'/)
+  const css = read('views/EditView.css')
+  assert.match(css, /\.ed\s*\{[^}]*font-family:\s*Montserrat\s*,\s*sans-serif/)
+  assert.doesNotMatch(css.replace(/\.ed\s*\{[^}]*\}/g, ''), /font-family:\s*(?!inherit)/)
 })
 
 test('the rack spine text and tracklist preview are Montserrat, loaded like the playlist does', () => {

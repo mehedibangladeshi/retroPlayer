@@ -37,6 +37,23 @@ Mapping: `player-body-base`->`body-base`, `player-body-top-cover-and-utility`->`
 
 The original `cassette-base/mid/reel.png` files are unchanged and remain the default cassette.
 
+### Custom cassette designs (48 files)
+
+`png/cassette-<id>-{base,mid,reel}.png` covers all three layers for each id below. Every file is 1172x684 and uses the cassette anchor (90,85) and rect (586x342 CSS px). The source is `custom tape collection/<folder>/`; its layered PNGs are 1783x1040 and remain untouched. Each folder's `reff.png` is the finished reference.
+
+| IDs | Source folder |
+|-----|---------------|
+| `analogic`, `audio-king`, `audio-master`, `audio-red`, `audio-star`, `blue-bolt`, `geq`, `hero` | ID with hyphens replaced by spaces |
+| `hissmate`, `junkman`, `low-fry-cassette`, `nagasaki-j`, `red-tape`, `red-velvet`, `sound-machine`, `tape-to-tape` | ID with hyphens replaced by spaces |
+
+For each design, sort the numbered source layers: `F1` is first, `Fn` is last, and `M` is every layer between them. Export with ImageMagick:
+
+    magick F1 -resize '1172x684!' png/cassette-<id>-base.png
+    magick M... -background none -layers flatten -resize '1172x684!' png/cassette-<id>-mid.png
+    magick Fn -resize '1172x684!' png/cassette-<id>-reel.png
+
+`audio-red` has three source layers (1 base, 2 mid, 3 reel). For `geq`, layer 2 is under layer 3 in the mid composite. `low-fry-cassette` has `1 main base`, `2 sticker mid`, `3 sticker upper mid`, and `4 reels`.
+
 Size: sources 7 PNGs 260,174 B; shipped 7 PNGs 269,166 B (resampled to 2x, still lossless).
 
 Edits to the artist's art (2026-11-01): in `source/player-body-bottom-part-with-boltu.png` the right pill (alpha island at x 2013-2213, y 1461-1494) was moved 47 px right (+15.5 CSS px) so both pills have a 24 px gap to the window edge; the island was cut and pasted unchanged, the vacated area cleared to transparent, and `png/body-bottom.png` regenerated with the command above (left pill at 2x x 48, right pill ends at 2x x 1485). Then both pills (source bboxes x 73-273 and 2060-2261, y 1461-1495) were moved 60 px down so they are centred on the seam between the upper body and the lower panel (2x seam rows 1010-1012; pills now 2x y 1000-1022, CSS y 500-511), same cut, clear and paste method. Finally the seam was redrawn as a thinner shaded groove in the same source layer (it paints over body-base): on the straight run (source x 34 to 2299, feathered over 14 px so the artist's rounded panel corners stay), rows 1533-1544 are set to, top to bottom, #2F3138 #2A2B31 #1E1F24 #15161A #141519 #18191D #1E1F24 #25262C #3A3C44 #34363D #2F3138 #2F3138 (upper edge casting a shadow into a dark groove, lit lip on the lower panel); the pills were composited back on top.
@@ -71,12 +88,12 @@ Canvas 1874x1874 px at 2x, so the design size is 937x937 CSS px (cropped to the 
 | `playlist/default-cover.svg` | Our own placeholder cover (gradient, blobs, grain), used when an album has no cover. Square viewBox | `COVER` 57.5,76 810.5x811, drawn between base and paper |
 | `playlist/fonts/Montserrat-VariableFont_wght.ttf` | Montserrat variable font (weights 100..900), SIL Open Font License, from Google Fonts | album heading and song rows (`PLAYLIST.FONT_FAMILY`) |
 | `playlist/fonts/Montserrat-OFL.txt` | Licence of the font (SIL Open Font License 1.1) | n/a |
-| `fonts/LiberationSans-Regular.ttf` | Liberation Sans 2.1.5 Regular, SIL Open Font License, from the artist's font set | all code-drawn text except the playlist (`app/src/renderer/src/fonts.css`) |
+| `fonts/LiberationSans-Regular.ttf` | Liberation Sans 2.1.5 Regular, SIL Open Font License, from the artist's font set | code-drawn text outside the playlist, rack spine and Album Edit (`app/src/renderer/src/fonts.css`) |
 | `fonts/LiberationSans-OFL.txt` | Licence of the font (SIL Open Font License 1.1) | n/a |
 | `playlist/reference/cover-example.png` | Example cover from the artist, reference only, not shipped | n/a |
 | `playlist/reference/preview.png` | Composed reference of the window, reference only, not shipped | n/a |
 
-Font choice: Montserrat replaces Another Typewriter (see `docs/DECISIONS.md`, 2026-11-08). It is used only for the album heading and the song rows, with a sans-serif fallback. The footer and the title's dashes are painted in the artwork; the title "TRACK LIST" is drawn by code in Liberation Sans like the rack title (`PLAYLIST.TITLE`), and the red "Track List" was erased from `playlist-base.png`. Text sizes are fixed screen px (`PLAYLIST.TEXT_PX`): 16 px for the heading and 13 px for rows, the same at every window size.
+Font choice: Montserrat replaces Another Typewriter (see `docs/DECISIONS.md`, 2026-11-08). The playlist uses it for the album heading and song rows, with a sans-serif fallback; the rack and Album Edit also use the bundled font through inline `@font-face`. The footer and the title's dashes are painted in the artwork; the title "TRACK LIST" is drawn by code in Liberation Sans like the rack title (`PLAYLIST.TITLE`), and the red "Track List" was erased from `playlist-base.png`. Playlist text sizes are fixed screen px (`PLAYLIST.TEXT_PX`): 16 px for the heading and 13 px for rows, the same at every window size.
 
 ## Album cover deck
 
@@ -113,7 +130,7 @@ The album spines in the rack come from `source/cassette spine/`. These files are
 | `source/cassette spine/3 bg outer line.png` | Thin light inset outline around the spine |
 | `source/cassette spine/4 name reff.png` | Rotated name placement |
 
-Composition: the spine is a 211:1527 box with a rounded mask (CSS mask). The album cover's centre strip fills it (cropped and downscaled in the main process). A thin light inset outline (CSS) sits on top. With no cover, a solid colour from a hash of the text fills it. The "Artist - Album (Year)" text is Montserrat, rotated to read top to bottom, in black or white for contrast.
+Composition: the spine is a 211:1527 box with rounded corners in CSS. The album cover's centre strip fills it (cropped and downscaled in the main process). A thin light inset outline (CSS) sits on top. With no cover, a solid colour from a hash of the text fills it. The "Artist - Album (Year)" text is Montserrat, vertical from top to bottom and centred along the spine by default, in black or white for contrast. Its size follows spine width, with per-album small, medium and large scales of 0.75, 1 and 1.25; bold, italic, underline, alignment and safe text CSS can also be set in Album Edit.
 
 ## App icon
 

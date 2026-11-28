@@ -37,3 +37,7 @@ _Avoid_: skin, theme, tape colour
 **Album edit**:
 The owner's customisation of one album: its cover image, which part of the cover the **Spine** shows, an optional solid spine colour, the spine text and its colour, and the **Cassette design**. Made in the Album Edit window and kept with the album's **Rack** entry.
 _Avoid_: album settings, metadata edit
+
+**Underrun**:
+A moment when the audio device asks the engine for sound and none is ready, so it plays silence instead. Heard as a click, crackle or dropout. Includes the xruns the audio device reports itself.
+_Avoid_: glitch, stutter (stutter means the UI lagging, not the audio)

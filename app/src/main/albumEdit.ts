@@ -24,6 +24,9 @@ export const coverName = (jpeg: Uint8Array): string => createHash('sha256').upda
 /** A picked image too big to accept (checked before it is resized or encoded). */
 export const coverTooLarge = (s: { width: number; height: number }): boolean => s.width > 10000 || s.height > 10000
 
+/** Artwork to show in the playing album after an edit, including when Reset removed its custom cover. */
+export const savedCoverAfterEdit = (customCover: string | null, defaultCover: string | null): string | null => customCover ?? defaultCover
+
 export interface SavePlan { dir: string; design: CassetteDesign; custom: AlbumCustom; write?: { name: string; jpeg: Uint8Array } }
 
 /**
@@ -40,7 +43,7 @@ export function planSave(v: unknown, entries: RackEntry[], pending: PendingCover
   const custom = { ...parseAlbumCustom(o.custom) }
   delete custom.cover // never from the renderer
   if (o.coverToken === undefined) {
-    const cover = entry.custom?.cover
+    const cover = o.clearCover === true ? undefined : entry.custom?.cover
     return { dir: entry.dir, design: o.design, custom: cover ? { ...custom, cover } : custom }
   }
   if (!pending || o.coverToken !== pending.token) throw new Error('unknown cover')
@@ -54,6 +57,7 @@ export function editState(entry: RackEntry, album: Album | null, customCover: st
     dir: entry.dir,
     defaultText: spineText(album ?? { dir: entry.dir, title: null, artist: null, year: null }),
     cover: customCover ?? album?.cover ?? null,
+    defaultCover: album?.cover ?? null,
     design: entry.design ?? null,
     custom: entry.custom ?? {}
   }

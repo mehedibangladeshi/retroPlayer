@@ -8,8 +8,8 @@
 //! Short UI sounds (key clicks) are mixed on top in the same callback: each one
 //! is a pre-converted `Clip` handed over through a second small ring.
 
-use std::sync::{Arc, Mutex};
-use std::thread::{self, JoinHandle};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::thread::{self, JoinHandle, Thread};
 use std::time::Duration;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
@@ -160,12 +160,19 @@ struct Shared {
     clear_ack: AtomicU64,
     /// Whole frames actually handed to the device from the ring.
     frames_played: AtomicU64,
+    /// Callbacks that zero-filled while playing, plus device xruns. Cumulative.
+    underruns: AtomicU64,
+    /// The decoder has pushed its last sample, so an empty ring is the track
+    /// ending, not an underrun.
+    eof: AtomicBool,
     /// Set by the stream error callback on a fatal device error.
     failed: AtomicBool,
     /// Output gain as `f32` bits (see `gain_for`).
     gain: AtomicU32,
     /// Music boost in dB as `f32` bits (0..=12), applied by the limiter.
     boost: AtomicU32,
+    /// The levels thread, unparked when playback starts.
+    levels_thread: OnceLock<Thread>,
 }
 
 impl Default for Shared {
@@ -175,11 +182,25 @@ impl Default for Shared {
             clear_gen: AtomicU64::new(0),
             clear_ack: AtomicU64::new(0),
             frames_played: AtomicU64::new(0),
+            underruns: AtomicU64::new(0),
+            eof: AtomicBool::new(false),
             failed: AtomicBool::new(false),
             gain: AtomicU32::new(1.0f32.to_bits()),
             boost: AtomicU32::new(0.0f32.to_bits()),
+            levels_thread: OnceLock::new(),
         }
     }
+}
+
+/// Analysis passes still owed after playback stops, so the published levels
+/// settle to the silence the callback keeps tapping.
+const SETTLE_PASSES: u8 = 2;
+const LEVELS_INTERVAL: Duration = Duration::from_millis(30);
+
+/// Whether the levels thread should run the FFT (and keep ticking) or sleep
+/// until `set_playing(true)` unparks it.
+fn should_analyse(playing: bool, settle: u8) -> bool {
+    playing || settle > 0
 }
 
 /// Analysis side of the output tap: a thread that drains the tap ring and
@@ -191,7 +212,7 @@ struct Analysis {
 }
 
 impl Analysis {
-    fn spawn(mut tap: Consumer<f32>, sample_rate: u32) -> Result<Analysis, PlayerError> {
+    fn spawn(mut tap: Consumer<f32>, sample_rate: u32, shared: Arc<Shared>) -> Result<Analysis, PlayerError> {
         let stop = Arc::new(AtomicBool::new(false));
         let levels = Arc::new(Mutex::new(None));
         let (t_stop, t_levels) = (Arc::clone(&stop), Arc::clone(&levels));
@@ -202,18 +223,29 @@ impl Analysis {
                 let mut hist = [0.0f32; FFT_SIZE];
                 let mut at = 0;
                 let mut win = [0.0f32; FFT_SIZE];
+                let mut settle = 0u8;
                 while !t_stop.load(Ordering::Acquire) {
-                    while let Ok(s) = tap.pop() {
-                        hist[at] = s;
-                        at = (at + 1) % FFT_SIZE;
+                    let playing = shared.playing.load(Ordering::Relaxed);
+                    if should_analyse(playing, settle) {
+                        while let Ok(s) = tap.pop() {
+                            hist[at] = s;
+                            at = (at + 1) % FFT_SIZE;
+                        }
+                        // Oldest first: [at..] then [..at].
+                        win[..FFT_SIZE - at].copy_from_slice(&hist[at..]);
+                        win[FFT_SIZE - at..].copy_from_slice(&hist[..at]);
+                        let l = analyze(&win, sample_rate);
+                        *t_levels.lock().unwrap_or_else(|e| e.into_inner()) = Some(l);
                     }
-                    // Oldest first: [at..] then [..at].
-                    win[..FFT_SIZE - at].copy_from_slice(&hist[at..]);
-                    win[FFT_SIZE - at..].copy_from_slice(&hist[..at]);
-                    let l = analyze(&win, sample_rate);
-                    *t_levels.lock().unwrap_or_else(|e| e.into_inner()) = Some(l);
-                    // Woken early by `Drop` so shutdown does not wait a full tick.
-                    thread::park_timeout(Duration::from_millis(30));
+                    settle = if playing { SETTLE_PASSES } else { settle.saturating_sub(1) };
+                    // Woken early by `Drop` (shutdown) and `set_playing(true)`.
+                    // Silent and settled: sleep until then (a stale token only
+                    // costs one extra loop).
+                    if should_analyse(playing, settle) {
+                        thread::park_timeout(LEVELS_INTERVAL);
+                    } else {
+                        thread::park();
+                    }
                 }
             })
             .map_err(|e| PlayerError::new(ErrorCode::Internal, e.to_string()))?;
@@ -295,7 +327,8 @@ impl Output {
             }
         }?;
         stream.play().map_err(map_err)?;
-        let analysis = Analysis::spawn(tap_rx, out_config.sample_rate)?;
+        let analysis = Analysis::spawn(tap_rx, out_config.sample_rate, Arc::clone(&shared))?;
+        let _ = shared.levels_thread.set(analysis.join.as_ref().map(|j| j.thread().clone()).expect("just spawned"));
 
         Ok((Output { shared, clips, _stream: stream, analysis }, producer, out_config))
     }
@@ -342,10 +375,24 @@ pub struct OutputHandle {
 }
 
 impl OutputHandle {
+    /// A handle on a detached `Shared`, so `Player` logic runs without a device.
+    #[cfg(test)]
+    pub(crate) fn detached() -> OutputHandle {
+        OutputHandle { shared: Arc::new(Shared::default()) }
+    }
+
     /// `false`: the callback outputs silence and does not consume the ring.
     pub fn set_playing(&self, playing: bool) {
         // Relaxed: independent flag, no other data is published through it.
         self.shared.playing.store(playing, Ordering::Relaxed);
+        if playing && let Some(t) = self.shared.levels_thread.get() {
+            t.unpark();
+        }
+    }
+
+    /// Mark whether the decoder has pushed its last sample (see `Shared::eof`).
+    pub fn set_eof(&self, eof: bool) {
+        self.shared.eof.store(eof, Ordering::Relaxed);
     }
 
     /// Request that everything buffered be dropped. This only posts a request;
@@ -371,6 +418,11 @@ impl OutputHandle {
     /// Frames written to the device from the ring since the last reset.
     pub fn frames_played(&self) -> u64 {
         self.shared.frames_played.load(Ordering::Relaxed)
+    }
+
+    /// Underruns since the engine started (never reset by seek or load).
+    pub fn underruns(&self) -> u64 {
+        self.shared.underruns.load(Ordering::Relaxed)
     }
 
     /// Set the output gain (linear, see `gain_for`); applies on the next callback.
@@ -429,6 +481,9 @@ where
                 // control side polls `has_failed`.
                 // Transient conditions are not fatal.
                 use cpal::ErrorKind::*;
+                if matches!(err.kind(), Xrun) {
+                    err_shared.underruns.fetch_add(1, Ordering::Relaxed);
+                }
                 if !matches!(err.kind(), DeviceChanged | Xrun | RealtimeDenied) {
                     err_shared.failed.store(true, Ordering::Release);
                 }
@@ -499,6 +554,8 @@ impl Music {
         let boost = f32::from_bits(shared.boost.load(Ordering::Relaxed));
         let ch = self.channels;
         let mut played = 0;
+        // A partial fill across several chunks still counts once per callback.
+        let mut short = false;
         // Underrun zero-fill goes through the limiter too, so its delay line
         // stays continuous with device time: after an underrun (or at track
         // end) the delayed tail comes out first, then silence.
@@ -514,6 +571,9 @@ impl Music {
                 buf[a.len()..n].copy_from_slice(b);
                 chunk.commit_all();
             }
+            if n < dst.len() / ch * ch {
+                short = true;
+            }
             buf[n..].fill(0.0);
             // A trailing partial frame (out not frame-aligned) would misalign
             // the limiter, so it only processes whole frames; the rest stays 0.
@@ -523,6 +583,9 @@ impl Music {
                 *d = T::from_sample(*s);
             }
             played += frames;
+        }
+        if short && !shared.eof.load(Ordering::Relaxed) {
+            shared.underruns.fetch_add(1, Ordering::Relaxed);
         }
         if played > 0 {
             shared.frames_played.fetch_add(played as u64, Ordering::Relaxed);
@@ -555,6 +618,13 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn levels_thread_sleeps_when_silent_and_settled() {
+        assert!(should_analyse(true, 0));
+        assert!(should_analyse(false, SETTLE_PASSES));
+        assert!(!should_analyse(false, 0));
+    }
 
     #[test]
     fn gain_curve_endpoints_and_midpoint() {
@@ -651,6 +721,33 @@ mod tests {
         assert_eq!(out, [0.0; 8]);
         assert_eq!(m.consumer.slots(), 8);
         assert_eq!(shared.frames_played.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn zero_fill_while_playing_counts_one_underrun_and_full_fill_none() {
+        let (_p, mut m, shared) = setup(&[0.5; 8]);
+        shared.playing.store(true, Ordering::Relaxed);
+        let mut out = [0.0f32; 8];
+        m.render(&mut out, &shared); // ring holds exactly 4 frames
+        assert_eq!(shared.underruns.load(Ordering::Relaxed), 0);
+        m.render(&mut out, &shared); // ring empty
+        assert_eq!(shared.underruns.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn running_dry_after_end_of_stream_is_not_an_underrun() {
+        let (_p, mut m, shared) = setup(&[]);
+        shared.playing.store(true, Ordering::Relaxed);
+        shared.eof.store(true, Ordering::Relaxed);
+        m.render(&mut [0.0f32; 8], &shared);
+        assert_eq!(shared.underruns.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn silence_while_paused_is_not_an_underrun() {
+        let (_p, mut m, shared) = setup(&[]);
+        m.render(&mut [0.0f32; 8], &shared);
+        assert_eq!(shared.underruns.load(Ordering::Relaxed), 0);
     }
 
     #[test]
