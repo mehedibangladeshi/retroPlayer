@@ -24,6 +24,10 @@ body { background: transparent; overflow: hidden; }
 .ed-colour-row .ed-segments { min-width: 0; }
 .ed-colour-row .ed-segment { padding: 2px; font-size: 11px; white-space: nowrap; }
 .ed-colour-row .ed-segment:last-child { flex: 1.6; }
+.ed-border-row .dd-root { display: flex; align-items: center; gap: 6px; flex: none; width: 124px; font-size: 11px; }
+.ed-border-row .dd-caption { flex: none; width: 36px; margin: 0; font-size: 12px; }
+.ed-border-row .dd-trigger { flex: 1; padding: 3px 5px; }
+.ed-border-row .dd-list { left: 42px; width: calc(100% - 42px); }
 .ed-hex { width: 62px; flex: none; font-size: 11px; font-variant-numeric: tabular-nums; }
 .ed-swatch { position: relative; flex: none; width: 22px; height: 22px; border-radius: 50%; border: 1px solid #888; overflow: hidden; cursor: pointer; }
 .ed-swatch:focus-within { outline: 2px solid #1b2a33; outline-offset: 2px; }

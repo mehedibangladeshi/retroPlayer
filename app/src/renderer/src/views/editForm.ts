@@ -46,6 +46,20 @@ export const pickSpineColor = (form: EditForm, hex: string): EditForm => ({ ...f
 
 export const pickInk = (form: EditForm, hex: string | null): EditForm => ({ ...form, ink: hex ? hex.toLowerCase() : null })
 
+export function pickBorderWidth(form: EditForm, width: NonNullable<SpineStyle['border']>['width'] | 'none'): EditForm {
+  const spineStyle = { ...form.spineStyle }
+  if (width === 'none') delete spineStyle.border
+  else spineStyle.border = { ...spineStyle.border, width }
+  return { ...form, spineStyle: Object.keys(spineStyle).length ? spineStyle : undefined }
+}
+
+// The colour itself is the Custom flag; Auto has no colour property.
+export function pickBorderColor(form: EditForm, hex: string | null): EditForm {
+  const border = form.spineStyle?.border
+  if (!border) return form
+  return { ...form, spineStyle: { ...form.spineStyle, border: { width: border.width, ...(hex ? { color: hex.toLowerCase() } : {}) } } }
+}
+
 /** Match main's rejection of titles that contain markup but no visible text. */
 export const effectiveTitle = (text: string, defaultText: string): string => plainTitle(text).trim() ? text.trim() : defaultText
 

@@ -7,8 +7,48 @@ const ALLOWED = [
   'letterSpacing', 'wordSpacing', 'lineHeight', 'textShadow', 'textTransform', 'textDecorationColor',
   'textDecorationStyle', 'textDecorationThickness', 'textUnderlineOffset', 'color', 'opacity', 'fontFamily',
   'fontVariant', 'fontStretch', 'fontSynthesis', 'WebkitTextStroke', 'WebkitTextStrokeColor', 'WebkitTextStrokeWidth',
-  'filter', 'fontWeight', 'fontStyle', 'textDecoration', 'textAlign', '--spine-scale'
+  'filter', 'fontWeight', 'fontStyle', 'textDecoration', 'textAlign', '--spine-scale', 'paintOrder'
 ]
+
+test('parseSpineStyle keeps valid borders and drops invalid widths or colours', () => {
+  for (const width of ['thin', 'medium', 'thick']) {
+    assert.deepEqual(parseSpineStyle({ border: { width } }), { border: { width } })
+    assert.deepEqual(parseSpineStyle({ border: { width, color: '#aBcD12' } }), { border: { width, color: '#aBcD12' } })
+  }
+  for (const width of [undefined, 'wide', '__proto__', 1]) {
+    assert.equal(parseSpineStyle({ border: { width, color: '#ffffff' } }), undefined)
+  }
+  for (const color of [null, 1, 'red', '#gggggg', '#12345', 'url(x)']) {
+    assert.deepEqual(parseSpineStyle({ border: { width: 'thin', color } }), { border: { width: 'thin' } })
+  }
+  for (const border of [null, true, [], Object.create({ width: 'thin' })]) {
+    assert.equal(parseSpineStyle({ border }), undefined)
+  }
+  const getter = Object.defineProperty({ width: 'thin' }, 'color', { get() { throw Error('boom') } })
+  assert.deepEqual(parseSpineStyle({ border: getter }), { border: { width: 'thin' } })
+})
+
+test('spineTextStyle maps border widths to em strokes painted behind the fill', () => {
+  for (const [width, em] of [['thin', 0.06], ['medium', 0.12], ['thick', 0.2]] as const) {
+    const s = spineTextStyle({ border: { width, color: '#aBcD12' } })
+    assert.equal(s.WebkitTextStroke, `${em}em #aBcD12`)
+    assert.equal(s.paintOrder, 'stroke fill')
+  }
+})
+
+test('spineTextStyle Auto border contrasts with ink and defaults to light ink', () => {
+  const style = { border: { width: 'thin' } } as const
+  for (const ink of ['#ffffff', '#f4f4f0', undefined, 'invalid', '#12345']) {
+    assert.equal(spineTextStyle(style, ink).WebkitTextStroke, '0.06em #000000')
+  }
+  for (const ink of ['#000000', '#123456']) {
+    assert.equal(spineTextStyle(style, ink).WebkitTextStroke, '0.06em #ffffff')
+  }
+  assert.equal(spineTextStyle({ border: { width: 'thin', color: '#aBcD12' } }, '#ffffff').WebkitTextStroke, '0.06em #aBcD12')
+  const plain = spineTextStyle({}, '#000000')
+  assert.equal(Object.hasOwn(plain, 'WebkitTextStroke'), false)
+  assert.equal(Object.hasOwn(plain, 'paintOrder'), false)
+})
 
 test('spineTextStyle defaults to centre, medium, weight 300, no decoration', () => {
   const want = { fontWeight: 300, fontStyle: 'normal', textDecoration: 'none', textAlign: 'center', '--spine-scale': 1 }

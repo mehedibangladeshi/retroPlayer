@@ -3,8 +3,9 @@ import type { AlbumEditState } from '@shared/api'
 import { CASSETTE_DESIGNS, type CassetteDesign } from '@shared/cassettes'
 import { SPINE_ASPECT } from '@shared/rack'
 import { spineTextStyle, type SpineStyle } from '@shared/spineStyle'
+import { hexRgb, inkFor } from '@shared/spineColor'
 import { cassetteFiles } from './cassetteDesign'
-import { backgroundPosition, effectiveTitle, initialForm, offsetFromDrag, pickCover, pickSpineColor, pickInk, resetForm, toSave, type EditForm } from './editForm'
+import { backgroundPosition, effectiveTitle, initialForm, offsetFromDrag, pickCover, pickSpineColor, pickInk, pickBorderWidth, pickBorderColor, resetForm, toSave, type EditForm } from './editForm'
 import Dropdown from './Dropdown'
 import DesignPager from './DesignPager'
 import SpineTitle from './SpineTitle'
@@ -55,6 +56,7 @@ export default function EditView() {
   const text = effectiveTitle(form.text, state.defaultText)
   const { bg, ink } = previewColors({ ...form, text }, !!cover)
   const inkSeed = customInkSeed({ ...form, text }, !!cover)
+  const borderSeed = form.spineStyle?.border?.color ?? inkFor(hexRgb(ink))
 
   const drag = (e: React.PointerEvent): void => {
     const box = coverRef.current!.getBoundingClientRect()
@@ -96,7 +98,7 @@ export default function EditView() {
 
       <div className="ed-spine rk">
         <div className="rk-spine" style={{ width: STRIP_W, height: COVER, ['--sw' as string]: `${STRIP_W}px`, background: spineBg, color: ink }}>
-          <span className="rk-spine-text" style={spineTextStyle(form.spineStyle)}><SpineTitle text={text} /></span>
+          <span className="rk-spine-text" style={spineTextStyle(form.spineStyle, ink)}><SpineTitle text={text} /></span>
         </div>
       </div>
 
@@ -123,6 +125,17 @@ export default function EditView() {
           </div>
           <Swatch label="Pick font colour" value={inkSeed} onChange={(v) => setForm((f) => f ? pickInk(f, v) : f)} />
           <span className="ed-hex">{inkSeed}</span>
+        </div>
+        <div className="ed-row ed-colour-row ed-border-row" role="group" aria-label="Border">
+          <Dropdown label="Border" value={form.spineStyle?.border?.width ?? 'none'} options={[{ value: 'none', label: 'None' }, { value: 'thin', label: 'Thin' }, { value: 'medium', label: 'Medium' }, { value: 'thick', label: 'Thick' }]} onChange={(width) => setForm((f) => f ? pickBorderWidth(f, width) : f)} />
+          {form.spineStyle?.border && <>
+            <div className="ed-segments">
+              <button type="button" className="ed-segment" aria-pressed={!form.spineStyle.border.color} onClick={() => setForm((f) => f ? pickBorderColor(f, null) : f)}>Auto</button>
+              <button type="button" className="ed-segment" aria-pressed={!!form.spineStyle.border.color} onClick={() => setForm((f) => f ? pickBorderColor(f, borderSeed) : f)}>Custom</button>
+            </div>
+            <Swatch label="Pick border colour" value={borderSeed} onChange={(v) => setForm((f) => f ? pickBorderColor(f, v) : f)} />
+            <span className="ed-hex">{borderSeed}</span>
+          </>}
         </div>
         <label className="ed-row">
           <span>Title</span>

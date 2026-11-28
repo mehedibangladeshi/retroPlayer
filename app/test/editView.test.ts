@@ -8,7 +8,7 @@ const css = readFileSync(new URL('../src/renderer/src/views/EditView.css', impor
 test('edit dialog uses shared dropdowns, design paging and title markup', () => {
   assert.doesNotMatch(view, /<select\b|\bcssError\b|\bCSS_MAX\b|styleError|type="checkbox"|form\.solid\b/)
   assert.doesNotMatch(view, /setStyle\(\{\s*css:|>CSS<|letter-spacing: 2px/)
-  assert.equal((view.match(/<Dropdown\b/g) ?? []).length, 2)
+  assert.equal((view.match(/<Dropdown\b/g) ?? []).length, 3)
   assert.match(view, /<DesignPager\b/)
   assert.match(view, /<SpineTitle\s+text=\{text\}/)
   assert.match(view, /Tip:.*&lt;b&gt;.*&lt;i&gt;.*&lt;u&gt;.*&lt;span style=/)
@@ -20,9 +20,23 @@ test('preview reuses the rack spine structure, geometry and text styles', () => 
   assert.match(view, /STRIP_W = COVER \* SPINE_ASPECT/)
   assert.doesNotMatch(view, /STRIP_W \* 1\.4/)
   assert.match(view, /className="rk-spine"/)
-  assert.match(view, /className="rk-spine-text" style=\{spineTextStyle\(form\.spineStyle\)\}/)
+  assert.match(view, /className="rk-spine-text" style=\{spineTextStyle\(form\.spineStyle, ink\)\}/)
   assert.match(view, /\['--sw' as string\]: `\$\{STRIP_W\}px`/)
   assert.doesNotMatch(css, /\.ed-spine span|font-size: calc\(13px/)
+})
+
+test('Border uses a compact width dropdown and conditional atomic colour controls', () => {
+  assert.match(view, /className="ed-row ed-colour-row ed-border-row" role="group" aria-label="Border"/)
+  assert.match(view, /<Dropdown label="Border" value=\{form\.spineStyle\?\.border\?\.width \?\? 'none'\}/)
+  for (const label of ['None', 'Thin', 'Medium', 'Thick']) assert.ok(view.includes(`label: '${label}'`))
+  assert.match(view, /pickBorderWidth\(f, width\)/)
+  assert.match(view, /form\.spineStyle\?\.border &&/)
+  assert.match(view, /pickBorderColor\(f, null\).*?>Auto</)
+  assert.match(view, /pickBorderColor\(f, borderSeed\).*?>Custom</)
+  assert.match(view, /<Swatch label="Pick border colour" value=\{borderSeed\} onChange=\{\(v\) => setForm\(\(f\) => f \? pickBorderColor\(f, v\) : f\)\}/)
+  assert.match(view, /className="ed-hex">\{borderSeed\}/)
+  const rack = readFileSync(new URL('../src/renderer/src/views/RackView.tsx', import.meta.url), 'utf8')
+  assert.match(rack, /spineTextStyle\(s\.style, s\.ink\)/)
 })
 
 test('preview applies shared colours to the displayed title and preserves the cover background', () => {

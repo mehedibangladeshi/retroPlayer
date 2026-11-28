@@ -230,7 +230,7 @@ export default function RackView() {
               onKeyDown={(e) => onSpineKey(e, s.dir)}
               onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); closePreview(); window.retro.rackMenu(s.dir) }}
             >
-              <span className="rk-spine-text" style={spineTextStyle(s.style)}><SpineTitle text={s.text} /></span>
+              <span className="rk-spine-text" style={spineTextStyle(s.style, s.ink)}><SpineTitle text={s.text} /></span>
             </button>
             {/* Sibling of the spine (a button can't nest in a button), so its clicks never reach the spine's preview/play/drag. */}
             <button

@@ -148,6 +148,37 @@ test('loaded CSS passes through saving without mutation', () => {
   assert.notEqual(saved.custom.spineStyle, f.spineStyle)
 })
 
+test('border width round-trips; None removes the key and preserves other formatting', () => {
+  const original = { ...initialForm(state), spineStyle: { bold: true } }
+  for (const width of ['thin', 'medium', 'thick'] as const) {
+    const picked = editForm.pickBorderWidth(original, width)
+    const saved = toSave(state, picked)
+    assert.deepEqual(saved.custom.spineStyle, { bold: true, border: { width } })
+    assert.deepEqual(initialForm({ ...state, custom: saved.custom }).spineStyle, picked.spineStyle)
+    const none = editForm.pickBorderWidth(picked, 'none')
+    assert.deepEqual(none.spineStyle, { bold: true })
+    assert.ok(!('border' in toSave(state, none).custom.spineStyle!))
+    assert.deepEqual(picked.spineStyle?.border, { width })
+  }
+  assert.deepEqual(original.spineStyle, { bold: true })
+  assert.equal(editForm.pickBorderWidth(editForm.pickBorderWidth(initialForm(state), 'thin'), 'none').spineStyle, undefined)
+})
+
+test('border colour pick is custom atomically; Auto omits colour and width changes keep custom colour', () => {
+  const original = editForm.pickBorderWidth(initialForm(state), 'thin')
+  const custom = editForm.pickBorderColor(original, '#ABCDEF')
+  assert.deepEqual(custom.spineStyle?.border, { width: 'thin', color: '#abcdef' })
+  const saved = toSave(state, custom)
+  assert.deepEqual(initialForm({ ...state, custom: saved.custom }).spineStyle, custom.spineStyle)
+  assert.deepEqual(editForm.pickBorderWidth(custom, 'thick').spineStyle?.border, { width: 'thick', color: '#abcdef' })
+  const auto = editForm.pickBorderColor(custom, null)
+  assert.deepEqual(toSave(state, auto).custom.spineStyle?.border, { width: 'thin' })
+  assert.ok(!('color' in auto.spineStyle!.border!))
+  assert.deepEqual(original.spineStyle?.border, { width: 'thin' })
+  assert.deepEqual(custom.spineStyle?.border, { width: 'thin', color: '#abcdef' })
+  assert.equal(editForm.pickBorderColor(initialForm(state), '#abcdef').spineStyle, undefined)
+})
+
 test('offsetFromDrag clamps to 0..1', () => {
   assert.equal(offsetFromDrag(-10, 300, 40), 0)
   assert.equal(offsetFromDrag(999, 300, 40), 1)
