@@ -75,6 +75,7 @@ export default function RackView() {
   const [opened, setOpened] = useState<string | null>(null) // dir whose panel has had its first hidden frame, so the slide-in can transition
   const [panel, setPanel] = useState<{ dir: string; text: string; left: number; w: number; side: 'right' | 'left' } | null>(null)
   const [tracks, setTracks] = useState<{ dir: string; album: Album } | null>(null)
+  const [selected, setSelected] = useState<{ album: Album; i: number } | null>(null)
   const shelfRef = useRef<HTMLDivElement>(null)
   const [dragging, setDragging] = useState<string | null>(null)
   const [range, setRange] = useState({ start: 0, end: 0 })
@@ -152,7 +153,6 @@ export default function RackView() {
 
   const shelfH = SHELF.h + dh
   const spineW = (shelfH - 2 * SHELF_MARGIN) * SPINE_ASPECT
-
   const spineGap = SHELF_MARGIN / 2
   useLayoutEffect(() => {
     const shelf = shelfRef.current
@@ -182,6 +182,7 @@ export default function RackView() {
   const spacer = (count: number): React.ReactNode => count > 0
     ? <div aria-hidden="true" className="rk-spacer" style={{ width: count * (spineW + spineGap) - spineGap }} />
     : null
+
   // OS drops anywhere on the rack: folders become albums, plain files are ignored. Never let the window navigate.
   const onDragOver = (e: React.DragEvent): void => {
     e.preventDefault()
@@ -303,10 +304,19 @@ export default function RackView() {
             >
               <div className="rk-preview-paper">
                 <div className="rk-preview-heading" style={{ fontSize: text.heading, lineHeight: `${text.heading * 1.4}px` }}>{panel.text}</div>
-                {/* Read-only for now: rows have no click handler, so double-click does nothing. */}
                 <div className="rk-preview-rows">
                   {tracks?.dir === panel.dir
-                    ? <TrackRows album={tracks.album} pitch={text.pitch} rowFont={text.row} padLeft={0} />
+                    ? <TrackRows
+                        album={tracks.album}
+                        selected={selected?.album === tracks.album ? selected.i : -1}
+                        pitch={text.pitch}
+                        rowFont={text.row}
+                        padLeft={0}
+                        onRowClick={(e, i) => {
+                          setSelected({ album: tracks.album, i })
+                          if (e.detail === 2) window.retro.rackPlay(tracks.album.dir, i)
+                        }}
+                      />
                     : <p className="rk-preview-loading" style={{ fontSize: text.row }}>Loading…</p>}
                 </div>
               </div>

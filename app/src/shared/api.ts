@@ -23,7 +23,7 @@ export interface RetroApi {
   getLocked(): Promise<boolean>
   onLocked(cb: (locked: boolean) => void): () => void
   onRack(cb: (s: RackState) => void): () => void
-  rackPlay(dir: string): void
+  rackPlay(dir: string, index?: number): void
   rackAdd(dirs: string[]): void
   rackReorder(dirs: string[]): void
   rackMenu(dir: string | null): void

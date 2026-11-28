@@ -24,7 +24,7 @@ import { Sidecar } from './sidecar'
 import { clear, editAlbum, parseAlbumCustom, spineText, rackPlayCommands, record, remove, reorder, resumePlan, setSort, view, type RackFile } from './rack'
 import { coverTooLarge, editBounds, editState, planSave, savedCoverAfterEdit, type PendingCover } from './albumEdit'
 import { loadRack, makeSpine, saveRack } from './rackStore'
-import { dirArg, dirsArg, rackMenuTemplate } from './rackIpc'
+import { dirArg, dirsArg, indexArg, rackMenuTemplate } from './rackIpc'
 import { scanWaiter } from './rackTracks'
 import { DOUBLE_CLICK_FALLBACK_MS, readDoubleClickMs } from './dblclick'
 // Bundled into out/ by electron-vite; packaged builds also get it as the .icns/.ico via electron-builder.
@@ -1187,15 +1187,16 @@ if (relaunch) {
     setRack(remove(rackFile, dir))
     return null
   })
-  ipcMain.on(IPC.rackPlay, async (e, arg: unknown) => {
+  ipcMain.on(IPC.rackPlay, async (e, arg: unknown, trackIndex: unknown) => {
     const dir = dirArg(arg)
+    const index = indexArg(trackIndex)
     const entry = rackFile.entries.find((x) => x.dir === dir)
     if (!fromAppWindow(e) || !dir || !entry) return
     if (!existsSync(dir)) return setRack(remove(rackFile, dir))
-    // A scan timeout or failure gives no plan: the album then starts at track 1 (its playlist event re-records it, Recent order).
-    const album = entry.resume ? await previewScans.request(dir).catch(() => null) : null
+    // Scan to clamp an explicit track or find the saved resume path; a failed scan leaves the engine to scan again.
+    const album = index !== undefined || entry.resume ? await previewScans.request(dir).catch(() => null) : null
     if (!rackFile.entries.some((x) => x.dir === dir)) return // cleared or removed during the scan
-    const cmds = rackPlayCommands(dir, resumePlan(entry.resume, album?.tracks.map((t) => t.path) ?? []))
+    const cmds = rackPlayCommands(dir, index ?? resumePlan(entry.resume, album?.tracks.map((t) => t.path) ?? []), album?.tracks.length)
     restoreLeft = cmds.length > 1 ? cmds.length - 1 : 0 // the paused load's (and seek's) states, as in a session restore
     for (const c of cmds) sidecar.send(c)
   })
