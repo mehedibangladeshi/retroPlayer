@@ -1,13 +1,28 @@
+import type { FlapAccentSave, FlapEntry, FlapState, FlapTextSave, FlapImageScope, FlapImageSave, FlapImagePick, FlapImageChoice, FlapImageDecode } from './jFlap'
 import type { Album, Command, EngineEvent } from './protocol'
-import type { AlbumCustom, RackState } from './rack'
+import type { AlbumCustom, AlbumEditCustom, RackState } from './rack'
 import type { CassetteDesign } from './cassettes'
 export type VisualizerMode = 'bars' | 'wave'
 export const parseVisualizerMode = (v: unknown): VisualizerMode | undefined => (v === 'bars' || v === 'wave' ? v : undefined)
 /** The Album Edit dialog's target. cover is the saved custom cover if set, else the folder's; defaultCover is the folder's. */
 export interface AlbumEditState { dir: string; defaultText: string; cover: string | null; defaultCover: string | null; design: CassetteDesign | null; custom: AlbumCustom }
 /** custom.cover is ignored by main: a new cover is named only through coverToken (from pickAlbumCover). */
-export interface AlbumEditSave { dir: string; design: CassetteDesign; custom: AlbumCustom; coverToken?: string; clearCover?: boolean }
+export interface AlbumEditSave { dir: string; design: CassetteDesign; custom: AlbumEditCustom; coverToken?: string; clearCover?: boolean }
 export interface RetroApi {
+  saveJFlapAccent(save: FlapAccentSave): Promise<void>
+  editJFlapImage(scope: FlapImageScope): Promise<FlapImagePick | null>
+  pickJFlapImage(scope: FlapImageScope): Promise<FlapImageChoice | null>
+  decodeJFlapImage(reply: FlapImageDecode): Promise<FlapImagePick>
+  saveJFlapImage(save: FlapImageSave): Promise<void>
+  revealJFlap(reveal: boolean, revision: number): void
+  jFlapMotion(reduced: boolean): void
+  saveJFlapText(save: FlapTextSave): Promise<void>
+  getJFlap(): Promise<FlapState | null>
+  onJFlap(cb: (state: FlapState) => void): () => void
+  toggleJFlap(): void
+  foldJFlap(): void
+  jFlapEntry(kind: FlapEntry | null, revision: number): void
+  onJFlapFocus(cb: () => void): () => void
   send(cmd: Command): void
   onEvent(cb: (e: EngineEvent) => void): () => void   // returns unsubscribe
   openFileDialog(): Promise<string | null>
@@ -38,4 +53,4 @@ export interface RetroApi {
   saveAlbumEdit(save: AlbumEditSave): Promise<void>     // edit window only: rejects on invalid input
   closeAlbumEdit(): void                                // edit window only: closes it, discarding a pending cover
 }
-export const IPC = { command: 'engine:command', event: 'engine:event', openDialog: 'dialog:open', openFolderDialog: 'dialog:openFolder', minimize: 'window:minimize', close: 'window:close', showPlaylist: 'window:showPlaylist', toggleShade: 'window:toggleShade', shaded: 'window:shaded', windowLocked: 'window:locked', getLocked: 'window:getLocked', quit: 'app:quit', rackGet: 'rack:get', rackChanged: 'rack:changed', rackPlay: 'rack:play', rackAdd: 'rack:add', rackReorder: 'rack:reorder', rackMenu: 'rack:menu', rackTracks: 'rack:tracks', getVisualizerMode: 'ui:getVisualizerMode', setVisualizerMode: 'ui:setVisualizerMode', doubleClickMs: 'os:doubleClickMs', openAlbumEdit: 'edit:open', getAlbumEdit: 'edit:get', albumEditChanged: 'edit:changed', pickAlbumCover: 'edit:pickCover', saveAlbumEdit: 'edit:save', closeAlbumEdit: 'edit:close' } as const
+export const IPC = { jFlapSaveAccent: 'jflap:saveAccent', jFlapEditImage: 'jflap:editImage', jFlapPickImage: 'jflap:pickImage', jFlapDecodeImage: 'jflap:decodeImage', jFlapSaveImage: 'jflap:saveImage', jFlapReveal: 'jflap:reveal', jFlapMotion: 'jflap:motion', jFlapSaveText: 'jflap:saveText', jFlapGet: 'jflap:get', jFlapChanged: 'jflap:changed', jFlapToggle: 'jflap:toggle', jFlapFold: 'jflap:fold', jFlapEntry: 'jflap:entry', jFlapFocus: 'jflap:focus', command: 'engine:command', event: 'engine:event', openDialog: 'dialog:open', openFolderDialog: 'dialog:openFolder', minimize: 'window:minimize', close: 'window:close', showPlaylist: 'window:showPlaylist', toggleShade: 'window:toggleShade', shaded: 'window:shaded', windowLocked: 'window:locked', getLocked: 'window:getLocked', quit: 'app:quit', rackGet: 'rack:get', rackChanged: 'rack:changed', rackPlay: 'rack:play', rackAdd: 'rack:add', rackReorder: 'rack:reorder', rackMenu: 'rack:menu', rackTracks: 'rack:tracks', getVisualizerMode: 'ui:getVisualizerMode', setVisualizerMode: 'ui:setVisualizerMode', doubleClickMs: 'os:doubleClickMs', openAlbumEdit: 'edit:open', getAlbumEdit: 'edit:get', albumEditChanged: 'edit:changed', pickAlbumCover: 'edit:pickCover', saveAlbumEdit: 'edit:save', closeAlbumEdit: 'edit:close' } as const

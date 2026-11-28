@@ -2,7 +2,7 @@
 // cover's file name, the state sent to the dialog and where the dialog opens.
 import { createHash } from 'node:crypto'
 import { isCassetteDesign, type CassetteDesign } from '@shared/cassettes'
-import type { AlbumCustom } from '@shared/rack'
+import { albumEditCustom, type AlbumCustom, type AlbumEditCustom } from '@shared/rack'
 import type { Album } from '@shared/protocol'
 import type { AlbumEditState } from '@shared/api'
 import type { RackEntry } from './rack'
@@ -27,7 +27,7 @@ export const coverTooLarge = (s: { width: number; height: number }): boolean => 
 /** Artwork to show in the playing album after an edit, including when Reset removed its custom cover. */
 export const savedCoverAfterEdit = (customCover: string | null, defaultCover: string | null): string | null => customCover ?? defaultCover
 
-export interface SavePlan { dir: string; design: CassetteDesign; custom: AlbumCustom; write?: { name: string; jpeg: Uint8Array } }
+export interface SavePlan { dir: string; design: CassetteDesign; custom: AlbumEditCustom; write?: { name: string; jpeg: Uint8Array } }
 
 /**
  * Checks an untrusted save from the dialog. The cover file name is never taken from the renderer: it is the entry's
@@ -40,7 +40,7 @@ export function planSave(v: unknown, entries: RackEntry[], pending: PendingCover
   const entry = typeof o.dir === 'string' ? entries.find((e) => e.dir === o.dir) : undefined
   if (!entry) throw new Error('album not in the rack')
   if (!isCassetteDesign(o.design)) throw new Error('invalid cassette design')
-  const custom = { ...parseAlbumCustom(o.custom) }
+  const custom = albumEditCustom(parseAlbumCustom(o.custom) ?? {})
   delete custom.cover // never from the renderer
   if (o.coverToken === undefined) {
     const cover = o.clearCover === true ? undefined : entry.custom?.cover

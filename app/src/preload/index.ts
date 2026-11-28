@@ -4,6 +4,28 @@ import type { Album, EngineEvent } from '@shared/protocol'
 import type { RackState } from '@shared/rack'
 
 const api: RetroApi = {
+  saveJFlapAccent: (save) => ipcRenderer.invoke(IPC.jFlapSaveAccent, save),
+  editJFlapImage: (scope) => ipcRenderer.invoke(IPC.jFlapEditImage, scope),
+  pickJFlapImage: (scope) => ipcRenderer.invoke(IPC.jFlapPickImage, scope),
+  decodeJFlapImage: (reply) => ipcRenderer.invoke(IPC.jFlapDecodeImage, reply),
+  saveJFlapImage: (save) => ipcRenderer.invoke(IPC.jFlapSaveImage, save),
+  revealJFlap: (reveal, revision) => ipcRenderer.send(IPC.jFlapReveal, reveal, revision),
+  jFlapMotion: (reduced) => ipcRenderer.send(IPC.jFlapMotion, reduced),
+  saveJFlapText: (save) => ipcRenderer.invoke(IPC.jFlapSaveText, save),
+  getJFlap: () => ipcRenderer.invoke(IPC.jFlapGet),
+  toggleJFlap: () => ipcRenderer.send(IPC.jFlapToggle),
+  foldJFlap: () => ipcRenderer.send(IPC.jFlapFold),
+  jFlapEntry: (kind, revision) => ipcRenderer.send(IPC.jFlapEntry, kind, revision),
+  onJFlap: (cb) => {
+    const listener = (_e: IpcRendererEvent, state: Parameters<typeof cb>[0]): void => cb(state)
+    ipcRenderer.on(IPC.jFlapChanged, listener)
+    return () => { ipcRenderer.removeListener(IPC.jFlapChanged, listener) }
+  },
+  onJFlapFocus: (cb) => {
+    const listener = (): void => cb()
+    ipcRenderer.on(IPC.jFlapFocus, listener)
+    return () => { ipcRenderer.removeListener(IPC.jFlapFocus, listener) }
+  },
   send: (cmd) => ipcRenderer.send(IPC.command, cmd),
   onEvent: (cb) => {
     const listener = (_e: IpcRendererEvent, evt: EngineEvent): void => cb(evt)
