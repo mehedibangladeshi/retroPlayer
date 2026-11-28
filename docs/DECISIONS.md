@@ -689,3 +689,17 @@ Why: Chromium does not collect an outer `<svg>` box as a no-drag region, and the
 Decision: the engine counts underruns in a lock-free `AtomicU64` (one per output callback that zero-filled while playing, plus each cpal `Xrun`) and sends the cumulative total as `underruns` on every `position` event. The protocol version stays 1.
 
 Why: the resource benchmark needs to know when audio drops out, and there were reports of slowdowns under load. `position` already ticks about 20 Hz while playing, so no new event or poll is needed, and a renderer that ignores the field is unaffected. The audio callback only does a `fetch_add`.
+
+## 2026-11-21 — Staging is the CI gate; main holds released code only
+
+Decision: Work lands on `dev`, and a push to `dev` runs no CI. `/promote` merges `dev` into `staging` (`chore: merge dev into staging`), asks before pushing, then pushes both branches and watches staging CI. A push to `staging` runs `dock-e2e.yml` and the `check` job of `package.yml`. `/release` bumps the version on `dev`, promotes it, and once staging CI is green tags the staging merge commit, which builds the bundles and the draft release. It then merges `staging` into `main` (`chore: merge staging into main`), fast-forwards `dev` to `staging`, and publishes. `main` only ever holds released code.
+
+Why: CI on every dev push was slow and noisy, and the dock E2E runs are flaky enough that they should gate promotions, not every work push. Tagging the staging merge commit means the tagged commit is the one CI tested.
+
+Alternatives considered: CI on `dev` (the old way), which ran on every push. A PR-based promotion, which adds more ceremony than a solo repo needs. Tagging `main` after the merge, which was rejected because the tested commit should be the one tagged.
+
+## 2026-11-28 — Sixteen custom cassette designs are picked in Album Edit
+
+Decision: Sixteen designs from `assets/ui/custom tape collection/` ship as three PNG layers each. They are pick-only in the scrolling Album Edit design picker. `CUSTOM_DESIGNS` lists them separately from the original eight `BASIC_DESIGNS` in `app/src/shared/cassettes.ts`; `randomDesign` still uses only the original eight. The custom designs use the default spine because no spine art was supplied.
+
+Why: The supplied layers let albums use the new designs without changing the existing random selection or inventing spine art. The picker scrolls so every design remains accessible.
