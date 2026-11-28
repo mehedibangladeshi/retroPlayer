@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { nineSlice } from './stretchFit'
 import { useChromeFit } from './chromeFit'
 import { FREE_MIN_COMP } from '@shared/freeMin'
@@ -11,6 +11,7 @@ import { moveDir } from './rackOrder'
 import { dragGhostBox } from './rackDrag'
 import { PREVIEW_DELAY_MS, spineClick, spineKey } from './rackClick'
 import { previewPlacement } from './rackPreview'
+import { mountedIndices, visibleRange } from './rackWindow'
 import { textMetrics } from './playlistText'
 import TrackRows from './TrackRows'
 import type { Album } from '@shared/protocol'
@@ -75,7 +76,8 @@ export default function RackView() {
   const [panel, setPanel] = useState<{ dir: string; text: string; left: number; w: number; side: 'right' | 'left' } | null>(null)
   const [tracks, setTracks] = useState<{ dir: string; album: Album } | null>(null)
   const shelfRef = useRef<HTMLDivElement>(null)
-  const [dragging, setDragging] = useState(false)
+  const [dragging, setDragging] = useState<string | null>(null)
+  const [range, setRange] = useState({ start: 0, end: 0 })
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null)
   const previewDelay = useRef(PREVIEW_DELAY_MS)
   useEffect(() => { void window.retro.doubleClickMs().then((ms) => { previewDelay.current = ms }) }, [])
@@ -141,7 +143,7 @@ export default function RackView() {
     } finally { adding.current = false }
   }
   // Also run from the stage: a rack push can unmount the dragged spine, and then its own dragend never fires.
-  const endDrag = (): void => { setDragging(false); setTimeout(() => { dragRef.current = false }, 0) } // after the click that follows a drop
+  const endDrag = (): void => { setDragging(null); setTimeout(() => { dragRef.current = false }, 0) } // after the click that follows a drop
   // Pressing anywhere but the previewed spine or its panel dismisses the preview.
   const onStagePointerDown = (e: React.PointerEvent): void => {
     const t = e.target as HTMLElement
@@ -151,6 +153,35 @@ export default function RackView() {
   const shelfH = SHELF.h + dh
   const spineW = (shelfH - 2 * SHELF_MARGIN) * SPINE_ASPECT
 
+  const spineGap = SHELF_MARGIN / 2
+  useLayoutEffect(() => {
+    const shelf = shelfRef.current
+    if (!shelf) return
+    let frame: number | null = null
+    const update = (): void => {
+      frame = null
+      const next = visibleRange({ scrollLeft: shelf.scrollLeft, viewportWidth: shelf.clientWidth, itemWidth: spineW, gap: spineGap, padding: SHELF_MARGIN, count: rack.spines.length, overscan: 3 })
+      setRange((previous) => previous.start === next.start && previous.end === next.end ? previous : next)
+    }
+    const schedule = (): void => { if (frame === null) frame = requestAnimationFrame(update) }
+    shelf.addEventListener('scroll', schedule, { passive: true })
+    const observer = new ResizeObserver(schedule)
+    observer.observe(shelf)
+    update()
+    return () => {
+      shelf.removeEventListener('scroll', schedule)
+      observer.disconnect()
+      if (frame !== null) cancelAnimationFrame(frame)
+    }
+  }, [spineW, spineGap, fit.w, fit.scale, rack.spines.length])
+
+  const pinned = [dragging, previewDir, panel?.dir, rack.nowPlaying]
+    .map((dir) => dir == null ? -1 : rack.spines.findIndex((s) => s.dir === dir))
+  const rendered = mountedIndices(range, pinned, rack.spines.length)
+  // A spacer replaces omitted items plus their gaps; flex supplies the gap on either side.
+  const spacer = (count: number): React.ReactNode => count > 0
+    ? <div aria-hidden="true" className="rk-spacer" style={{ width: count * (spineW + spineGap) - spineGap }} />
+    : null
   // OS drops anywhere on the rack: folders become albums, plain files are ignored. Never let the window navigate.
   const onDragOver = (e: React.DragEvent): void => {
     e.preventDefault()
@@ -209,11 +240,15 @@ export default function RackView() {
           className="rk-shelf"
           ref={shelfRef}
           style={{ ...box({ ...SHELF, w: SHELF.w + dw, h: shelfH }), padding: SHELF_MARGIN, gap: SHELF_MARGIN / 2 }}
-          onWheel={(e) => { closePreview(); e.currentTarget.scrollLeft += e.deltaY }}
+          onWheel={(e) => { if (previewRef.current !== null) closePreview(); e.currentTarget.scrollLeft += e.deltaY }}
           onContextMenu={(e) => { e.preventDefault(); closePreview(); window.retro.rackMenu(null) }}
         >
-          {rack.spines.map((s, i) => (
-            <div key={s.dir} className="rk-spine-wrap">
+          {rendered.map((i, at) => {
+            const s = rack.spines[i]
+            return (
+            <Fragment key={s.dir}>
+            {spacer(i - (at === 0 ? 0 : rendered[at - 1] + 1))}
+            <div className="rk-spine-wrap">
             <button
               type="button"
               className={`rk-spine${gap === i ? ' drop-before' : ''}${gap === i + 1 && i === rack.spines.length - 1 ? ' drop-after' : ''}${previewDir === s.dir ? ' previewing' : ''}${rack.nowPlaying === s.dir ? ' playing' : ''}`}
@@ -221,7 +256,7 @@ export default function RackView() {
               data-index={i}
               data-dir={s.dir}
               draggable={custom}
-              onDragStart={custom ? (e) => { dragRef.current = true; setDragging(true); closePreview(); e.dataTransfer.setData(SPINE_MIME, s.dir); e.dataTransfer.effectAllowed = 'move'; setSpineDragImage(e) } : undefined}
+              onDragStart={custom ? (e) => { dragRef.current = true; setDragging(s.dir); closePreview(); e.dataTransfer.setData(SPINE_MIME, s.dir); e.dataTransfer.effectAllowed = 'move'; setSpineDragImage(e) } : undefined}
               style={{ width: spineW, ['--sw' as string]: `${spineW}px`, color: s.ink, background: s.image ? `${s.bg} url(${s.image}) center / cover no-repeat` : s.bg }}
               onDragEnd={endDrag}
               onClick={(e) => onSpineClick(e, s.dir)}
@@ -243,7 +278,10 @@ export default function RackView() {
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 14l1-4 8-8 3 3-8 8-4 1zM10 3l3 3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" /></svg>
             </button>
             </div>
-          ))}
+            </Fragment>
+            )
+          })}
+          {spacer(rack.spines.length - (rendered.length ? rendered[rendered.length - 1] + 1 : 0))}
           <button
             type="button"
             className="rk-add"
