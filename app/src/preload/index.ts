@@ -70,6 +70,13 @@ const api: RetroApi = {
   },
   rackPlay: (dir, index) => ipcRenderer.send(IPC.rackPlay, dir, index),
   rackAdd: (dirs) => ipcRenderer.send(IPC.rackAdd, dirs),
+  onRackNotice: (cb) => {
+    const listener = (_e: IpcRendererEvent, msg: string): void => cb(msg)
+    ipcRenderer.on(IPC.rackNotice, listener)
+    return () => {
+      ipcRenderer.removeListener(IPC.rackNotice, listener)
+    }
+  },
   rackReorder: (dirs) => ipcRenderer.send(IPC.rackReorder, dirs),
   rackMenu: (dir) => ipcRenderer.send(IPC.rackMenu, dir),
   rackTracks: (dir) => ipcRenderer.invoke(IPC.rackTracks, dir) as Promise<Album | null>,

@@ -33,6 +33,7 @@ import { AlbumArtwork } from './albumArtwork'
 import { loadRack, makeSpine, saveRack } from './rackStore'
 import { dirArg, dirsArg, indexArg, rackMenuTemplate } from './rackIpc'
 import { scanWaiter } from './rackTracks'
+import { IMPORT_BUSY, importMessage, sendPaced, walkAlbums } from './albumWalk'
 import { DOUBLE_CLICK_FALLBACK_MS, readDoubleClickMs } from './dblclick'
 // Bundled into out/ by electron-vite; packaged builds also get it as the .icns/.ico via electron-builder.
 import icon from '../../build/icon.png?asset'
@@ -1451,14 +1452,22 @@ if (relaunch) {
     restoreLeft = cmds.length > 1 ? cmds.length - 1 : 0 // the paused load's (and seek's) states, as in a session restore
     for (const c of cmds) sidecar.send(c)
   })
-  ipcMain.on(IPC.rackAdd, (e, arg: unknown) => {
+  let importing = false // one import at a time; a second one while the first runs is refused
+  ipcMain.on(IPC.rackAdd, async (e, arg: unknown) => {
     const dirs = dirsArg(arg)
     if (!fromAppWindow(e) || !dirs) return
-    // Folders only: a single song never gets a spine. Each scan answers albumInfo, which records it.
-    // throwIfNoEntry:false + try: an unreadable or vanished folder is skipped, not fatal to the rest.
-    for (const d of dirs) {
-      try { if (statSync(d, { throwIfNoEntry: false })?.isDirectory()) sidecar.send({ v: 1, type: 'scanAlbum', path: d }) } catch { /* skip */ }
-    }
+    const notice = (msg: string): void => { if (live(rack.win)) rack.win.webContents.send(IPC.rackNotice, msg) }
+    if (importing) return notice(IMPORT_BUSY)
+    importing = true
+    try {
+      // Every album folder under the chosen ones (async, bounded walk that never throws). Each scan answers albumInfo,
+      // which records it; the rack dedupes by folder, so only folders not yet on the rack count as added.
+      const found = await walkAlbums(dirs)
+      const added = found.albums.filter((d) => !rackFile.entries.some((x) => x.dir === d)).length
+      notice(importMessage({ ...found, added, unreadable: found.unreadable.length }))
+      // shortcut: paced by time (4 per 250 ms), not by answered scans; await albumInfo per scan if imports still lag.
+      await sendPaced(found.albums, 4, (d) => sidecar.send({ v: 1, type: 'scanAlbum', path: d }), () => new Promise((r) => setTimeout(r, 250)))
+    } finally { importing = false }
   })
   ipcMain.on(IPC.rackReorder, (e, arg: unknown) => {
     const dirs = dirsArg(arg)

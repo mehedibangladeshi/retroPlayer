@@ -67,6 +67,17 @@ export default function RackView() {
     const off = window.retro.onRack(setRack)
     return () => { live = false; off() }
   }, [])
+  // The last import's one-line result replaces the cassette count in the header for a few seconds.
+  const [notice, setNotice] = useState<string | null>(null)
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const off = window.retro.onRackNotice((msg) => {
+      clearTimeout(timer)
+      setNotice(msg)
+      timer = setTimeout(() => setNotice(null), 6000)
+    })
+    return () => { clearTimeout(timer); off() }
+  }, [])
   const custom = rack.sort === 'custom'
   const [gap, setGap] = useState<number | null>(null) // drop indicator: the insertion index while reordering
 
@@ -326,7 +337,7 @@ export default function RackView() {
           )}
         </div>
         {/* The only drag region: no children, ends left of the minimize button. */}
-        <div className="rk-count" style={{ left: 0, top: 0, width: R.MINIMIZE.x + dw - 12, height: SHADE.rack.barH }}>{cassetteCount(rack.spines.length)}</div>
+        <div className="rk-count" style={{ left: 0, top: 0, width: R.MINIMIZE.x + dw - 12, height: SHADE.rack.barH }}>{notice ?? cassetteCount(rack.spines.length)}</div>
         <div className="rk-titlebar" style={{ width: R.MINIMIZE.x + dw - 4, height: SHADE.rack.barH }} />
         <button type="button" className={`rk-chrome${shaded ? ' shaded' : ''}`} aria-label={shaded ? 'Restore' : 'Roll up'} style={box(right(R.MINIMIZE, dw))} onClick={() => window.retro.toggleShade()} />
         <button type="button" className="rk-chrome" aria-label="Close cassette rack" style={box(right(R.CLOSE, dw))} onClick={() => window.retro.closeWindow()} />
