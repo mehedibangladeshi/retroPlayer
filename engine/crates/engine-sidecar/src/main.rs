@@ -25,7 +25,7 @@ use std::sync::mpsc::{self, Sender};
 use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use player_core::{Cover, ErrorCode, Playlist, Player, PlayerError, PlayerEvent, Status, scan_album, track_cover};
+use player_core::{Cover, ErrorCode, Playlist, Player, PlayerError, PlayerEvent, Status, scan_album, scan_paths, track_cover};
 use protocol::{Command, Event, WireAlbum, WireErrorCode, cover_url, parse_command};
 
 const MAX_LINE_BYTES: usize = 1024 * 1024;
@@ -282,6 +282,36 @@ fn panic_message(p: &(dyn std::any::Any + Send)) -> String {
         .unwrap_or_else(|| "unknown".into())
 }
 
+/// Install a scanned playlist (album or path list), announce it, then load track `index`
+/// (out of range: track 0), reshuffling from it when Shuffle is on.
+#[allow(clippy::too_many_arguments)]
+fn start_playlist(
+    player: &mut Player,
+    playlist: &mut Option<Playlist>,
+    opts: &Opts,
+    art: &mut Option<Cover>,
+    send: &dyn Fn(Event),
+    mut pl: Playlist,
+    index: usize,
+    play: bool,
+    skipped: Vec<String>,
+) -> Result<(), PlayerError> {
+    send(Event::Playlist { album: Some(WireAlbum::from(pl.album())), skipped });
+    let index = if index < pl.album().tracks.len() { index } else { 0 };
+    let first = if opts.shuffle {
+        pl.reshuffle_from(index, seed());
+        pl.current().map(|i| pl.album().tracks[i].path.clone())
+    } else {
+        pl.select(index).map(Path::to_path_buf)
+    };
+    let cover = pl.album().cover.clone();
+    *playlist = Some(pl);
+    match first {
+        Some(p) => load_track(player, &p, cover.as_ref(), art, send, play),
+        None => Ok(()),
+    }
+}
+
 /// `sounds` remembers every key sound loaded successfully (name -> path) so the
 /// main loop can reload them into a fresh Player after a panic reset.
 /// One unit of main-loop work after input parsing.
@@ -302,27 +332,21 @@ fn dispatch(
     match cmd {
         Command::Load { path } => {
             if playlist.take().is_some() {
-                send(Event::Playlist { album: None });
+                send(Event::Playlist { album: None, skipped: vec![] });
             }
             load_track(player, Path::new(&path), None, art, send, false)
         }
         // Scanning blocks this thread briefly (tags, durations); acceptable for one album.
         Command::LoadAlbum { path, index, play } => {
-            let mut pl = Playlist::new(scan_album(Path::new(&path))?);
-            send(Event::Playlist { album: Some(WireAlbum::from(pl.album())) });
-            let index = if index < pl.album().tracks.len() { index } else { 0 };
-            let first = if opts.shuffle {
-                pl.reshuffle_from(index, seed());
-                pl.current().map(|i| pl.album().tracks[i].path.clone())
-            } else {
-                pl.select(index).map(Path::to_path_buf)
-            };
-            let cover = pl.album().cover.clone();
-            *playlist = Some(pl);
-            match first {
-                Some(p) => load_track(player, &p, cover.as_ref(), art, send, play),
-                None => Ok(()),
-            }
+            let pl = Playlist::new(scan_album(Path::new(&path))?);
+            start_playlist(player, playlist, opts, art, send, pl, index, play, vec![])
+        }
+        // Scanning happens before anything changes, so a failure leaves the player as it was.
+        Command::LoadPaths { paths, index, play } => {
+            let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+            let list = scan_paths(&paths, index)?;
+            let skipped = list.skipped.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+            start_playlist(player, playlist, opts, art, send, Playlist::new(list.album), list.start, play, skipped)
         }
         Command::ScanAlbum { path } => {
             let album = scan_album(Path::new(&path)).ok().map(|a| WireAlbum::from(&a));
@@ -474,7 +498,7 @@ fn main() {
                     message: format!("engine panic: {}", panic_message(&*p)),
                 });
                 if playlist.take().is_some() {
-                    send(Event::Playlist { album: None });
+                    send(Event::Playlist { album: None, skipped: vec![] });
                 }
                 publish_art(&mut art, None, &send);
                 // The player may be left half-updated (locks, streams), so discard it

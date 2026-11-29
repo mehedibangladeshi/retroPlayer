@@ -411,3 +411,49 @@ fn scan_album_leaves_the_loaded_album_loaded() {
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_dir_all(&other);
 }
+
+#[test]
+fn load_paths_plays_the_list_like_an_album_and_reports_skipped() {
+    let dir = album_dir("paths");
+    let [a, b] = ["01 a.wav", "02 b.wav"].map(|n| dir.join(n).to_string_lossy().into_owned());
+    let gone = dir.join("gone.wav").to_string_lossy().into_owned();
+    let mut s = Sidecar::spawn();
+    // Index 3 is the duplicate of `b`; the missing entry is skipped, so it is track 2.
+    s.send(json!({"v":1,"type":"loadPaths","paths":[b, gone, a, b],"index":3,"play":false}));
+    let v = s.next();
+    assert_eq!(v["type"], "playlist", "{v}");
+    assert_eq!(v["album"]["dir"], "");
+    let paths: Vec<_> = v["album"]["tracks"].as_array().unwrap().iter().map(|t| t["path"].as_str().unwrap().to_owned()).collect();
+    assert_eq!(paths, [b.clone(), a.clone(), b.clone()]);
+    assert_eq!(v["skipped"], json!([gone]));
+    let v = s.next();
+    if v["type"] == "error" {
+        assert_eq!(v["code"], "no_output_device", "{v}");
+        return;
+    }
+    assert_eq!((v["status"].as_str(), v["trackInfo"]["path"].as_str()), (Some("stopped"), Some(b.as_str())), "{v}");
+    // The duplicate was the start track, so the list is on its last entry: next does nothing,
+    // previous goes back to `a`.
+    s.send(json!({"v":1,"type":"next"}));
+    assert!(drain(&s, 300).iter().all(|e| e["status"] != "playing"));
+    s.send(json!({"v":1,"type":"previous"}));
+    assert_eq!(playing(&s)["trackInfo"]["path"], a.as_str());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn load_paths_with_nothing_playable_errors_and_changes_nothing() {
+    let mut s = Sidecar::spawn();
+    s.send(json!({"v":1,"type":"loadPaths","paths":[]}));
+    s.send(json!({"v":1,"type":"loadPaths","paths":["/definitely/not/here.wav"]}));
+    s.send(json!({"v":1,"type":"loadPaths","paths":"/a.wav"}));
+    s.send(json!({"v":1,"type":"loadPaths","paths":[3]}));
+    for code in ["unsupported_format", "unsupported_format", "bad_message", "bad_message"] {
+        let v = s.next();
+        assert_eq!((v["type"].as_str(), v["code"].as_str()), (Some("error"), Some(code)), "{v}");
+    }
+    // No playlist was installed.
+    s.send(json!({"v":1,"type":"playIndex","index":0}));
+    let v = s.next();
+    assert_eq!((v["type"].as_str(), v["code"].as_str()), (Some("error"), Some("invalid_state")), "{v}");
+}

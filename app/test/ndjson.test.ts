@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { isValidCommand, LineSplitter, parseEvent } from '../src/main/ndjson.ts'
+import { MAX_LOAD_PATHS } from '../src/shared/protocol.ts'
 
 const v = 1
 
@@ -85,6 +86,25 @@ test('loadAlbum needs a non-empty string path', () => {
   assert.equal(isValidCommand({ v, type: 'loadAlbum', path: '/music/album' }), true)
   assert.equal(isValidCommand({ v, type: 'loadAlbum', path: '' }), false)
   assert.equal(isValidCommand({ v, type: 'loadAlbum', path: 3 }), false)
+})
+
+test('loadPaths needs 1 to MAX_LOAD_PATHS non-empty string paths and optional index and play', () => {
+  for (const c of [
+    { v, type: 'loadPaths', paths: ['/m/a.flac'] },
+    { v, type: 'loadPaths', paths: ['/m/a.flac', '/m/a.flac', '/m/notes.txt'], index: 2, play: false }
+  ]) assert.equal(isValidCommand(c), true, JSON.stringify(c))
+  for (const c of [
+    { v, type: 'loadPaths' },
+    { v, type: 'loadPaths', paths: [] },
+    { v, type: 'loadPaths', paths: '/m/a.flac' },
+    { v, type: 'loadPaths', paths: ['/m/a.flac', 3] },
+    { v, type: 'loadPaths', paths: [''] },
+    { v, type: 'loadPaths', paths: ['/m/a.flac'], index: -1 },
+    { v, type: 'loadPaths', paths: ['/m/a.flac'], index: 1.5 },
+    { v, type: 'loadPaths', paths: ['/m/a.flac'], play: 'yes' },
+    { v, type: 'loadPaths', paths: Array(MAX_LOAD_PATHS + 1).fill('/m/a.flac') }
+  ]) assert.equal(isValidCommand(c), false, JSON.stringify(c).slice(0, 120))
+  assert.equal(isValidCommand({ v, type: 'loadPaths', paths: Array(MAX_LOAD_PATHS).fill('/m/a.flac') }), true)
 })
 
 test('playIndex needs a non-negative integer', () => {

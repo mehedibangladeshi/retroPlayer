@@ -1,4 +1,4 @@
-import { PROTOCOL_VERSION, SUPPORTED_EXTENSIONS, type EngineEvent } from '@shared/protocol'
+import { MAX_LOAD_PATHS, PROTOCOL_VERSION, SUPPORTED_EXTENSIONS, type EngineEvent } from '@shared/protocol'
 import { SOUNDS } from '@shared/sounds'
 
 const EVENT_TYPES = new Set(['state', 'position', 'ended', 'error', 'playlist', 'albumInfo', 'artwork', 'options', 'levels', 'lyrics'])
@@ -32,7 +32,7 @@ export function parseEvent(line: string): EngineEvent | null {
 }
 
 // Commands the renderer may send. `loadSound` is main-process only, so it is not listed.
-const COMMAND_TYPES = new Set(['load', 'play', 'pause', 'stop', 'seek', 'seekRelative', 'playSound', 'stopSound', 'scanAlbum', 'loadAlbum', 'playIndex', 'setVolume', 'setLoop', 'setShuffle', 'setBoost', 'next', 'previous'])
+const COMMAND_TYPES = new Set(['load', 'play', 'pause', 'stop', 'seek', 'seekRelative', 'playSound', 'stopSound', 'scanAlbum', 'loadAlbum', 'loadPaths', 'playIndex', 'setVolume', 'setLoop', 'setShuffle', 'setBoost', 'next', 'previous'])
 
 /** True if the path ends in a supported audio extension (case-insensitive). */
 function hasSupportedExtension(path: string): boolean {
@@ -49,6 +49,11 @@ export function isValidCommand(x: unknown): boolean {
   if (c.type === 'load') return typeof c.path === 'string' && hasSupportedExtension(c.path)
   if (c.type === 'scanAlbum') return typeof c.path === 'string'
   if (c.type === 'loadAlbum') return typeof c.path === 'string' && c.path.length > 0
+  if (c.type === 'loadPaths') {
+    // Unplayable entries are the engine's to skip and report; only the shape is checked here.
+    const ok = Array.isArray(c.paths) && c.paths.length > 0 && c.paths.length <= MAX_LOAD_PATHS && c.paths.every((p) => typeof p === 'string' && p.length > 0)
+    return ok && (c.index === undefined || (Number.isInteger(c.index) && (c.index as number) >= 0)) && (c.play === undefined || typeof c.play === 'boolean')
+  }
   if (c.type === 'playIndex') return Number.isInteger(c.index) && (c.index as number) >= 0
   if (c.type === 'setVolume') return typeof c.volume === 'number' && Number.isFinite(c.volume)
   if (c.type === 'setBoost') return typeof c.boostDb === 'number' && Number.isFinite(c.boostDb)

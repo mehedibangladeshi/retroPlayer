@@ -43,6 +43,15 @@ pub enum Command {
         #[serde(default = "yes")]
         play: bool,
     },
+    /// An explicit file list played as an album; `index` is a position in `paths`.
+    #[serde(rename_all = "camelCase")]
+    LoadPaths {
+        paths: Vec<String>,
+        #[serde(default)]
+        index: usize,
+        #[serde(default = "yes")]
+        play: bool,
+    },
     /// `usize` makes serde reject negatives and non-integers.
     #[serde(rename_all = "camelCase")]
     PlayIndex { index: usize },
@@ -137,7 +146,12 @@ pub enum Event {
     Position { position_ms: u64, underruns: u64 },
     Ended,
     Error { code: WireErrorCode, message: String },
-    Playlist { album: Option<WireAlbum> },
+    Playlist {
+        album: Option<WireAlbum>,
+        /// `loadPaths` entries that could not be played; omitted when empty.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        skipped: Vec<String>,
+    },
     /// Answer to `ScanAlbum`; `path` echoes the command, `album` is `None` if the scan failed.
     AlbumInfo { path: String, album: Option<WireAlbum> },
     /// `data:<mime>;base64,...` URL of the current track's art, or `null`.
@@ -395,7 +409,18 @@ mod tests {
             Command::LoadAlbum { path: "/a".into(), index: 3, play: false }
         );
         assert_eq!(parse_command(r#"{"v":1,"type":"playIndex","index":2}"#).unwrap(), Command::PlayIndex { index: 2 });
-        assert_eq!(Event::Playlist { album: None }.to_line(), r#"{"v":1,"type":"playlist","album":null}"#);
+        assert_eq!(Event::Playlist { album: None, skipped: vec![] }.to_line(), r#"{"v":1,"type":"playlist","album":null}"#);
+    }
+
+    #[test]
+    fn load_paths_parses_with_defaults_and_rejects_bad_paths() {
+        assert_eq!(
+            parse_command(r#"{"v":1,"type":"loadPaths","paths":["/a.wav","/a.wav"]}"#).unwrap(),
+            Command::LoadPaths { paths: vec!["/a.wav".into(), "/a.wav".into()], index: 0, play: true }
+        );
+        for bad in [r#""paths":"/a.wav""#, r#""paths":[1]"#, r#""paths":null"#, r#""paths":["/a"],"index":-1"#, r#""index":0"#] {
+            assert!(parse_command(&format!(r#"{{"v":1,"type":"loadPaths",{bad}}}"#)).is_err(), "{bad}");
+        }
     }
 
     #[test]
