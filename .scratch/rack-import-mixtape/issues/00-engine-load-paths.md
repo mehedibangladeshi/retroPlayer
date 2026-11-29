@@ -1,5 +1,7 @@
 # 00: Engine plays an explicit list of file paths
 
+Status: done (verified in code 2026-11-29)
+
 **What to build:** The engine can load an ordered list of audio file paths as a playlist, the same way it loads an album folder today, so any custom list (a Mixtape) plays like an album: next/previous, track end, playlist and track-info events all behave as for an album. New command `loadPaths {paths, index, play}`. Missing or unreadable files are skipped and reported; if none are playable the engine reports an error and stays in its current state.
 
 **Blocked by:** None (can start immediately)

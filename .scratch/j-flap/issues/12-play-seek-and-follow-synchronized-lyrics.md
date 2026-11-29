@@ -1,5 +1,7 @@
 # 12: Play, seek and follow synchronized lyrics
 
+Status: done (verified in code 2026-11-29)
+
 **What to build:** Use embedded LRC—and SYLT where confirmed by the spike—to highlight timed lines, follow the current line, seek by clicking a line and recover follow after manual scrolling. Follow `.scratch/j-flap/mockups/v2/option-a-final.html` (#state=lyrics-synced) for highlight, fade and follow behavior.
 
 **Blocked by:** 11 Read and display plain tagged lyrics

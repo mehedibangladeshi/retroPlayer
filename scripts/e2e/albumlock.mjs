@@ -86,9 +86,10 @@ try {
   await wait(() => al('window.retro.getJFlap().then(s => s.open)'))
   await click('.al-tab:nth-of-type(2)')
   await wait(() => al('window.retro.getJFlap().then(s => !s.open)'))
+  // Target Change explicitly: Clear shares the cover-control class and opens no dialog.
   // Exercise cover edit without opening a native file dialog.
   await main(`globalThis.coverDialogCalls = 0; lockElectron.dialog.showOpenDialog = async () => { coverDialogCalls++; return {canceled:true,filePaths:[]} }; undefined`)
-  await click('.al-coveredit')
+  await click('.al-coveredit[aria-label="Change cover art"]')
   await wait(() => main('coverDialogCalls === 1'))
   await click('.al-chrome')
   await wait(() => al("document.querySelector('.al-body') === null"))

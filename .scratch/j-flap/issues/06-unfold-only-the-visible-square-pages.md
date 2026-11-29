@@ -1,5 +1,7 @@
 # 06: Unfold only the visible square pages
 
+Status: done (verified in code 2026-11-29)
+
 **What to build:** Make the J-Flap unfold and fold dynamically, with an optional reversible add-page reveal. Resize the window to visible pages instead of reserving space for three pages; use `.scratch/j-flap/mockups/v2/option-a-final.html` (#state=p1, #state=p2, #state=p2-add, #state=p3) as the geometry and motion reference.
 
 **Blocked by:** 05 Create, edit and clear persistent text pages

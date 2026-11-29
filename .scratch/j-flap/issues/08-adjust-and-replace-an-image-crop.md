@@ -1,5 +1,7 @@
 # 08: Adjust and replace an image crop
 
+Status: done (verified in code 2026-11-29)
+
 **What to build:** Complete the inline crop editor with drag, wheel, slider, zoom buttons, Reset, Choose another, Cancel and Save. Use `.scratch/j-flap/mockups/v2/option-a-final.html` (#state=img-editor) for the editor dimensions and interactions.
 
 **Blocked by:** 07 Import and save an image page

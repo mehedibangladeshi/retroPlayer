@@ -1,5 +1,7 @@
 # 07: Mixtape has its own title and cover, like an album
 
+Status: done (verified in code 2026-11-29)
+
 **What to build:** A Mixtape behaves like an album in the player: the user renames it and sets its cover through the existing Edit album and Cover art windows, the cover and title show on the player and the J-Flap, and lyrics and the J-Flap follow the playing track.
 
 **Blocked by:** 02: Mixtapes exist, show as a spine and play like an album

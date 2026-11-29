@@ -1,5 +1,7 @@
 # 03: Add to Mixtape from any track row (and create one)
 
+Status: done (verified in code 2026-11-29)
+
 **What to build:** The user can add any track to a Mixtape from anywhere a track row is shown: the rack's spine preview rows and the playlist window rows. "Add to Mixtape" opens a menu that lists the existing Mixtapes and ends with "New mixtape…". Choosing "New mixtape…" creates a Mixtape named "Mixtape N" containing that track, and its spine appears. Choosing an existing one appends the track. The spine updates immediately.
 
 **Blocked by:** 02: Mixtapes exist, show as a spine and play like an album

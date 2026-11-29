@@ -1,5 +1,7 @@
 # 02: Mixtapes exist, show as a spine and play like an album
 
+Status: done (verified in code 2026-11-29)
+
 **What to build:** A Mixtape is a user-made playlist cassette. Many can exist. Each has a name ("Mixtape N" by default), an ordered list of track file paths, and its own rack spine. Double-clicking a Mixtape spine loads its tracks into the player and playlist window and plays track 1 (or resumes), exactly like an album. The Mixtapes and their tracks are remembered across restarts in their own store (separate from the rack's album store, written atomically). Removing a Mixtape's spine from the rack deletes the Mixtape and its list, after a confirmation. The rack must not treat a Mixtape as a missing folder and remove it. Creation entry points come in ticket 03; this ticket delivers the model, persistence, spine, play and delete (tests create Mixtapes through the store API).
 
 **Blocked by:** 00: Engine plays an explicit list of file paths

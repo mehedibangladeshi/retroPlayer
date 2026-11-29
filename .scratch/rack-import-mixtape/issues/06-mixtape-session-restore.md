@@ -1,5 +1,7 @@
 # 06: Mixtape resume and session restore
 
+Status: done (verified in code 2026-11-29)
+
 **What to build:** Closing the app while a Mixtape is playing and reopening it returns to the same Mixtape, track and time, like an album does today. Each Mixtape also remembers its own resume position when the user plays it again from the rack, and a finished Mixtape restarts from track 1, as albums do.
 
 **Blocked by:** 02: Mixtapes exist, show as a spine and play like an album

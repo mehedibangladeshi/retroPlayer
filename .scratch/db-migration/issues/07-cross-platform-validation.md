@@ -1,6 +1,6 @@
 # 07: Validate packaged durability, latency, and audio isolation on three OSes
 
-**What to build:** Validate the final packaged storage path on Windows, macOS, and Linux, including restart and failure recovery with representative large racks. Measure startup and save latency, verify journal and backup behavior, and confirm database worker failures do not interrupt engine control or audio. Record platform-specific evidence and any rollout gate failures.
+**What to build:** Validate the final packaged storage path on Windows, macOS, and Linux, including restart and failure recovery with representative racks and Mixtapes. Verify ordered duplicate entry identities, covers, and resume survive migration, backup, restore, and rollback; measure startup and save latency, verify journal behavior, and confirm database worker failures do not interrupt engine control or audio. Record platform-specific evidence and any rollout gate failures.
 
 **Blocked by:** 04 Import legacy data with verified backup and crash-safe cutover; 05 Connect rack, settings, and session with atomic checkpoints and clear; 06 Add current-data export, explicit rollback, and recovery guide
 

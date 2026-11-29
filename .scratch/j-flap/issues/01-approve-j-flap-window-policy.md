@@ -1,5 +1,7 @@
 # 01: Approve J-Flap window policy
 
+Status: done (verified in code 2026-11-29)
+
 **What to build:** Define the J-Flap as a self-resizing frameless side window docked flush to the album window's right edge, with page sizing that scales down when three pages exceed available screen width. Resolve shade, album hide/close, startup/reset, tear-off, locked resizing and insufficient-screen-space behavior. The design reference is `.scratch/j-flap/mockups/v2/option-a-final.html` (#state=closed, #state=empty, #state=p3); list every amended rule in docs/WINDOWS.md and record the approved policy in docs/DECISIONS.md.
 
 **Blocked by:** None (can start immediately)

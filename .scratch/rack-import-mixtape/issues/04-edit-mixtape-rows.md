@@ -1,12 +1,13 @@
 # 04: Edit a Mixtape's rows in the playlist window
 
-**What to build:** With a Mixtape loaded, the user edits its list in the playlist window only: drag rows to reorder, remove a row with a row action. The rack's hover preview stays read-only. Changes save immediately and show live. The same file may appear more than once (each entry is its own row; removal acts on one row). Rows always show the track's artist, because a Mixtape mixes sources. A track whose file is missing stays in the list as a greyed row (path in its tooltip), is skipped on play, and works again if the file returns.
+
+**What to build:** With a Mixtape loaded, the user edits its list in the playlist window only: drag rows to reorder and remove a row with a row action. Persist a stable identity per entry occurrence, so duplicate paths remain distinguishable through reorder, removal, playback, and session restore; path alone must not identify the playing row. The rack's hover preview stays read-only. Changes save immediately and show live. Rows always show the track's artist, because a Mixtape mixes sources. A missing file stays greyed, is skipped on play, and works again if it returns.
 
 **Blocked by:** 02: Mixtapes exist, show as a spine and play like an album
 
 **Status:** ready-for-agent
 
-- [ ] Removing a row removes only that entry, even when the file appears twice; the audio file on disk is untouched.
+- [ ] Removing or reordering one duplicate occurrence targets only its stable entry identity; current playback and restored selection track that occurrence, and the audio file is untouched.
 - [ ] Dragging rows (or move up/down controls) reorders; the new order is what plays and what is saved.
 - [ ] Edits persist across restarts and update the playlist window live. If the playing track is removed, playback moves to the next track, or Stopped if it was last, without crashing.
 - [ ] Removing the last row leaves an empty Mixtape with a readable empty state that does not play.
