@@ -3,7 +3,7 @@
 .pl-row-wrap > .pl-row { flex: 1; min-width: 0; }
 .pl-row-wrap[draggable="true"] { cursor: grab; }
 .pl-row.missing { color: #817c76; opacity: 0.65; cursor: default; }
-.pl-mixtape-remove { flex: none; align-self: center; width: 24px; height: 24px; padding: 0; border: 1px solid #b2a89b; border-radius: 4px; background: #f2efe8; color: #733638; font: inherit; line-height: 1; cursor: pointer; }
+.pl-mixtape-remove { flex: none; align-self: center; width: 24px; height: 24px; padding: 0; border: 1px solid #8b7163; border-radius: 4px; background: #f2efe8; color: #63282b; font: inherit; font-size: 24px; font-weight: 650; line-height: 1; cursor: pointer; }
 .pl-mixtape-remove:hover { background: #e1d9cc; }
 .pl-mixtape-remove:focus-visible { outline: 2px solid #733638; outline-offset: -2px; }
 .pl-mixtape-add { flex: none; align-self: center; width: 24px; height: 24px; margin: 0 2px; padding: 0; border: 1px solid #b2a89b; border-radius: 4px; background: #f2efe8; color: #40362c; font: inherit; font-size: 18px; line-height: 1; cursor: pointer; }
@@ -35,4 +35,16 @@
 .pl-row.selected { background: rgba(0, 0, 0, 0.1); border-radius: 3px; }
 .pl-row.current { color: #733638; }
 .pl-row:focus-visible { outline: 1px solid rgba(0, 0, 0, 0.4); }
+/* Title/duration get the full first line; editing controls share only the artist line.
+   46 design px at the fixed 0.55 chrome scale gives a 25.3px screen hit area. */
+.pl-row-wrap.mixtape { position: relative; }
+.mixtape .pl-name { display: flex; flex-direction: column; }
+.mixtape .pl-text, .mixtape .pl-artist { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mixtape .pl-artist { font-size: 0.85em; opacity: 0.8; }
+.mixtape.editable .pl-artist { padding-right: 100px; }
+.mixtape .pl-mixtape-remove, .mixtape .pl-mixtape-add { position: absolute; bottom: 1px; width: 46px; height: 46px; box-sizing: border-box; margin: 0; font-size: 36px; }
+.mixtape .pl-mixtape-add { right: 2px; }
+.mixtape .pl-mixtape-remove { right: 52px; }
+.mixtape .pl-mixtape-remove:hover, .mixtape .pl-mixtape-add:hover { border-color: #63282b; }
+.pl-row-announcement { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .pl-name.marquee .pl-text { animation: none; } }

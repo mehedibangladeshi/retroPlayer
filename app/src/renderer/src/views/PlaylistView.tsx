@@ -15,6 +15,7 @@ import { nineSlice } from './stretchFit'
 import { useChromeFit } from './chromeFit'
 import { FREE_MIN_COMP } from '@shared/freeMin'
 import type { MixtapeRowEdit } from '@shared/api'
+import { missingRecheckInterval } from './trackRowName'
 import './PlaylistView.css'
 
 const urls = import.meta.glob<string>('@assets/playlist/*.png', { query: '?url', import: 'default', eager: true })
@@ -42,17 +43,41 @@ export default function PlaylistView() {
   useEffect(() => {
     if (!mixtape || !album) return
     let live = true
-    const refresh = (): void => { void window.retro.mixtapeMissingPaths(album.dir).then(paths => { if (live) setMissingPaths(paths) }).catch(() => { if (live) setEditError('Could not check Mixtape files') }) }
+    let checking = false
+    let timer: ReturnType<typeof setInterval> | undefined
+    const refresh = (): void => {
+      if (checking) return
+      checking = true
+      void window.retro.mixtapeMissingPaths(album.dir)
+        .then(paths => { if (live) setMissingPaths(paths) })
+        .catch(() => { if (live) setEditError('Could not check Mixtape files') })
+        .finally(() => { checking = false })
+    }
+    const schedule = (): void => {
+      clearInterval(timer)
+      const interval = missingRecheckInterval(mixtape, document.visibilityState)
+      if (interval !== null) {
+        refresh()
+        timer = setInterval(refresh, interval)
+      }
+    }
     refresh()
+    schedule()
     window.addEventListener('focus', refresh)
-    return () => { live = false; window.removeEventListener('focus', refresh) }
+    document.addEventListener('visibilitychange', schedule)
+    return () => {
+      live = false
+      clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', schedule)
+    }
   }, [album, mixtape])
-  const editRows = async (edit: MixtapeRowEdit): Promise<void> => {
-    if (!album || !mixtape || editing.current) return
+  const editRows = async (edit: MixtapeRowEdit): Promise<boolean> => {
+    if (!album || !mixtape || editing.current) return false
     editing.current = true
     setEditError(null)
-    try { await window.retro.mixtapeEditRows(album.dir, edit) }
-    catch (err) { setEditError(err instanceof Error ? err.message : 'Could not edit Mixtape') }
+    try { await window.retro.mixtapeEditRows(album.dir, edit); return true }
+    catch (err) { setEditError(err instanceof Error ? err.message : 'Could not edit Mixtape'); return false }
     finally { editing.current = false }
   }
   const playRow = (i: number): void => {
@@ -166,7 +191,8 @@ export default function PlaylistView() {
               rowFont={text.row}
               padLeft={P.ROW.x - P.TEXT_AREA.x}
               missingPaths={mixtape ? missingPaths : []}
-              onEdit={mixtape ? edit => void editRows(edit) : undefined}
+              onEdit={mixtape ? editRows : undefined}
+              allowAdd
               onRowClick={(e, i) => {
                 setSel({ album, i })
                 // detail is 0 for a keyboard-fired click; Enter is handled by the keydown listener.
