@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { isCassetteDesign, randomDesign, type CassetteDesign } from '@shared/cassettes'
 import { albumEditCustom, type AlbumCustom } from '@shared/rack'
 import type { Album } from '@shared/protocol'
-import { EDIT_SECTIONS, type AlbumEditState } from '@shared/api'
+import { BLANK_ALBUM_TITLE, EDIT_SECTIONS, type AlbumEditState } from '@shared/api'
 import type { RackEntry } from './rack'
 import type { Rect } from './dock'
 import { plainTitle } from '@shared/titleMarkup'
@@ -39,6 +39,11 @@ export function planSave(v: unknown, entries: RackEntry[], pending: PendingCover
   const entry = typeof o.dir === 'string' ? entries.find((e) => e.dir === o.dir) : undefined
   if (!entry) throw new Error('album not in the rack')
   if (!isCassetteDesign(o.design)) throw new Error('invalid cassette design')
+  // Validate before the customization parser drops empty strings as absent overrides.
+  if (o.custom && typeof o.custom === 'object' && 'text' in o.custom &&
+    typeof o.custom.text === 'string' && !plainTitle(o.custom.text.trim().slice(0, 200)).trim()) {
+    throw new Error(BLANK_ALBUM_TITLE)
+  }
   const custom = albumEditCustom(parseAlbumCustom(o.custom) ?? {})
   const metadata = entry.kind === 'mixtape' && custom.text ? { name: plainTitle(custom.text).trim() } : {}
   delete custom.cover // never from the renderer

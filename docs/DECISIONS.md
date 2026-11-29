@@ -889,3 +889,13 @@ Keep missing files as grey rows with their full path in a tooltip, rechecking on
 Validation: Red-first node:test coverage for row move/remove, duplicates, invalid indexes, persisted restart order, missing/returning files, atomic-save failure, audio-file preservation, playback retention/advance/stop, duplicate-current-path retention, missing successors, empty-list playback guards, stored-row metadata overlays and playlist-only control wiring. pnpm typecheck, pnpm lint and pnpm test pass, including dragRegions. Build, live audio and CDP checks are assigned to the separate verifier; no commit was made.
 
 2026-11-29 Mixtape title and cover (ticket 07): a Mixtape's name and cover reference persist in mixtapes.json (covers as validated content-addressed filenames). While a Mixtape plays, main overlays the Mixtape's name and cover on the metadata the player, spine and J-Flap show, because the engine reports none for a loadPaths playlist. Lyrics and J-Flap pages keep following the playing track's own source album. Edit album on a Mixtape edits its name and spine style; folder-only fields are hidden.
+
+## 2026-11-29 — Reject blank Edit album names (task 1.3)
+
+Decision: Save refuses whitespace-only or markup-only titles for both folders and Mixtapes with the shared message `Title cannot be blank.` The renderer uses the existing inline `.ed-error` alert without sending a save; main also rejects explicit blank titles before the customization parser can discard them. The preview may keep its default-title fallback. No data is saved for an invalid title.
+
+## 2026-11-29 — Kind-driven Edit album fields (task 1.3)
+
+Decision: Use the existing shared `AlbumEditState.kind` flag, supplied by main, to show Mixtape name, cover and spine styling only. The current form has no file or artist controls; cassette design is the sole folder-only field and its tab/panel are omitted for Mixtapes. Tab keyboard navigation and requested sections use the same available section set, falling back to Cover when necessary. Folder fields remain unchanged.
+
+Validation: New pure form/save-planning tests and dialog wiring checks failed before implementation and pass afterward. `pnpm typecheck`, `pnpm lint` and `pnpm test` pass. Live app/CDP verification is assigned to the verifier; no dependencies, window rules or commits changed.

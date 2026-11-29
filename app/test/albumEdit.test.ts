@@ -36,6 +36,16 @@ test('coverName: first 32 hex of the sha256 of the bytes, .jpg', () => {
   assert.match(name, /^[a-f0-9]{32}\.jpg$/)
 })
 
+test('planSave rejects explicit blank titles before parsing for folders and Mixtapes', () => {
+  for (const kind of [undefined, 'mixtape'] as const) {
+    const target = entry({ ...(kind ? { kind } : {}), custom: { text: 'Old' } })
+    for (const text of ['', ' \t ', '<b></b>', ' <i> </i><br> ']) {
+      assert.throws(() => planSave({ dir: target.dir, design: 'red', custom: { text } }, [target], null, parseAlbumCustom, target.dir), { message: 'Title cannot be blank.' })
+      assert.equal(target.custom?.text, 'Old')
+    }
+  }
+})
+
 test('planSave: a renderer-supplied custom.cover is ignored; the entry keeps its own cover when no token is sent', () => {
   const entries = [entry({ custom: { cover: 'aaaaaaaa.jpg' } })]
   const p = planSave({ dir: '/m/a', design: 'red', custom: { cover: 'bbbbbbbb.jpg', text: ' Hi ' } }, entries, null, parseAlbumCustom, '/m/a')

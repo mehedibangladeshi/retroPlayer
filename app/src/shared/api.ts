@@ -7,6 +7,7 @@ export const parseVisualizerMode = (v: unknown): VisualizerMode | undefined => (
 // Shared by main and the renderer's edit-section navigation.
 export const EDIT_SECTIONS = ['cover', 'colours', 'title', 'cassette'] as const
 export type EditSection = typeof EDIT_SECTIONS[number]
+export const BLANK_ALBUM_TITLE = 'Title cannot be blank.'
 /** The Album Edit dialog's target. cover is the saved custom cover if set, else the folder's; defaultCover is the folder's. */
 export interface AlbumEditState { dir: string; defaultText: string; cover: string | null; defaultCover: string | null; design: CassetteDesign | null; custom: AlbumCustom; section?: EditSection; kind?: 'mixtape' }
 /** custom.cover is ignored by main: a new cover is named only through coverToken (from pickAlbumCover). */

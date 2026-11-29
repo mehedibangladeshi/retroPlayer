@@ -1,4 +1,5 @@
 import type { AlbumEditSave, AlbumEditState } from '../../../shared/api'
+import { BLANK_ALBUM_TITLE, EDIT_SECTIONS, type EditSection } from '@shared/api'
 import type { CassetteDesign } from '../../../shared/cassettes'
 import type { SpineStyle } from '@shared/spineStyle'
 import { plainTitle } from '@shared/titleMarkup'
@@ -63,9 +64,14 @@ export function pickBorderColor(form: EditForm, hex: string | null): EditForm {
 /** Match main's rejection of titles that contain markup but no visible text. */
 export const effectiveTitle = (text: string, defaultText: string): string => plainTitle(text).trim() ? text.trim() : defaultText
 
+/** Mixtapes edit their name, cover and spine, without the folder cassette-design field. */
+export const sectionsFor = (state: Pick<AlbumEditState, 'kind'>): readonly EditSection[] =>
+  state.kind === 'mixtape' ? EDIT_SECTIONS.filter((section) => section !== 'cassette') : EDIT_SECTIONS
+
 /** Never includes custom.cover: a new cover goes only as coverToken. */
 export function toSave(s: AlbumEditState, f: EditForm): AlbumEditSave {
-  const text = effectiveTitle(f.text, s.defaultText).trim()
+  const text = f.text.trim().slice(0, 200)
+  if (!plainTitle(text).trim()) throw new Error(BLANK_ALBUM_TITLE)
   const custom: AlbumEditSave['custom'] = { spineOffset: f.spineOffset }
   if (f.spineMode === 'solid') custom.spineColor = f.spineColor.toLowerCase()
   if (f.ink) custom.ink = f.ink.toLowerCase()
