@@ -12,6 +12,8 @@ export interface AlbumEditState { dir: string; defaultText: string; cover: strin
 /** custom.cover is ignored by main: a new cover is named only through coverToken (from pickAlbumCover). */
 export interface AlbumEditSave { dir: string; design: CassetteDesign; custom: AlbumEditCustom; coverToken?: string; clearCover?: boolean }
 export interface RetroApi {
+  pickLyricsFile(): Promise<string | null>
+  saveLyrics(text: string): Promise<void>
   saveJFlapAccent(save: FlapAccentSave): Promise<void>
   editJFlapImage(scope: FlapImageScope): Promise<FlapImagePick | null>
   pickJFlapImage(scope: FlapImageScope): Promise<FlapImageChoice | null>

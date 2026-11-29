@@ -52,6 +52,23 @@ body { background: transparent; overflow: hidden; }
 /* The lyrics are an interactive scroll/select region even under Window lock. */
 .al-stage.locked .al-lyrics { -webkit-app-region: no-drag; }
 
+.al-lyrics-editor { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 12px; padding: 32px 40px 24px; color: #e8e8ec; }
+.al-lyrics-editor label { font-size: 18px; font-weight: 600; }
+.al-lyrics-editor textarea { flex: 1; min-height: 80px; width: 100%; box-sizing: border-box; resize: none; padding: 18px; border: 1px solid #555963; border-radius: 6px; background: #1f2126; color: #e8e8ec; font: 500 18px/1.6 Montserrat, sans-serif; user-select: text; -webkit-user-select: text; caret-color: var(--jf-accent, #42c3e6); scrollbar-width: thin; scrollbar-color: #555963 #1f2126; }
+.al-lyrics-editor textarea::placeholder { color: #a4a8b3; }
+.al-lyrics-editor textarea::selection { background: #43464f; color: #fff; }
+.al-lyrics-counter, .al-lyrics-hint { margin: 0; color: #b6b8c0; font-size: 13px; font-variant-numeric: tabular-nums; }
+.al-lyrics-error { min-height: 18px; margin: 0; font-size: 14px; color: #ffb1a8; overflow-wrap: anywhere; }
+.al-lyrics-actions { display: flex; gap: 12px; align-items: center; }
+.al-lyrics-actions span { flex: 1; }
+.al-lyrics-actions button, .al-lyrics-edit { border: 1px solid #555963; border-radius: 6px; background: #373a41; padding: 12px 20px; color: #e8e8ec; font: 600 15px Montserrat, sans-serif; cursor: pointer; }
+.al-lyrics-actions .al-lyrics-save { background: var(--jf-accent, #42c3e6); color: #15171b; border-color: transparent; }
+.al-lyrics-edit { position: absolute; top: 12px; right: 18px; padding: 8px 14px; }
+.al-lyrics-actions button:hover:not(:disabled), .al-lyrics-edit:hover:not(:disabled) { filter: brightness(1.15); }
+.al-lyrics-actions button:disabled, .al-lyrics-edit:disabled { opacity: .45; cursor: default; }
+.al-lyrics-editor textarea:focus-visible, .al-lyrics-actions button:focus-visible, .al-lyrics-edit:focus-visible { outline: 2px solid var(--jf-accent, #42c3e6); outline-offset: 3px; }
+.al-lyrics-empty .al-lyrics-actions { margin-top: 18px; }
+
 .al-lyrics-sync { position: absolute; inset: 0; overflow-y: auto; padding: 300px 56px; mask-image: linear-gradient(transparent, #000 64px, #000 calc(100% - 64px), transparent); scrollbar-width: thin; scrollbar-color: #43464f transparent; overflow-anchor: none; }
 .al-lyric-line { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 7px 0; font: 600 23px/1.3 Montserrat, sans-serif; color: #8a8d98; white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer; transition: color .3s; }
 .al-lyric-line.past { color: #51545e; }

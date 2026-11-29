@@ -1,5 +1,7 @@
 import { saveFlapAccent } from './jFlapAccent'
 import { imagePickOptions, pickerDir } from './pickerDir'
+import { readLyricsFile } from './lyricsSidecar'
+import { LYRICS_IPC } from '@shared/lyricsFile'
 import { albumAccent, coverColours } from '@shared/jFlapAccent'
 import { centreCrop, flapImages, saveFlapImage, validateFlapImage } from './jFlapImage'
 import { FLAP_IMAGE_NAME } from '@shared/jFlapImage'
@@ -1413,6 +1415,23 @@ if (relaunch) {
     const file = r.canceled ? null : (r.filePaths[0] ?? null)
     if (file) saveSettings({ lastOpenDir: dirname(file) })
     return file
+  })
+  ipcMain.handle(LYRICS_IPC.pick, async (e): Promise<string | null> => {
+    if (!isFrom(album.win, e) || !live(album.win)) throw new Error('Open lyrics from the Album window.')
+    const path = sidecar.currentTrackPath()
+    if (!path) throw new Error('Load a track before importing lyrics.')
+    const result = await dialog.showOpenDialog(album.win, {
+      defaultPath: pickerDir({ albumDir: dirname(path), lastOpenDir: lastOpenDir(), exists: existsSync }),
+      properties: ['openFile'],
+      filters: [{ name: 'Lyrics', extensions: ['lrc', 'txt'] }]
+    })
+    if (result.canceled || !result.filePaths[0]) return null
+    try { return await readLyricsFile(result.filePaths[0]) }
+    catch (error) { throw new Error(`Cannot load lyrics: ${(error as Error).message}`, { cause: error }) }
+  })
+  ipcMain.handle(LYRICS_IPC.save, async (e, text: unknown): Promise<void> => {
+    if (!isFrom(album.win, e)) throw new Error('Save lyrics from the Album window.')
+    await sidecar.saveLyrics(text)
   })
   ipcMain.handle(IPC.openFolderDialog, async (e): Promise<string | null> => {
     const parent = BrowserWindow.fromWebContents(e.sender)

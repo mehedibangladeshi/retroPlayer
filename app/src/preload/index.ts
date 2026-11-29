@@ -2,8 +2,11 @@ import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'ele
 import { IPC, type AlbumEditState, type RetroApi } from '@shared/api'
 import type { Album, EngineEvent } from '@shared/protocol'
 import type { RackState } from '@shared/rack'
+import { LYRICS_IPC } from '@shared/lyricsFile'
 
 const api: RetroApi = {
+  pickLyricsFile: () => ipcRenderer.invoke(LYRICS_IPC.pick),
+  saveLyrics: (text) => ipcRenderer.invoke(LYRICS_IPC.save, text),
   saveJFlapAccent: (save) => ipcRenderer.invoke(IPC.jFlapSaveAccent, save),
   editJFlapImage: (scope) => ipcRenderer.invoke(IPC.jFlapEditImage, scope),
   pickJFlapImage: (scope) => ipcRenderer.invoke(IPC.jFlapPickImage, scope),

@@ -7,6 +7,8 @@ import { SOUNDS } from '@shared/sounds'
 import { LineSplitter, parseEvent } from './ndjson'
 import { lyricsCache } from '@shared/lyrics'
 import { wantsEvent } from './eventFanout'
+import { readLyricsSidecars, saveLyricsSidecar } from './lyricsSidecar'
+import type { LyricsEvent } from '@shared/protocol'
 
 const BACKOFF_MIN_MS = 500
 const BACKOFF_MAX_MS = 8000
@@ -33,6 +35,7 @@ export class Sidecar {
   private backoff = BACKOFF_MIN_MS
   private restartTimer: NodeJS.Timeout | null = null
   private lyrics = lyricsCache()
+  private lyricsRevision = 0
   private lastState: EngineEvent | null = null
 
   private lastPlaylist: EngineEvent | null = null
@@ -58,6 +61,7 @@ export class Sidecar {
       if (Date.now() - startedAt >= STABLE_UPTIME_MS) this.backoff = BACKOFF_MIN_MS
       this.emit({ v: PROTOCOL_VERSION, type: 'error', code: 'engine_crashed', message })
       this.lyrics.clear()
+      this.lyricsRevision++
       this.lastState = null
       // The restarted engine has no album, so tell the windows to drop theirs.
       if (this.lastPlaylist) {
@@ -89,7 +93,10 @@ export class Sidecar {
       for (const line of splitter.push(chunk)) {
         const evt = parseEvent(line)
         if (!evt) continue
-        if (evt.type === 'lyrics' && !this.lyrics.accept(evt)) continue
+        if (evt.type === 'lyrics') {
+          this.receiveLyrics(evt)
+          continue
+        }
         if (evt.type === 'state') this.lastState = evt
         if (evt.type === 'playlist') this.lastPlaylist = evt
         if (evt.type === 'artwork') this.lastArtwork = evt
@@ -125,6 +132,35 @@ export class Sidecar {
     // The engine's fields are integers: round here (TS owns the units); an absolute seek can't go below 0.
     const c = cmd.type === 'seek' ? { ...cmd, positionMs: Math.max(0, Math.round(cmd.positionMs)) } : cmd.type === 'seekRelative' ? { ...cmd, deltaMs: Math.round(cmd.deltaMs) } : cmd
     this.child.stdin.write(JSON.stringify(c) + '\n')
+  }
+
+  currentTrackPath(): string | null {
+    return this.lastState?.type === 'state' ? this.lastState.trackInfo?.path ?? null : null
+  }
+
+  private receiveLyrics(evt: LyricsEvent): void {
+    if (!this.lyrics.accept(evt)) return
+    const revision = ++this.lyricsRevision
+    // Establish the load synchronously. Disk results and embedded tags cannot establish identity.
+    if (evt.lyrics.kind === 'none') this.emit(evt)
+    void readLyricsSidecars(evt.path, evt.lyrics).then(lyrics => {
+      if (revision !== this.lyricsRevision) return
+      const merged = { ...evt, lyrics }
+      if (this.lyrics.accept(merged)) this.emit(merged)
+    }).catch(error => console.warn('[main] cannot read lyrics sidecar', error))
+  }
+
+  async saveLyrics(text: unknown): Promise<void> {
+    const current = this.lyrics.current()
+    const path = this.currentTrackPath()
+    if (!path || current?.path !== path) throw new Error('Wait for the current track to load before saving lyrics.')
+    const lyrics = await saveLyricsSidecar(path, text)
+    const latest = this.lyrics.current()
+    // A save may finish after the song changes. Keep the file, but never publish it as the new song.
+    if (latest?.path !== path || latest.loadId !== current.loadId) return
+    this.lyricsRevision++
+    const updated = { ...current, lyrics }
+    if (this.lyrics.accept(updated)) this.emit(updated)
   }
 
   /** Re-send the cached state and playlist to one window (e.g. after a renderer reload). */
