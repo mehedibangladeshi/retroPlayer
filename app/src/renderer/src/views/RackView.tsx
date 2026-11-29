@@ -88,6 +88,15 @@ export default function RackView() {
   const [opened, setOpened] = useState<string | null>(null) // dir whose panel has had its first hidden frame, so the slide-in can transition
   const [panel, setPanel] = useState<{ dir: string; text: string; left: number; w: number; side: 'right' | 'left' } | null>(null)
   const [tracks, setTracks] = useState<{ dir: string; album: Album } | null>(null)
+  // Mixtape additions from any window refresh the open preview, including duplicate rows.
+  useEffect(() => {
+    if (!previewDir?.startsWith('mixtape:')) return
+    let live = true
+    void window.retro.rackTracks(previewDir).then(album => {
+      if (live && album && previewRef.current === previewDir) setTracks({ dir: previewDir, album })
+    }).catch(() => {})
+    return () => { live = false }
+  }, [rack, previewDir])
   const [selected, setSelected] = useState<{ album: Album; i: number } | null>(null)
   const shelfRef = useRef<HTMLDivElement>(null)
   const [dragging, setDragging] = useState<string | null>(null)

@@ -60,6 +60,8 @@ const api: RetroApi = {
     }
   },
   getRack: () => ipcRenderer.invoke(IPC.rackGet) as Promise<RackState>,
+  getMixtapes: () => ipcRenderer.invoke(IPC.mixtapeList),
+  mixtapeAddTrack: (path, id) => ipcRenderer.invoke(IPC.mixtapeAddTrack, path, id),
   doubleClickMs: () => ipcRenderer.invoke(IPC.doubleClickMs) as Promise<number>,
   onRack: (cb) => {
     const listener = (_e: IpcRendererEvent, s: RackState): void => cb(s)

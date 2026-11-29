@@ -41,6 +41,16 @@ export class MixtapeStore {
     this.save([...this.entries, m])
     return { ...m, paths: [...m.paths] }
   }
+  addTrack(path: string, id: string | null): Mixtape {
+    if (typeof path !== 'string' || !path || path.includes('\0')) throw Error('Invalid Mixtape track')
+    if (id === null) return this.create([path])
+    const target = this.entries.find(m => m.id === id)
+    if (!target) throw Error('Mixtape not found')
+    if (target.paths.length >= MAX_LOAD_PATHS) throw Error('This Mixtape is full')
+    const updated = { ...target, paths: [...target.paths, path] }
+    this.save(this.entries.map(m => m.id === id ? updated : m))
+    return { ...updated, paths: [...updated.paths] }
+  }
   rename(id: string, name: string): void {
     if (!name.trim()) throw Error('A Mixtape needs a name')
     this.save(this.entries.map(m => m.id === id ? { ...m, name: name.trim() } : m))

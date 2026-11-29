@@ -1,4 +1,15 @@
 /* Track rows, shared by the playlist and the rack's tracklist preview. */
+.pl-row-wrap { display: flex; align-items: stretch; min-width: 0; }
+.pl-row-wrap > .pl-row { flex: 1; min-width: 0; }
+.pl-mixtape-add { flex: none; align-self: center; width: 24px; height: 24px; margin: 0 2px; padding: 0; border: 1px solid #b2a89b; border-radius: 4px; background: #f2efe8; color: #40362c; font: inherit; font-size: 18px; line-height: 1; cursor: pointer; }
+.pl-mixtape-add:hover { background: #e1d9cc; }
+.pl-mixtape-add:focus-visible { outline: 2px solid #733638; outline-offset: -2px; }
+.pl-mixtape-menu { position: fixed; z-index: 10000; box-sizing: border-box; width: min(260px, calc(100vw - 8px)); max-height: calc(100vh - 8px); overflow-y: auto; padding: 6px; border: 1px solid #a79a88; border-radius: 6px; background: #f2efe8; color: #211c17; box-shadow: 0 4px 14px #0005; font: inherit; font-size: 13px; line-height: 1.4; }
+.pl-mixtape-heading { padding: 5px 8px; font-weight: 650; }
+.pl-mixtape-menu > button { display: block; width: 100%; border: 0; border-radius: 3px; padding: 7px 8px; background: transparent; color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.pl-mixtape-menu > button:hover, .pl-mixtape-menu > button:focus-visible { outline: none; background: #ded4c4; }
+.pl-mixtape-menu > button[aria-disabled="true"] { opacity: 0.5; cursor: wait; }
+.pl-mixtape-error { padding: 6px 8px; color: #733638; overflow-wrap: anywhere; }
 .pl-rows { position: absolute; box-sizing: border-box; overflow-x: hidden; overflow-y: auto; }
 /* No scrollbar-width/-color here: Chromium then ignores every ::-webkit-scrollbar rule. */
 .pl-rows::-webkit-scrollbar { width: 12px; }

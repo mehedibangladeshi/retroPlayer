@@ -1441,6 +1441,14 @@ if (relaunch) {
   })
   ipcMain.handle(IPC.getLocked, (e) => fromAppWindow(e) && locked)
   ipcMain.handle(IPC.rackGet, (e) => (fromAppWindow(e) ? view(rackFile, nowPlaying) : null))
+  // Row menus use saved Mixtape names and never send audio through the renderer.
+  ipcMain.handle(IPC.mixtapeList, (e) => fromAppWindow(e) ? mixtapeStore.list().map(({ id, name }) => ({ id, name })) : [])
+  ipcMain.handle(IPC.mixtapeAddTrack, (e, path: unknown, id: unknown) => {
+    if (!fromAppWindow(e)) throw Error('Unavailable outside an app window')
+    if (typeof path !== 'string' || (id !== null && typeof id !== 'string')) throw Error('Invalid Mixtape addition')
+    mixtapeStore.addTrack(path, id)
+    setRack(syncMixtapeRack(rackFile, mixtapeStore.list()))
+  })
   const doubleClickMs = readDoubleClickMs()
   ipcMain.handle(IPC.doubleClickMs, (e) => (fromAppWindow(e) ? doubleClickMs : DOUBLE_CLICK_FALLBACK_MS))
   ipcMain.handle(IPC.rackTracks, async (e, arg: unknown) => {
@@ -1724,9 +1732,10 @@ if (relaunch) {
     screen.on('display-removed', onDisplays)
     session = loadSettings().session
     sidecar.start()
-    // A moved or deleted album or file is forgotten rather than reported as an error at every start.
-    if (session && existsSync(session.album ?? session.path)) {
-      const cmds = restoreCommands(session)
+    // Resolve Mixtape ids through the store; missing albums, files and deleted lists are forgotten.
+    const cmds = session ? restoreCommands(session, mixtapeStore.list(), existsSync) : []
+    if (session && cmds.length) {
+      pendingMixtape = cmds[0].type === 'loadPaths' ? session.album : null
       restoreLeft = cmds.length
       for (const c of cmds) sidecar.send(c)
     } else if (session) {
