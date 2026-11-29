@@ -16,8 +16,11 @@ _Avoid_: view, filter
 The read-only tracklist that slides out of a spine on a single click in the rack.
 _Avoid_: popup, peek, details
 
+**Compilation**:
+A folder whose tracks do not all share one artist. Its track rows read "01. Artist – Title".
+
 **Mixtape**:
-A folder whose tracks do not all share one artist. Its track rows read "01. Title", the same as an album's.
+A user-made playlist cassette. The user can have many; each has a name, an ordered list of track files and its own rack spine. It plays like an album, and deleting its spine deletes it.
 
 **Now playing**:
 The album currently in the deck. Its spine is softly lit in the **Rack**.

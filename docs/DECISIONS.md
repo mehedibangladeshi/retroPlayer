@@ -835,3 +835,9 @@ Decision: Wait for repeated paired album/flap readings satisfying the exact expe
 Regression coverage: Deterministic node:test cases first failed on a stable intermediate one-pixel mismatch and failure to reject a persistent mismatch, then passed after readiness gating. Existing settle-helper behavior remains covered.
 
 Validation: `pnpm build`, `pnpm typecheck`, `pnpm lint` and `pnpm test` (598 tests) passed. All nine `scripts/e2e/jflap*.mjs` scripts passed against the built app on Linux/X11 with their throwaway profiles and CDP ports, including the corrected text restart workflow. The spread script passed three further consecutive runs. Windows/macOS were not tested.
+
+## 2026-11-29 — Rename mixed-artist folders to compilations
+
+Decision: The term **Compilation** now means a folder whose tracks do not all share one artist. Its track rows continue to show the artist. The term **Mixtape** now means a user-made playlist cassette, with its own name, ordered track files and rack spine; deleting the spine deletes the Mixtape.
+
+Why: Mixtape now names the playlist cassette, so the older mixed-artist folder meaning needs a distinct name. The existing row behaviour is unchanged.
