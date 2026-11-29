@@ -5,6 +5,7 @@ import { flapHinges, flapVisiblePages } from '@shared/jFlap'
 import type { FlapImagePick, FlapState, TextPage } from '@shared/jFlap'
 import { useJFlap } from '../useJFlap'
 import { pickFlapImage } from '../jFlapImage'
+import { latestSave } from '../latestSave'
 import fontUrl from '../../../../../assets/font/Montserrat/Montserrat-VariableFont_wght.ttf?url'
 import './JFlapView.css'
 
@@ -27,13 +28,13 @@ function AccentPalette({ state }: { state: FlapState }) {
     document.addEventListener('keydown', escape, true)
     return () => { window.removeEventListener('blur', blur); document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape, true) }
   }, [open])
-  const save = async (colour: string | null): Promise<void> => {
-    if (!state.dir || saving) return
+  const [save] = useState(() => latestSave(async (colour: string | null): Promise<void> => {
+    if (!state.dir) return
     setSaving(true)
     try { await window.retro.saveJFlapAccent({ dir: state.dir, revision: state.revision, colour }); setError('') }
     catch (err) { setError(String(err)) }
     finally { setSaving(false) }
-  }
+  }))
   const swatches = (label: string, colours: readonly string[]): React.ReactNode => <>
     <h5>{label}</h5><div className="jf-swatches" role="group" aria-label={label}>{colours.map(colour => <button key={colour} className="jf-swatch" aria-label={`Accent ${colour}`} aria-pressed={accent === colour} style={{ background: colour }} disabled={saving} onClick={() => void save(colour)} />)}</div>
   </>
@@ -43,7 +44,7 @@ function AccentPalette({ state }: { state: FlapState }) {
       {swatches('From cover', state.coverSwatches ?? [])}
       <button className="jf-auto" aria-label="Use automatic cover accent" aria-pressed={!!state.accentAutomatic} disabled={saving} onClick={() => void save(null)}>Automatic from cover</button>
       {swatches('Presets', ACCENT_PRESETS)}
-      <h5>Custom</h5><div className="jf-custom"><input type="color" aria-label="Custom accent colour" value={accent} disabled={saving} onChange={e => void save(e.target.value)} /><span>{accent}</span></div>
+      <h5>Custom</h5><div className="jf-custom"><input type="color" aria-label="Custom accent colour" value={accent} onChange={e => void save(e.target.value)} /><span>{accent}</span></div>
       <p className="jf-palette-note">Saved for this album.</p>
       {error && <p role="alert">{error}</p>}
     </div>}

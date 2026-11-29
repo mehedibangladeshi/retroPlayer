@@ -1,10 +1,17 @@
 import { saveFlapAccent } from './jFlapAccent'
+import { imageDataCache } from './imageDataCache'
+import { sweepImages } from './sweepImages'
+import { writeRack } from './writeRack'
+import { atomicFile } from './atomicFile'
+import { imagePickOptions, pickerDir } from './pickerDir'
+import { readLyricsFile } from './lyricsSidecar'
+import { LYRICS_IPC } from '@shared/lyricsFile'
 import { albumAccent, coverColours } from '@shared/jFlapAccent'
 import { centreCrop, flapImages, saveFlapImage, validateFlapImage } from './jFlapImage'
-import { FLAP_IMAGE_NAME } from '@shared/jFlapImage'
+import { FLAP_IMAGE_NAME, MAX_IMAGE_BYTES, storedImageCrop } from '@shared/jFlapImage'
 import { flapVisiblePages, flapWidthAt } from '@shared/jFlap'
 import { flapBounds, flapGroupNudge, flapSession, saveFlapText } from './jFlap'
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { lockHeightAfterResize } from './resizeEnd'
 import { dirname, join } from 'node:path'
@@ -134,6 +141,7 @@ function sizeFlap(at: Rect, animate = false): void {
   }, 16)
 }
 const flapImageDir = (): string => join(app.getPath('userData'), 'jflap')
+const imageData = imageDataCache()
 const images = flapImages(() => flapState())
 // Only main decodes the effective cover. Cache the bounded sample across position/UI events.
 let accentCover: string | null = null
@@ -169,8 +177,7 @@ function flapState() {
   const swatches = sampleAccent(state.dir !== null && state.dir === nowPlaying ? customCover(state.dir) ?? accentCover : null)
   return { ...state, accent: albumAccent(explicit, swatches), coverSwatches: swatches, accentAutomatic: !explicit, pages: rackFile.entries.find((e) => e.dir === state.dir)?.custom?.pages?.map(page => {
     if (page.type !== 'image') return page
-    let dataUrl: string | null = null
-    try { if (FLAP_IMAGE_NAME.test(page.image)) dataUrl = 'data:image/jpeg;base64,' + readFileSync(join(flapImageDir(), page.image)).toString('base64') } catch { /* Recoverable missing image: renderer offers Replace/Clear. */ }
+    const dataUrl = imageData(flapImageDir(), page.image)
     return { ...page, dataUrl }
   }) ?? [] }
 }
@@ -315,10 +322,12 @@ let pendingMixtape: string | null = null // consumed by the next loadPaths playl
 function rackNotice(message: string): void {
   if (live(rack.win)) rack.win.webContents.send(IPC.rackNotice, message)
 }
-function setRack(f: RackFile): void {
+function setRack(f: RackFile, durable = false): void {
+  const sweep = (): void => sweepImages(f, coversDir(), flapImageDir())
+  if (durable) { writeRack(join(app.getPath('userData'), 'rack.json'), f); sweep() }
+  else saveRack(f, sweep)
   rackFile = f
   targetFlap()
-  saveRack(f)
   pushRack()
 }
 let rackSavedAt = 0
@@ -346,13 +355,7 @@ const customCover = (dir: string | null): string | null => readCover(dir?.starts
   ? mixtapeStore?.list().find(m => m.id === dir)?.cover
   : rackFile.entries.find((e) => e.dir === dir)?.custom?.cover)
 function readCover(name: string | undefined): string | null {
-  if (!name) return null
-  try {
-    return 'data:image/jpeg;base64,' + readFileSync(join(coversDir(), name)).toString('base64')
-  } catch (err) {
-    console.warn('[main] custom cover unreadable', name, err)
-    return null
-  }
+  return imageData(coversDir(), name)
 }
 // The spine of an album as loaded, with its saved customisation (record keeps custom, but the image is rebuilt here).
 const spineOf = (a: Album): ReturnType<typeof makeSpine> => makeSpine(a, rackFile.entries.find((e) => e.dir === a.dir)?.custom, customCover(a.dir) ?? undefined)
@@ -526,15 +529,15 @@ function openAlbumEdit(dir: string, section?: EditSection): void {
   if (devUrl) void w.loadURL(`${devUrl}#edit`)
   else void w.loadFile(join(__dirname, '../renderer/index.html'), { hash: 'edit' })
 }
-const MAX_COVER_BYTES = 50 * 1024 * 1024
+const MAX_COVER_BYTES = MAX_IMAGE_BYTES
 // The native image dialog; the picked file is decoded and scaled to at most 1000 px on its longest side, as JPEG
 // bytes (null when cancelled). Only main ever sees the path. Throws a readable message on an unusable file.
-async function pickCoverImage(parent: BrowserWindow): Promise<Buffer | null> {
-  const r = await dialog.showOpenDialog(parent, { properties: ['openFile'], filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'webp'] }] })
+async function pickCoverImage(parent: BrowserWindow, albumDir: string | null): Promise<Buffer | null> {
+  const r = await dialog.showOpenDialog(parent, imagePickOptions({ albumDir, lastOpenDir: lastOpenDir(), exists: existsSync }))
   const file = r.canceled ? null : (r.filePaths[0] ?? null)
   if (!file) return null
   const st = statSync(file, { throwIfNoEntry: false })
-  if (!st?.isFile() || st.size > MAX_COVER_BYTES) throw new Error('That file is not a usable image (over 50 MB or not a file).')
+  if (!st?.isFile() || st.size > MAX_COVER_BYTES) throw new Error('That file is not a usable image (over 10 MB or not a file).')
   let img = nativeImage.createFromPath(file)
   if (img.isEmpty()) throw new Error('That image could not be read. Use a JPEG or PNG file.')
   const { width, height } = img.getSize()
@@ -545,7 +548,7 @@ async function pickCoverImage(parent: BrowserWindow): Promise<Buffer | null> {
 // The edit dialog's pick: kept in memory under a random token until a save names it.
 async function pickAlbumCover(parent: BrowserWindow): Promise<{ token: string; dataUrl: string } | null> {
   const dir = editDir
-  const jpeg = await pickCoverImage(parent)
+  const jpeg = await pickCoverImage(parent, dir)
   // Retargeted or closed while the dialog was open: this pick belongs to no edit.
   if (!jpeg || editWin !== parent || editDir !== dir) return null
   pendingCover = { token: randomBytes(16).toString('hex'), jpeg }
@@ -564,7 +567,7 @@ async function setAlbumCover(parent: BrowserWindow, clear = false): Promise<{ ok
   if (settingCover || !rackFile.entries.some((e) => e.dir === dir)) return { ok: false }
   settingCover = true
   try {
-    const jpeg = clear ? null : await pickCoverImage(parent)
+    const jpeg = clear ? null : await pickCoverImage(parent, dir)
     const plan = clear ? planClearCover(rackFile.entries, dir) : jpeg && planCoverOnly(rackFile.entries, dir, jpeg) // re-read after the picker
     if (!plan) return { ok: false }
     await applyAlbumEdit(plan)
@@ -588,7 +591,7 @@ async function applyAlbumEdit(plan: SavePlan, revalidate?: () => SavePlan): Prom
   if (revalidate) plan = revalidate()
   if (plan.write) {
     mkdirSync(coversDir(), { recursive: true })
-    writeFileSync(join(coversDir(), plan.write.name), plan.write.jpeg)
+    atomicFile(join(coversDir(), plan.write.name), plan.write.jpeg)
   }
   const entry = rackFile.entries.find((e) => e.dir === plan.dir)
   if (!entry) throw new Error('The album was removed from the rack.')
@@ -600,7 +603,7 @@ async function applyAlbumEdit(plan: SavePlan, revalidate?: () => SavePlan): Prom
     mixtapeStore.editMetadata(plan.dir, { ...(plan.name ? { name: plan.name } : {}), cover: custom.cover ?? null })
     album.title = mixtapeStore.list().find(m => m.id === plan.dir)!.name
   }
-  setRack(editAlbum(rackFile, plan.dir, makeSpine(album, custom, cover ?? undefined), design, custom))
+  setRack(editAlbum(rackFile, plan.dir, makeSpine(album, custom, cover ?? undefined), design, custom), true)
   if (mixtape && sessionAlbum?.dir === plan.dir) {
     sessionAlbum = playingMixtapeAlbum(sessionAlbum, { ...mixtape, name: album.title! }, cover)
     for (const w of allWindows()) replayPlayingAlbum(w)
@@ -1483,6 +1486,23 @@ if (relaunch) {
     if (file) saveSettings({ lastOpenDir: dirname(file) })
     return file
   })
+  ipcMain.handle(LYRICS_IPC.pick, async (e): Promise<string | null> => {
+    if (!isFrom(album.win, e) || !live(album.win)) throw new Error('Open lyrics from the Album window.')
+    const path = sidecar.currentTrackPath()
+    if (!path) throw new Error('Load a track before importing lyrics.')
+    const result = await dialog.showOpenDialog(album.win, {
+      defaultPath: pickerDir({ albumDir: dirname(path), lastOpenDir: lastOpenDir(), exists: existsSync }),
+      properties: ['openFile'],
+      filters: [{ name: 'Lyrics', extensions: ['lrc', 'txt'] }]
+    })
+    if (result.canceled || !result.filePaths[0]) return null
+    try { return await readLyricsFile(result.filePaths[0]) }
+    catch (error) { throw new Error(`Cannot load lyrics: ${(error as Error).message}`, { cause: error }) }
+  })
+  ipcMain.handle(LYRICS_IPC.save, async (e, text: unknown): Promise<void> => {
+    if (!isFrom(album.win, e)) throw new Error('Save lyrics from the Album window.')
+    await sidecar.saveLyrics(text)
+  })
   ipcMain.handle(IPC.openFolderDialog, async (e): Promise<string | null> => {
     const parent = BrowserWindow.fromWebContents(e.sender)
     if (!fromAppWindow(e) || !parent) return null
@@ -1665,11 +1685,12 @@ if (relaunch) {
     const image = nativeImage.createFromBuffer(source)
     if (image.isEmpty()) throw Error('This image is missing. Choose another image.')
     validateFlapImage('source.jpg', source.length, image.getSize())
-    return { source, size: image.getSize(), crop: page.crop, jpeg: image.crop(page.crop).toJPEG(90) }
+    const crop = storedImageCrop(image.getSize(), page.crop)
+    return { source, size: image.getSize(), crop, jpeg: image.crop(crop).toJPEG(90) }
   }))
   ipcMain.handle(IPC.jFlapPickImage, (e, arg: unknown) => images.pick(arg, isFrom(jflap.win, e), async () => {
     if (!live(jflap.win)) return null
-    const r = await dialog.showOpenDialog(jflap.win, { properties: ['openFile'], filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'webp'] }] })
+    const r = await dialog.showOpenDialog(jflap.win, imagePickOptions({ albumDir: nowPlaying, lastOpenDir: lastOpenDir(), exists: existsSync }))
     const file = r.canceled ? null : r.filePaths[0]
     if (!file) return null
     const stat = statSync(file, { throwIfNoEntry: false })
@@ -1695,34 +1716,28 @@ if (relaunch) {
       if (crop.width > 1000) image = image.resize({ width: 1000, height: 1000, quality: 'best' })
       return image.toJPEG(90)
     })
-    const next = saveFlapImage(rackFile, flap.state(), (arg as { index: number }).index, plan.page, (file) => {
+    saveFlapImage(rackFile, flap.state(), (arg as { index: number }).index, plan.page, (file) => {
       mkdirSync(flapImageDir(), { recursive: true })
-      for (const write of plan.writes) writeFileSync(join(flapImageDir(), write.name), write.bytes)
-      // Unlike background rack saves, editor saves must reject on disk failure before publishing state.
-      const path = join(app.getPath('userData'), 'rack.json')
-      writeFileSync(path + '.tmp', JSON.stringify(file))
-      renameSync(path + '.tmp', path)
+      for (const write of plan.writes) atomicFile(join(flapImageDir(), write.name), write.bytes)
+      // Persist exactly once, before publishing or discarding the pending image.
+      setRack(file, true)
     })
     images.discard()
     flap.saved()
-    setRack(next)
     deriveFlap(undefined, true)
     pushFlap()
   })
   ipcMain.handle(IPC.jFlapSaveText, (e, arg: unknown) => {
     const next = saveFlapText(rackFile, flap.state(), isFrom(jflap.win, e), arg)
+    setRack(next, true)
     images.discard()
     flap.saved()
-    setRack(next)
     deriveFlap(undefined, true)
     pushFlap()
   })
   ipcMain.handle(IPC.jFlapSaveAccent, (e, arg: unknown) => {
     const next = saveFlapAccent(rackFile, flap.state(), isFrom(jflap.win, e), arg)
-    const path = join(app.getPath('userData'), 'rack.json')
-    writeFileSync(path + '.tmp', JSON.stringify(next))
-    renameSync(path + '.tmp', path)
-    setRack(next)
+    setRack(next, true)
     pushFlap()
   })
   ipcMain.handle(IPC.jFlapGet, (e) => (isFrom(album.win, e) || isFrom(jflap.win, e) ? flapState() : null))

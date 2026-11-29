@@ -50,3 +50,15 @@ test('a late window establishes the cached identity before replaying plain lyric
   main.clear()
   assert.deepEqual(main.replay(), [])
 })
+
+test('malformed lyrics payloads are ignored without throwing or poisoning the cache', t => {
+  t.mock.method(console, 'error', () => {})
+  const cache = lyricsCache()
+  cache.accept(none(1))
+  for (const lyrics of [null, undefined, [], {}, { kind: 'plain', text: null }, { kind: 'timed', cues: null }, { kind: 'timed', cues: [null] }]) {
+    const malformed = { ...none(2), lyrics } as unknown as LyricsEvent
+    assert.equal(parseEvent(JSON.stringify(malformed)), null)
+    assert.equal(cache.accept(malformed), false)
+    assert.deepEqual(cache.current(), none(1))
+  }
+})

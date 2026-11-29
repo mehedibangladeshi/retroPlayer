@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { pageSlots } from '../src/renderer/src/views/designPager.ts'
+import { readFileSync, readdirSync } from 'node:fs'
+import { pageSlots } from '../src/renderer/src/views/designPagerSlots.ts'
 import { PAGE_SIZE, pageStart } from '../src/renderer/src/views/cassetteDesign.ts'
 import { CASSETTE_DESIGNS } from '../src/shared/cassettes.ts'
 
@@ -45,4 +45,11 @@ test('a short final page keeps empty slots to preserve tile width', () => {
 
 test('an empty design list has four empty slots', () => {
   assert.deepEqual(pageSlots([], 0, PAGE_SIZE), [null, null, null, null])
+})
+
+// Windows resolves these extensionless imports without case sensitivity.
+test('the pager component resolves without a competing TypeScript module on Windows', () => {
+  const files = readdirSync(new URL('../src/renderer/src/views/', import.meta.url))
+  const candidates = files.filter((file) => /^designpager\.tsx?$/i.test(file))
+  assert.deepEqual(candidates, ['DesignPager.tsx'])
 })

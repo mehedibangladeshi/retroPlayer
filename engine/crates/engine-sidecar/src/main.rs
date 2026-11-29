@@ -176,22 +176,35 @@ fn load_track(
     };
     let cover = if r.is_ok() { track_cover(path).or_else(|| album_cover.cloned()) } else { None };
     publish_art(art, cover, send);
-    r?;
-    // Optional probing runs here, never on the decoder/output callback. A metadata
-    // failure leaves the load's none event in place and cannot stop successful audio.
-    let lyrics = catch_unwind(AssertUnwindSafe(|| player_core::lyrics::read_lyrics(path)));
-    match lyrics {
-        Ok(Some(lyrics)) => {
-            let lyrics = match lyrics {
-                player_core::lyrics::Lyrics::Plain(text) => protocol::WireLyrics::Plain { text },
-                player_core::lyrics::Lyrics::Timed(cues) => protocol::WireLyrics::Timed { cues: cues.into_iter().map(|c| protocol::WireLyricCue { position_ms: c.position_ms, text: c.text }).collect() },
-            };
-            send(Event::Lyrics { path: path.to_string_lossy().into_owned(), load_id, lyrics });
+    start_and_probe(
+        || {
+            r?;
+            if play { player.play() } else { Ok(()) }
         },
-        Err(_) => eprintln!("engine-sidecar: optional lyrics metadata failed"),
-        Ok(None) => {}
-    }
-    if play { player.play() } else { Ok(()) }
+        || {
+            // Optional probing runs after starting audio, never on the decoder/output callback.
+            // Tags do not require output hardware; publish them before propagating load errors.
+            let lyrics = catch_unwind(AssertUnwindSafe(|| player_core::lyrics::read_lyrics(path)));
+            match lyrics {
+                Ok(Some(lyrics)) => {
+                    let lyrics = match lyrics {
+                        player_core::lyrics::Lyrics::Plain(text) => protocol::WireLyrics::Plain { text },
+                        player_core::lyrics::Lyrics::Timed(cues) => protocol::WireLyrics::Timed { cues: cues.into_iter().map(|c| protocol::WireLyricCue { position_ms: c.position_ms, text: c.text }).collect() },
+                    };
+                    send(Event::Lyrics { path: path.to_string_lossy().into_owned(), load_id, lyrics });
+                },
+                Err(_) => eprintln!("engine-sidecar: optional lyrics metadata failed"),
+                Ok(None) => {}
+            }
+        },
+    )
+}
+
+/// Even failed loads/starts can have readable tags, but optional probing must never delay play.
+fn start_and_probe(start: impl FnOnce() -> Result<(), PlayerError>, probe: impl FnOnce()) -> Result<(), PlayerError> {
+    let result = start();
+    probe();
+    result
 }
 
 fn invalid_state(msg: &str) -> PlayerError {
@@ -570,6 +583,26 @@ fn main() {
 mod tests {
     use super::*;
     use std::io::Cursor;
+
+    #[test]
+    fn playback_starts_before_optional_lyrics_probe() {
+        let started = std::cell::Cell::new(false);
+        start_and_probe(
+            || { started.set(true); Ok(()) },
+            || assert!(started.get(), "lyrics probing must not delay play"),
+        ).unwrap();
+    }
+
+    #[test]
+    fn failed_play_still_probes_metadata_and_preserves_the_error() {
+        let probed = std::cell::Cell::new(false);
+        let result = start_and_probe(
+            || Err(invalid_state("play failed")),
+            || probed.set(true),
+        );
+        assert!(probed.get());
+        assert_eq!(result.unwrap_err().message, "play failed");
+    }
 
     #[test]
     fn should_advance_only_for_current_generation_and_track() {

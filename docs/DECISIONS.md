@@ -836,6 +836,36 @@ Regression coverage: Deterministic node:test cases first failed on a stable inte
 
 Validation: `pnpm build`, `pnpm typecheck`, `pnpm lint` and `pnpm test` (598 tests) passed. All nine `scripts/e2e/jflap*.mjs` scripts passed against the built app on Linux/X11 with their throwaway profiles and CDP ports, including the corrected text restart workflow. The spread script passed three further consecutive runs. Windows/macOS were not tested.
 
+## 2026-11-29 — Publish lyrics without output hardware and disambiguate pager modules
+
+Decision: Publish optional tagged lyrics after every audio load attempt before propagating its error. Metadata extraction does not require an audio device; `no_output_device` still fails the command without changing playback state. Keep the existing none reset and path/load identity checks. Rename the pure pager helper to `designPagerSlots.ts` so extensionless component imports cannot resolve to a case-insensitive `.ts` sibling on Windows. No dependencies or window rules changed.
+
+Regression coverage: Both existing plain/timed stdio tests reproduced failure without output hardware before the fix, then all stdio tests passed with `ALSA_CONFIG_PATH=/dev/null`. A direct headless protocol check confirmed none → timed lyrics → `no_output_device`, followed by `invalid_state` on play. Drain each plain-load error before testing the next command. A red-first filename regression rejects a competing case-insensitive pager module; existing slot behavior tests cover the renamed helper.
+
+Validation: The requested `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build`, workspace `cargo test`, and all-target `cargo clippy -- -D warnings` all passed on Linux. Existing six device-dependent tests remain ignored. Native Windows execution was not available; the regression checks case-insensitive competing module names. No commit or push was made.
+
+## 2026-11-29 — Start image pickers in the target album directory
+
+Decision: J-Flap and album-cover image dialogs share pure `pickerDir` and `imagePickOptions` helpers. Prefer the existing target album directory, then the existing last-open folder, then leave `defaultPath` undefined for the OS default. Edit Album uses its captured edit target; Cover Art and J-Flap use the playing album. Keep directory selection independent of image filters so a later lyrics-file picker can reuse it. No dependencies or window rules changed.
+
+Regression coverage: Red-first node tests cover album preference, missing/absent album fallback, missing candidates and exact image-dialog options including `defaultPath`. Both main-process image dialog sites pass the tested options directly to `dialog.showOpenDialog`; native dialog interaction is not inspected over CDP.
+
+## 2026-11-29 — Edit Album lyrics through song sidecar files (task 2.2)
+
+Decision: Keep lyrics file access in Electron main through two Album-only typed IPC methods. Save UTF-8 text next to the current song under its basename plus `.lrc` when existing `parseLrc` detects timestamps, otherwise `.txt`. Resolve `.lrc` before `.txt` before embedded tags on every load, and immediately publish saved lyrics through the existing event/cache path. Preserve engine path/load identity and discard asynchronous results superseded by a load or save. No audio tags, protocol messages, dependencies or window rules change.
+
+Safety and UX: Cap file reads and saved text at 256 KiB, strip BOM, reject malformed UTF-8, empty/NUL text and target symlinks. Derive and validate destinations in main; use an exclusive temporary file, sync and atomic rename with cleanup. Replace only the derived same-name sidecar; preserve other sidecars. If an existing `.lrc` would hide a plain-text save, show an error asking the user to retain timestamps. Read-only failures retain the draft and show a readable recovery message. The picker reuses `pickerDir`, returns text only, and saves nothing until Save. Empty lyrics offer Paste lyrics/Load file; Edit opens the same textarea with Save, Cancel, byte/character count and error line. Controls remain non-draggable under Lock.
+
+Validation: Red-first helper/file-system tests cover extension choice, precedence, UTF-8/BOM, byte limits, canonical paths, symlink rejection, replacement and atomic cleanup. The built-app `node scripts/e2e/lyricsedit.mjs` check uses an isolated Linux profile and temporary WAV, exercises paste/save and actual disk contents, reload/later load, edit/cancel, read-only error/retry, locked textarea and file import including BOM/filter/default folder and deferred save. The native picker return is supplied through the main-process inspector; the real handler and file read run normally. Screenshots are retained beside the throwaway profile. Windows/macOS picker interaction is unverified. No commit was made.
+
+Checks: `pnpm typecheck`, `pnpm lint`, `pnpm test` and `pnpm build` passed. `node scripts/e2e/lyricsedit.mjs` passed on Linux/X11; editor screenshot inspected at `/tmp/lyricsedit-PWjHXG/lyrics-editor.png`. The existing `node scripts/e2e/albumlock.mjs` also passed native tab/cover/shade/close clicks and locked group dragging. Cargo checks were unnecessary because no protocol or Rust code changed.
+
+## 2026-11-29 — Apply ponytail FIX-NOW findings (task 3.1)
+
+Decision: Serialize/coalesce accent saves; cache hashed JPEG data URLs (32 entries, checking existence to retain missing-image recovery); sweep unreferenced cover/page/source JPEGs after successful rack writes. Use one throwing rack writer and atomic image replacement. Apply a 10 MiB pre-decode stop-gap, validate stored crops against decoded dimensions, start playback before optional lyrics probing, require absolute renderer paths and bounded safe integers (indexes below 1,000,000; seeks within one day), discard malformed events and lines over 16 MiB, and yield after each 50 import scans. Keep one lyrics resize observer, extend release ordinals beyond 20, and remove the confirmed unused hook/exports. No dependencies, protocol messages or window rules changed.
+
+Validation: Each finding started with a failing node/Rust regression. Typecheck, lint, JS tests (including albumLock/dragRegions), workspace cargo tests, all-target clippy with denied warnings, and build passed. All eight baseline-passing CDP scripts passed after rebuilding; synced centering passed on isolated retry. Baseline failures left unchanged: jflap-text restart timeout and jflap-lyrics's outdated empty-state hint. One Rust album stdio timeout passed on retry; nine hardware-dependent tests remain ignored. Linux/X11 only; no commits or hook bypass.
+
 ## 2026-11-29 — Rename mixed-artist folders to compilations
 
 Decision: The term **Compilation** now means a folder whose tracks do not all share one artist. Its track rows continue to show the artist. The term **Mixtape** now means a user-made playlist cassette, with its own name, ordered track files and rack spine; deleting the spine deletes the Mixtape.

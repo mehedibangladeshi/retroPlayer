@@ -17,6 +17,8 @@ export const MIXTAPE_EDIT_IPC = { mixtapeEditRows: 'mixtape:editRows', mixtapeMi
 export interface RetroApi {
   mixtapeEditRows(id: string, edit: MixtapeRowEdit): Promise<void>
   mixtapeMissingPaths(id: string): Promise<string[]>
+  pickLyricsFile(): Promise<string | null>
+  saveLyrics(text: string): Promise<void>
   saveJFlapAccent(save: FlapAccentSave): Promise<void>
   editJFlapImage(scope: FlapImageScope): Promise<FlapImagePick | null>
   pickJFlapImage(scope: FlapImageScope): Promise<FlapImageChoice | null>

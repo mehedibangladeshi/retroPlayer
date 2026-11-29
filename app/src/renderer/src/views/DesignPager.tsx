@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
 import { PAGE_SIZE, pageStart, stepOne, stepPage, wheelDir } from './cassetteDesign'
-import { pageSlots } from './designPager'
+import { pageSlots } from './designPagerSlots'
 import './DesignPager.css'
 
 export interface DesignPagerProps {
