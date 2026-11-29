@@ -164,6 +164,8 @@ through `useLocked()`.
    locked returns to its dock spot.
 8. The empty areas of the album and power windows become drag surfaces only while locked: the body gets the `.locked`
    class and `-webkit-app-region: drag`, and every button is `no-drag`. Rack and playlist content never drags.
+   Album implements its body surface with a childless `::before` layer, before the controls. Putting `drag` on the body
+   itself lets later artwork and edges inherit it and overwrite the controls' `no-drag` regions in Chromium.
    `app/test/dragRegions.test.ts` enforces this.
 
 Limitation: on macOS no move events arrive during a drag, so the group follows at the drop. Group resize applies at

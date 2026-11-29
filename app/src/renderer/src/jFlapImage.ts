@@ -1,9 +1,11 @@
 import type { FlapImagePick, FlapImageScope } from '@shared/jFlap'
+import { validateImageBytes } from '@shared/jFlapImage'
 
 /** Chromium supplies WebP decoding when nativeImage cannot. Main still validates and creates saved assets. */
 export async function pickFlapImage(scope: FlapImageScope): Promise<FlapImagePick | null> {
   const pick = await window.retro.pickJFlapImage(scope)
   if (!pick || !('webp' in pick)) return pick
+  validateImageBytes(pick.webp.length)
   const bitmap = await createImageBitmap(new Blob([new Uint8Array(pick.webp)], { type: 'image/webp' }))
   try {
     if (bitmap.width < 1 || bitmap.height < 1 || bitmap.width > 10000 || bitmap.height > 10000) throw new Error('That image is invalid or too large (maximum 10000 pixels per side).')

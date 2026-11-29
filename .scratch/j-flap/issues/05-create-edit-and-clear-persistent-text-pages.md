@@ -1,5 +1,7 @@
 # 05: Create, edit and clear persistent text pages
 
+Status: done (verified in code 2026-11-29)
+
 **What to build:** Let a user create, edit and clear persistent text pages for an album, with hover/focus tools, inline Clear/Keep and the approved title-only, description-only and combined layouts. Follow `.scratch/j-flap/mockups/v2/option-a-final.html` (#state=text-editor, #state=text-title-only, #state=text-desc-only).
 
 **Blocked by:** 04 Replace tabs and open one empty J-Flap

@@ -69,3 +69,26 @@ fn non_audio_file_is_unsupported() {
     let e = Decoder::open(&p).err().unwrap();
     assert_eq!(e.code, ErrorCode::UnsupportedFormat);
 }
+
+/// A FIFO (or a file swapped for one) must not hang a load: a blocking open waits for a writer.
+#[cfg(unix)]
+#[test]
+fn fifo_is_rejected_without_blocking() {
+    use std::time::Duration;
+    let fifo = std::env::temp_dir().join(format!("decode_fifo_{}.wav", std::process::id()));
+    let _ = std::fs::remove_file(&fifo);
+    assert!(std::process::Command::new("mkfifo").arg(&fifo).status().unwrap().success());
+    let (tx, rx) = std::sync::mpsc::channel();
+    let f = fifo.clone();
+    std::thread::spawn(move || {
+        let decode = Decoder::open(&f).err().map(|e| e.code);
+        let sound = player_core::Sound::open(&f).err().map(|e| e.code);
+        let lyrics = player_core::lyrics::read_lyrics(&f);
+        let _ = tx.send((decode, sound, lyrics));
+    });
+    let (decode, sound, lyrics) = rx.recv_timeout(Duration::from_secs(5)).expect("opening a FIFO blocked");
+    std::fs::remove_file(&fifo).unwrap();
+    assert_eq!(decode, Some(ErrorCode::UnsupportedFormat));
+    assert_eq!(sound, Some(ErrorCode::UnsupportedFormat));
+    assert_eq!(lyrics, None);
+}

@@ -5,11 +5,11 @@ import { SPINE_ASPECT } from '@shared/rack'
 import type { SpineStyle } from '@shared/spineStyle'
 import { hexRgb, inkFor } from '@shared/spineColor'
 import { cassetteFiles } from './cassetteDesign'
-import { effectiveTitle, initialForm, offsetFromDrag, pickCover, pickSpineColor, pickInk, pickBorderWidth, pickBorderColor, resetForm, toSave, type EditForm } from './editForm'
+import { effectiveTitle, initialForm, offsetFromDrag, pickCover, pickSpineColor, pickInk, pickBorderWidth, pickBorderColor, resetForm, sectionsFor, toSave, type EditForm } from './editForm'
 import Dropdown from './Dropdown'
 import DesignPager from './DesignPager'
 import { EditPreview } from './EditPreview'
-import { EDIT_SECTIONS, type EditSection, sectionOf, stepSection } from './editSections'
+import { type EditSection, sectionOf } from './editSections'
 import { customInkSeed, previewColors } from './previewColors'
 import fontUrl from '@assets/playlist/fonts/Montserrat-VariableFont_wght.ttf?url'
 import './RackView.css'
@@ -34,7 +34,8 @@ export default function EditView() {
   useEffect(() => {
     const apply = (s: AlbumEditState | null): void => {
       if (!s) return
-      setSection(sectionOf(s))
+      const requested = sectionOf(s)
+      setSection(sectionsFor(s).includes(requested) ? requested : 'cover')
       setState(s); setForm(() => initialForm(s)); setPicked(null); setError('')
     }
     let pushed = false // a retarget push is newer than the initial fetch
@@ -46,6 +47,7 @@ export default function EditView() {
   }, [])
 
   if (!state || !form) return <div className="ed" />
+  const sections = sectionsFor(state)
   const set = (p: Partial<EditForm>): void => setForm((f) => f ? { ...f, ...p } : f)
   const setStyle = (patch: SpineStyle | ((style: SpineStyle) => SpineStyle)): void => setForm((f) => {
     if (!f) return f
@@ -89,7 +91,7 @@ export default function EditView() {
 
       <div className="ed-body">
         <div className="ed-sidebar" role="tablist" aria-label="Edit album sections" aria-orientation="vertical">
-          {EDIT_SECTIONS.map((item) => (
+          {sections.map((item) => (
             <button
               key={item}
               id={`ed-tab-${item}`}
@@ -103,11 +105,11 @@ export default function EditView() {
               onKeyDown={(e) => {
                 if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
                 e.preventDefault()
-                const next = stepSection(item, e.key === 'ArrowDown' ? 1 : -1)
+                const next = sections[(sections.indexOf(item) + (e.key === 'ArrowDown' ? 1 : -1) + sections.length) % sections.length]
                 setSection(next)
                 document.getElementById(`ed-tab-${next}`)?.focus()
               }}
-            >{SECTION_LABELS[item]}</button>
+            >{state.kind === 'mixtape' && item === 'title' ? 'Name' : SECTION_LABELS[item]}</button>
           ))}
         </div>
         <div className="ed-pane">
@@ -164,9 +166,9 @@ export default function EditView() {
               </div>
             </section>
             <section role="tabpanel" id="ed-panel-title" aria-labelledby="ed-tab-title" hidden={section !== 'title'}>
-              <h2>Title text</h2>
+              <h2>{state.kind === 'mixtape' ? 'Name' : 'Title text'}</h2>
               <label className="ed-row">
-                <span>Title</span>
+                <span>{state.kind === 'mixtape' ? 'Name' : 'Title'}</span>
                 <input className="ed-text" type="text" maxLength={200} placeholder={state.defaultText} value={form.text} onChange={(e) => set({ text: e.target.value })} />
               </label>
               <div className="ed-hint">Tip: &lt;b&gt;, &lt;i&gt;, &lt;u&gt;, &lt;span style="color:#f00"&gt; work in the title.</div>
@@ -185,7 +187,7 @@ export default function EditView() {
                 <Dropdown label="Size" value={form.spineStyle?.size ?? 'medium'} options={[{ value: 'small', label: 'S' }, { value: 'medium', label: 'M' }, { value: 'large', label: 'L' }]} onChange={(size) => setStyle({ size })} />
               </div>
             </section>
-            <section role="tabpanel" id="ed-panel-cassette" aria-labelledby="ed-tab-cassette" hidden={section !== 'cassette'}>
+            {sections.includes('cassette') && <section role="tabpanel" id="ed-panel-cassette" aria-labelledby="ed-tab-cassette" hidden={section !== 'cassette'}>
               <h2>Cassette design</h2>
               <DesignPager
                 designs={[...CASSETTE_DESIGNS]}
@@ -200,7 +202,7 @@ export default function EditView() {
                   )
                 }}
               />
-            </section>
+            </section>}
           </fieldset>
           {error && <div className="ed-error" role="alert">{error}</div>}
         </div>

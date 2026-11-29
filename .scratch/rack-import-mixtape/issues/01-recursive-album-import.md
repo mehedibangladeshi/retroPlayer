@@ -1,16 +1,18 @@
 # 01: Recursive album import
 
-**What to build:** The user imports one folder (via the rack "+" button, an OS folder drop on the rack, or the player drop) that can hold many folders nested to any depth. Every album inside it gets a spine in the rack. Rule: an album is a folder that directly contains 2 or more audio files. Today import is non-recursive (`importAlbumToRack()` -> `rackAdd` -> engine `scanAlbum`; engine `dir_names` in `engine/crates/player-core/src/album.rs` lists only direct files). Rack identity stays the album directory.
+
+**What to build:** Keep bounded recursive folder import and its existing async main-process implementation. Preserve the album rule (folder directly containing 2+ audio files), album-directory identity, skipped/countable singles, and result feedback. This ticket tracks the specified Rust walker and Rust filesystem tests if that architecture is still required; do not replace current behavior without confirming constraints.
 
 **Blocked by:** None (can start immediately)
 
 **Status:** ready-for-agent
 
 - [ ] Importing a parent folder containing albums at depth 1, 2 and 4 adds one spine per album folder (>= 2 audio files); the parent itself gets a spine only if it directly holds >= 2 audio files.
-- [ ] Folders with 0 or 1 audio file produce no spine in this ticket (singles are handled in ticket 05); no error is shown for them.
-- [ ] Re-importing the same tree does not create duplicate spines (identity = album dir).
-- [ ] Symlink loops are detected and do not hang or recurse forever; very deep trees are bounded by a documented depth cap.
-- [ ] A large tree (hundreds of folders) does not freeze the UI: the walk runs in the engine/main off the renderer thread, shows progress or is capped with a readable message when the cap is hit.
+- [ ] Folders with 0 or 1 audio file produce no spine and no error; loose single files are counted as "singles skipped".
+- [ ] The walk goes at most 8 folder levels below the chosen folder; hitting the cap shows a readable message. Symlinked folders are skipped, so loops cannot hang the walk.
+- [ ] Re-importing the same tree creates no duplicate spines (identity = album folder).
 - [ ] Unreadable folders are skipped with a readable message; the rest of the import continues.
-- [ ] Tests written first (repo TDD rule, AGENTS.md rule 8): Rust tests on a temp-dir tree (nested, loop, cap, mixed), plus node:test for the main/renderer wiring.
-- [ ] Docs updated: `docs/PROTOCOL.md` first, then `engine/crates/engine-sidecar/src/protocol.rs` and `app/src/shared/protocol.ts` together; `docs/DECISIONS.md` records the album rule, depth cap and symlink policy; `CONTEXT.md` album definition updated.
+- [ ] A large tree (hundreds of folders) does not freeze the UI: the current async main-process walk remains responsive.
+- [ ] The result message ("N albums added, M singles skipped") shows in the rack header after import.
+- [ ] Tests written first: node:test covers temp-directory traversal (nested, symlink, cap, mixed, unreadable), pure result/message logic, and import wiring; record the architecture deviation from the originally specified Rust walker/tests.
+- [ ] Docs updated: `docs/PROTOCOL.md` first, then the Rust and TypeScript protocol types together; `docs/DECISIONS.md` records the album rule, depth cap 8, symlink policy and that singles are skipped; the glossary album entry is updated.

@@ -40,7 +40,7 @@ export class AlbumArtwork {
   }
 
   private select(fallback: string | null): Artwork {
-    this.event = { v: 1, type: 'artwork', cover: this.lookup(this.dir) ?? fallback }
+    this.event = { v: 1, type: 'artwork', cover: this.lookup(this.dir) ?? (this.dir?.startsWith('mixtape:') ? null : fallback) }
     return this.event
   }
 }

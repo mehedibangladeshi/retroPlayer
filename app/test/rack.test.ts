@@ -62,6 +62,7 @@ test('makeSpine: fallback colour ignores title markup and preserves the raw titl
       if (context.parentURL === new URL('../src/main/rackStore.ts', import.meta.url).href) {
         if (specifier === 'electron') return { url: 'data:text/javascript,export const app = {}; export const nativeImage = {}', shortCircuit: true }
         if (specifier === './rack') return nextResolve(new URL('../src/main/rack.ts', import.meta.url).href, context)
+        if (specifier === './writeRack') return nextResolve(new URL('../src/main/writeRack.ts', import.meta.url).href, context)
       }
       return nextResolve(specifier, context)
     }

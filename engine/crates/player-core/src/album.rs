@@ -1,6 +1,7 @@
 //! Album folder scanning (tags, order, cover art) and the pure playlist queue.
 
 use std::fs::{self, File};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use symphonia::core::formats::probe::Hint;
@@ -15,6 +16,8 @@ use crate::error::{ErrorCode, PlayerError};
 const AUDIO_EXTS: [&str; 7] = ["flac", "wav", "mp3", "m4a", "aac", "ogg", "oga"];
 const COVER_STEMS: [&str; 4] = ["cover", "folder", "front", "album"];
 const MAX_COVER_BYTES: usize = 8 * 1024 * 1024;
+/// Upper bound on a `scan_paths` list; it arrives over IPC, so it must be bounded.
+pub const MAX_PATHS: usize = 10_000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cover {
@@ -90,9 +93,50 @@ fn sniff_mime(data: &[u8]) -> &'static str {
     if data.starts_with(b"\x89PNG") { "image/png" } else { "image/jpeg" }
 }
 
+/// `O_NONBLOCK` per platform (no libc dependency). Elsewhere `open_regular` checks before opening.
+#[cfg(all(
+    any(target_os = "linux", target_os = "android"),
+    not(any(target_arch = "mips", target_arch = "mips64", target_arch = "sparc", target_arch = "sparc64"))
+))]
+const O_NONBLOCK: Option<i32> = Some(0o4000);
+#[cfg(any(target_vendor = "apple", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd", target_os = "dragonfly"))]
+const O_NONBLOCK: Option<i32> = Some(0x4);
+#[cfg(not(any(
+    all(
+        any(target_os = "linux", target_os = "android"),
+        not(any(target_arch = "mips", target_arch = "mips64", target_arch = "sparc", target_arch = "sparc64"))
+    ),
+    target_vendor = "apple", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd", target_os = "dragonfly"
+)))]
+const O_NONBLOCK: Option<i32> = None;
+
+/// Opens `path` for reading only if it is a regular file. A path checked first and opened
+/// later can be swapped for a FIFO, whose blocking open would hang the engine, so the open
+/// is non-blocking and the type check runs on the opened handle, which callers then read.
+pub(crate) fn open_regular(path: &Path) -> std::io::Result<File> {
+    let not_regular = || std::io::Error::new(std::io::ErrorKind::InvalidInput, "not a regular file");
+    let mut opts = fs::OpenOptions::new();
+    opts.read(true);
+    match O_NONBLOCK {
+        #[cfg(unix)]
+        Some(flag) => {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.custom_flags(flag);
+        }
+        // shortcut: check-then-open still races here; only platforms without a known flag.
+        _ => {
+            if !fs::metadata(path)?.is_file() {
+                return Err(not_regular());
+            }
+        }
+    }
+    let file = opts.open(path)?;
+    if file.metadata()?.is_file() { Ok(file) } else { Err(not_regular()) }
+}
+
 fn scan_file(dir: &Path, name: &str) -> Option<Scanned> {
     let path = dir.join(name);
-    let mss = MediaSourceStream::new(Box::new(File::open(&path).ok()?), Default::default());
+    let mss = MediaSourceStream::new(Box::new(open_regular(&path).ok()?), Default::default());
     let mut hint = Hint::new();
     if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
         hint.with_extension(ext);
@@ -185,11 +229,13 @@ fn folder_cover(dir: &Path, names: &[String]) -> Option<Cover> {
         if !COVER_STEMS.contains(&stem.as_str()) {
             return None;
         }
-        let path = dir.join(n);
-        if fs::metadata(&path).ok()?.len() > MAX_COVER_BYTES as u64 {
+        let file = open_regular(&dir.join(n)).ok()?;
+        if file.metadata().ok()?.len() > MAX_COVER_BYTES as u64 {
             return None;
         }
-        Some(Cover { mime: mime.into(), data: fs::read(path).ok()? })
+        let mut data = Vec::new();
+        file.take(MAX_COVER_BYTES as u64 + 1).read_to_end(&mut data).ok()?;
+        (data.len() <= MAX_COVER_BYTES).then(|| Cover { mime: mime.into(), data })
     })
 }
 
@@ -206,9 +252,20 @@ fn dir_names(dir: &Path) -> std::io::Result<Vec<String>> {
     Ok(names)
 }
 
+fn has_audio_ext(p: &Path) -> bool {
+    p.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| AUDIO_EXTS.contains(&e.to_ascii_lowercase().as_str()))
+}
+
+/// Parent folder of a file path; "." for a bare file name.
+fn parent_dir(path: &Path) -> &Path {
+    path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."))
+}
+
 /// Cover for one track: its embedded art, else the folder image next to it.
 pub fn track_cover(path: &Path) -> Option<Cover> {
-    let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let dir = parent_dir(path);
     let embedded = scan_file(dir, path.file_name()?.to_str()?).and_then(|s| s.cover);
     embedded.map(|c| c.1).or_else(|| folder_cover(dir, &dir_names(dir).ok()?))
 }
@@ -225,12 +282,7 @@ pub fn scan_album(dir: &Path) -> Result<Album, PlayerError> {
 
     let scanned: Vec<Scanned> = names
         .iter()
-        .filter(|n| {
-            Path::new(n.as_str())
-                .extension()
-                .and_then(|e| e.to_str())
-                .is_some_and(|e| AUDIO_EXTS.contains(&e.to_ascii_lowercase().as_str()))
-        })
+        .filter(|n| has_audio_ext(Path::new(n.as_str())))
         .filter_map(|n| scan_file(dir, n))
         .collect();
     if scanned.is_empty() {
@@ -259,6 +311,53 @@ pub fn scan_album(dir: &Path) -> Result<Album, PlayerError> {
     tracks.sort_by_key(|t| (t.disc_no.unwrap_or(1), t.track_no.unwrap_or(u32::MAX)));
 
     Ok(Album { dir: dir.to_path_buf(), title, artist, year, cover, tracks })
+}
+
+/// An explicit list of files read as an album (`dir` empty, no album tags or cover).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PathList {
+    pub album: Album,
+    /// Track to load first.
+    pub start: usize,
+    /// Entries that are not playable audio files, in input order.
+    pub skipped: Vec<PathBuf>,
+}
+
+/// One playable track, or None: only regular files with an audio extension are probed
+/// (`scan_file` opens through `open_regular`, which rejects anything else).
+fn scan_path(path: &Path) -> Option<AlbumTrack> {
+    if !has_audio_ext(path) {
+        return None;
+    }
+    scan_file(parent_dir(path), path.file_name()?.to_str()?).map(|s| s.track)
+}
+
+/// Reads `paths` in order as an album; duplicates stay separate tracks. `index` is a position
+/// in `paths`: the start is that entry, else the next playable one after it, else track 0.
+pub fn scan_paths(paths: &[PathBuf], index: usize) -> Result<PathList, PlayerError> {
+    if paths.len() > MAX_PATHS {
+        return Err(PlayerError::new(
+            ErrorCode::InvalidState,
+            format!("too many files ({}, at most {MAX_PATHS})", paths.len()),
+        ));
+    }
+    let (mut tracks, mut skipped, mut start) = (Vec::new(), Vec::new(), None);
+    for (i, p) in paths.iter().enumerate() {
+        match scan_path(p) {
+            Some(t) => {
+                if i >= index && start.is_none() {
+                    start = Some(tracks.len());
+                }
+                tracks.push(t);
+            }
+            None => skipped.push(p.clone()),
+        }
+    }
+    if tracks.is_empty() {
+        return Err(PlayerError::new(ErrorCode::UnsupportedFormat, "none of the files can be played"));
+    }
+    let album = Album { dir: PathBuf::new(), title: None, artist: None, year: None, cover: None, tracks };
+    Ok(PathList { album, start: start.unwrap_or(0), skipped })
 }
 
 /// An album plus a cursor. Pure data, no playback.

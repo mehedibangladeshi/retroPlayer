@@ -12,7 +12,7 @@ export { nameColor } from '@shared/spineColor'
 export { hexRgb, inkFor, luminance } from '@shared/ink'
 
 /** A spine as makeSpine returns it: the design is assigned by record/editAlbum. */
-export type SpineBase = Omit<Spine, 'design'>
+export type SpineBase = Omit<Spine, 'design'> & { kind?: 'mixtape' }
 export interface RackEntry extends SpineBase {
   lastUsed: number
   design?: CassetteDesign
@@ -64,6 +64,7 @@ export function parseRack(raw: unknown): RackFile {
     if (typeof o.lastUsed !== 'number' || !Number.isFinite(o.lastUsed)) continue
     seen.add(o.dir)
     const entry: RackEntry = { dir: o.dir, text: o.text, image: o.image, bg: o.bg, ink: o.ink, lastUsed: o.lastUsed }
+    if (o.kind === 'mixtape' && /^mixtape:[\w-]+$/.test(o.dir)) entry.kind = 'mixtape'
     if (isCassetteDesign(o.design)) entry.design = o.design
     const custom = parseAlbumCustom(o.custom)
     if (custom) entry.custom = custom
@@ -112,12 +113,17 @@ export function spineCrop(w: number, h: number, offset = 0.5): { x: number; y: n
   return { x: Math.floor((w - width) * t), y: Math.floor((h - height) * t), width, height }
 }
 
-const withoutDesign = (s: SpineBase): SpineBase => ({ dir: s.dir, text: s.text, image: s.image, bg: s.bg, ink: s.ink })
+const withoutDesign = (s: SpineBase): SpineBase => ({ dir: s.dir, text: s.text, image: s.image, bg: s.bg, ink: s.ink, ...(s.kind && { kind: s.kind }) })
+
+export function missingRackFolder(entry: RackEntry, exists: (path: string) => boolean): boolean {
+  return entry.kind !== 'mixtape' && !exists(entry.dir)
+}
 
 export function record(f: RackFile, s: SpineBase, now: number, rand?: () => number): RackFile {
+  if (!s.dir) return f // loadPaths albums have no folder; never persist the engine's empty identity.
   const old = f.entries.find((e) => e.dir === s.dir)
   const base = withoutDesign(s) // callers may pass a full Spine; the entry's design is kept or assigned below
-  const entry: RackEntry = { ...base, lastUsed: now, design: old?.design ?? randomDesign(rand), ...(old?.custom && { custom: old.custom }), ...(old?.resume && { resume: old.resume }) }
+  const entry: RackEntry = { ...base, ...(old?.kind && { kind: old.kind }), lastUsed: now, design: old?.design ?? randomDesign(rand), ...(old?.custom && { custom: old.custom }), ...(old?.resume && { resume: old.resume }) }
   return { ...f, entries: old ? f.entries.map((e) => (e.dir === s.dir ? entry : e)) : [...f.entries, entry] }
 }
 
@@ -157,7 +163,7 @@ export function view(f: RackFile, playing: string | null = null): RackState {
 
 /** Where to resume an album: the saved file's index in the album's current track list (by path), or null to start fresh. */
 export function resumePlan(resume: RackEntry['resume'] | undefined, trackPaths: string[]): { index: number; positionMs: number } | null {
-  const index = resume ? trackPaths.indexOf(resume.path) : -1
+  const index = resume ? (trackPaths[resume.index] === resume.path ? resume.index : trackPaths.indexOf(resume.path)) : -1
   return resume && index >= 0 ? { index, positionMs: resume.positionMs } : null
 }
 

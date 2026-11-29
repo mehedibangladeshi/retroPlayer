@@ -1,5 +1,6 @@
 // The cassette rack on disk (rack.json under userData) and spine images made from album covers.
-import { readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
+import { writeRack } from './writeRack'
 import { join } from 'node:path'
 import { app, nativeImage } from 'electron'
 import type { Album } from '@shared/protocol'
@@ -22,12 +23,10 @@ export function loadRack(): RackFile {
   return parseRack(raw)
 }
 
-export function saveRack(f: RackFile): void {
+export function saveRack(f: RackFile, afterSave?: () => void): void {
   try {
-    const file = rackPath()
-    const tmp = file + '.tmp'
-    writeFileSync(tmp, JSON.stringify(f))
-    renameSync(tmp, file) // atomic replace: a crash mid-write never leaves a half-written rack.json
+    writeRack(rackPath(), f)
+    afterSave?.()
   } catch (err) {
     console.warn('[main] could not save rack', err)
   }

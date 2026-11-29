@@ -1,5 +1,5 @@
 # Plan: J-Flap implementation (tickets 01-12) and release flow
-Status: Complete (tickets); closing flow
+Status: Complete
 Host: claude · Planner: claude · Providers: claude+codex
 Allowed providers: claude+codex
 ## Goal / Done when / Non-goals
@@ -33,3 +33,4 @@ One task per wave, order 01,02,03,04,05,06,07,08,09,10,11,12.
 - Committed ecc69f5 (docs) + 50efaf8 (feat), hook green. Next: merge dev->retroPlayerPerformance->dev.
 - Merged dev->RPP (8c67ce2, conflicts resolved by codex + e2e flake fixes) and RPP->dev.
 - Release 0.6.0 beta (default channel, all prior tags beta).
+- Release v0.6.0-beta published (CI fixed once: no-audio-device lyrics tests + DesignPager name clash). main is protected: PR #3 dev->main opened (single PR, tickets landed in one commit). Mix actual: 15 codex standard builders, 0 claude builders; claude light work only orchestration. Escalations: 07 retry (WebP), merge fix, CI fix.

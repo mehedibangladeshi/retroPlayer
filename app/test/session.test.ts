@@ -78,3 +78,41 @@ test('shouldSaveSession: a single file (no album) always saves', () => {
   assert.equal(shouldSaveSession(null, '/m/a'), true)
   assert.equal(shouldSaveSession(null, null), true)
 })
+
+const mixtape = { id: 'mixtape:session', name: 'Road trip', paths: ['/missing.wav', '/one.wav', '/two.wav'] }
+const mixSession: Session = { path: '/two.wav', album: mixtape.id, index: 1, positionMs: 42000 }
+
+test('Mixtape session round trips its id and restores using the original input-list index, stopped', () => {
+  const saved = parseSession(JSON.parse(JSON.stringify(mixSession)))!
+  assert.deepEqual(restoreCommands(saved, [mixtape], () => false), [
+    { v, type: 'loadPaths', paths: mixtape.paths, index: 2, play: false },
+    { v, type: 'seek', positionMs: 42000 }
+  ])
+})
+
+test('deleted or empty Mixtape sessions are forgotten without probing their id as a folder', () => {
+  const exists = (): boolean => { throw Error('Mixtape identity is not a file') }
+  assert.deepEqual(restoreCommands(mixSession, [], exists), [])
+  assert.deepEqual(restoreCommands(mixSession, [{ ...mixtape, paths: [] }], exists), [])
+  assert.deepEqual(restoreCommands({ ...mixSession, album: '/gone' }, [], () => false), [])
+})
+
+test('a removed Mixtape row starts the remaining list without seeking the replacement track', () => {
+  assert.deepEqual(restoreCommands(mixSession, [{ ...mixtape, paths: ['/one.wav'] }]), [
+    { v, type: 'loadPaths', paths: ['/one.wav'], index: 0, play: false }
+  ])
+})
+
+test('Mixtape restore keeps the saved time through playlist, load-at-zero and position echoes', () => {
+  const a: Album = { ...album, dir: mixtape.id, tracks: album.tracks.map((t, i) => ({ ...t, path: mixtape.paths[i + 1] })) }
+  let saved: Session | undefined = mixSession
+  let left = restoreCommands(mixSession, [mixtape]).length
+  for (const evt of [{ v, type: 'playlist', album: a } as EngineEvent, state('/two.wav', 0, 'stopped'), { v, type: 'position', positionMs: 0 } as EngineEvent]) {
+    left = restoreStep(left, evt)
+    if (left === 0) saved = nextSession(saved, a, evt)
+    assert.equal(saved?.positionMs, 42000)
+  }
+  left = restoreStep(left, state('/two.wav', 42000, 'stopped'))
+  assert.equal(left, 0)
+  assert.equal(nextSession(saved, a, state('/two.wav', 42000, 'stopped'))?.album, mixtape.id)
+})

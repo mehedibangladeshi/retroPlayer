@@ -17,6 +17,17 @@ export function dirsArg(v: unknown): string[] | null {
   return v.every((d) => typeof d === 'string' && d) ? (v as string[]) : null
 }
 
+/** Yield between import batches so a large folder drop cannot flood the engine in one turn. */
+export function queueAlbumScans(dirs: string[], scan: (dir: string) => void, defer: (next: () => void) => void = setImmediate): void {
+  let offset = 0
+  const next = (): void => {
+    const end = Math.min(offset + 50, dirs.length)
+    while (offset < end) scan(dirs[offset++])
+    if (offset < dirs.length) defer(next)
+  }
+  next()
+}
+
 export function rackMenuTemplate(sort: SortMode, hasDir: boolean, count: number, actions: { setSort: (s: SortMode) => void; remove: () => void; clear: () => void; edit?: () => void }): MenuItemConstructorOptions[] {
   const radio = (label: string, s: SortMode): MenuItemConstructorOptions => ({ label, type: 'radio', checked: sort === s, click: () => actions.setSort(s) })
   return [

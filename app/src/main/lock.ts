@@ -49,7 +49,7 @@ export const jumpConfirmed = (first: Rect, second: Rect, limit = 200): boolean =
  * The docks among the visible windows only. layout() and groupResize() treat a window whose anchor is missing as a
  * root, so a window docked to a hidden one is re-anchored to its nearest visible ancestor (same side and ratio).
  */
-export function visibleDocks(docks: Docks, visible: string[]): Docks {
+function visibleDocks(docks: Docks, visible: string[]): Docks {
   const out: Docks = {}
   for (const id of visible) {
     let d = docks[id]

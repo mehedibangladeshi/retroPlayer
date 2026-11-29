@@ -1,5 +1,7 @@
 # 03: Establish lyrics support and fixture strategy
 
+Status: done (verified in code 2026-11-29)
+
 **What to build:** Investigate installed Symphonia 0.6.x sources and document which Lyrics tags, USLT, ©lyr, Vorbis LYRICS, SYLT and embedded LRC forms are supported. Define precedence, timing and offset rules, malformed-input limits and legal tiny fixture provenance before downstream lyrics implementation.
 
 **Blocked by:** None (can start immediately)

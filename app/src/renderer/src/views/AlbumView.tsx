@@ -1,4 +1,5 @@
 import SyncedLyrics from './SyncedLyrics'
+import LyricsEditor from './LyricsEditor'
 import { parseLrc } from '@shared/syncedLyrics'
 import { plainLyricsText } from '@shared/lyrics'
 import { ACCENT_FALLBACK } from '@shared/jFlapAccent'
@@ -89,9 +90,9 @@ export default function AlbumView() {
             {artwork && <img className="al-cover" src={artwork} alt="Album cover" draggable={false} style={box(A.COVER)} />}
             {mode === 'lyric' && <section className="al-lyrics" aria-label="Lyrics" data-kind={timedCues ? 'timed' : currentLyrics?.kind ?? 'none'} style={box(A.COVER)}>
               <header className="al-lyrics-head"><h2>{lyricTitle}</h2>{lyricArtist && <p>{lyricArtist}</p>}</header>
-              <div className="al-lyrics-body">{timedCues ? <SyncedLyrics key={`${lyrics?.path}:${lyrics?.loadId}`} cues={timedCues} positionMs={positionMs} /> : plainText !== null
+              <div className="al-lyrics-body"><LyricsEditor key={`${trackInfo?.path}:${lyrics?.loadId}`} lyrics={currentLyrics} loaded={!!trackInfo && lyrics?.path === trackInfo.path}>{timedCues ? <SyncedLyrics key={`${lyrics?.path}:${lyrics?.loadId}`} cues={timedCues} positionMs={positionMs} /> : plainText !== null
                 ? <div key={lyrics?.loadId} className="al-lyrics-plain" tabIndex={0} role="region" aria-label="Plain lyrics">{plainText}</div>
-                : <div className="al-lyrics-empty"><b>No lyrics for this track</b><span>Lyrics are read from the track’s tags</span></div>}</div>
+                : null}</LyricsEditor></div>
             </section>}
             {(['cover', 'jflap', 'lyric'] as const).map((tab, i) => <button
               key={tab} ref={tab === 'jflap' ? flapTab : undefined} type="button" className="al-tab"
@@ -105,6 +106,11 @@ export default function AlbumView() {
             {/* Only the glass frame scales with the body; the outline is drawn below at a fixed width. */}
             <img className="al-layer" src={top} alt="" draggable={false} style={{ clipPath: `inset(0 ${EDGE}px ${EDGE}px ${EDGE}px)` }} />
             {/* Main picks the image and the target (the playing album); an album must be loaded to have one. */}
+            {album && (
+              <button type="button" className="al-coveredit" aria-label="Clear cover art" title="Clear cover art"
+                style={{ left: A.COVER.x + A.COVER.w - 2 * (EDIT_BTN + EDIT_GAP), top: A.COVER.y + A.COVER.h - EDIT_BTN - EDIT_GAP, width: EDIT_BTN, height: EDIT_BTN }}
+                onClick={() => void window.retro.clearAlbumCover()}>×</button>
+            )}
             {album && (
               <button type="button" className="al-coveredit" aria-label="Change cover art" title="Change cover art"
                 style={{ left: A.COVER.x + A.COVER.w - EDIT_BTN - EDIT_GAP, top: A.COVER.y + A.COVER.h - EDIT_BTN - EDIT_GAP, width: EDIT_BTN, height: EDIT_BTN }}

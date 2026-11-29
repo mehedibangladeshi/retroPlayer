@@ -16,7 +16,7 @@ export interface Dock {
 }
 export type Docks = Record<string, Dock | undefined>
 
-export const SNAP_PX = 12
+const SNAP_PX = 12
 /** Transparent gap (DIP) kept between adjacent docked/snapped windows. */
 export const GAP = 2
 export type Limits = { minWidth: number; minHeight: number; maxWidth: number; maxHeight: number }
