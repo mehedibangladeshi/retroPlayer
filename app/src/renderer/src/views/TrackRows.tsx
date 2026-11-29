@@ -1,11 +1,12 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Album } from '@shared/protocol'
+import type { MixtapeRowEdit } from '@shared/api'
 import { formatDuration, trackRowName } from './trackRowName'
 import './TrackRows.css'
 
 // The album's track rows (styles: TrackRows.css). Without onRowClick they are inert.
-export default function TrackRows({ album, currentPath, selected = -1, pitch, rowFont, padLeft, onRowClick }: {
+export default function TrackRows({ album, currentPath, selected = -1, pitch, rowFont, padLeft, onRowClick, onEdit, missingPaths = [] }: {
   album: Album
   currentPath?: string | null
   selected?: number
@@ -13,7 +14,11 @@ export default function TrackRows({ album, currentPath, selected = -1, pitch, ro
   rowFont: number
   padLeft: number
   onRowClick?: (e: React.MouseEvent, i: number) => void
+  onEdit?: (edit: MixtapeRowEdit) => void
+  missingPaths?: string[]
 }) {
+  const dragIndex = useRef<number | null>(null)
+  const missing = new Set(missingPaths)
   const menuId = useId()
   const [menu, setMenu] = useState<{ path: string; index: number; x: number; y: number; trigger: HTMLButtonElement } | null>(null)
   const [choices, setChoices] = useState<{ id: string; name: string }[]>([])
@@ -63,8 +68,9 @@ export default function TrackRows({ album, currentPath, selected = -1, pitch, ro
   return (
     <>
       {album.tracks.map((t, i) => {
-        const name = trackRowName(t, i)
-        const className = `pl-row${t.path === currentPath ? ' current' : ''}${i === selected ? ' selected' : ''}`
+        const name = trackRowName(t, i) + (album.dir.startsWith('mixtape:') ? ` – ${t.artist || 'Unknown artist'}` : '')
+        const isMissing = missing.has(t.path)
+        const className = `pl-row${t.path === currentPath ? ' current' : ''}${i === selected ? ' selected' : ''}${isMissing ? ' missing' : ''}`
         const style = { height: pitch, lineHeight: `${pitch}px`, fontSize: rowFont, paddingLeft: padLeft }
         const body = (
           <>
@@ -75,22 +81,42 @@ export default function TrackRows({ album, currentPath, selected = -1, pitch, ro
           </>
         )
         // Inert rows are plain divs: not focusable, no hover highlight (CSS .pl-row.inert).
-        return <div className="pl-row-wrap" key={`${i}:${t.path}`}>
+        return <div className="pl-row-wrap" key={`${i}:${t.path}`}
+          draggable={!!onEdit}
+          onDragStart={e => {
+            if (!onEdit) return
+            dragIndex.current = i
+            e.dataTransfer.effectAllowed = 'move'
+            e.dataTransfer.setData('application/x-mixtape-row', String(i))
+          }}
+          onDragEnd={() => { dragIndex.current = null }}
+          onDragOver={e => { if (onEdit && dragIndex.current !== null) { e.preventDefault(); e.dataTransfer.dropEffect = 'move' } }}
+          onDrop={e => {
+            if (!onEdit || dragIndex.current === null) return
+            e.preventDefault()
+            e.stopPropagation()
+            if (dragIndex.current !== i) onEdit({ type: 'move', index: dragIndex.current, to: i })
+            dragIndex.current = null
+          }}>
           {onRowClick ? (
           <button
             type="button"
-            title={name}
+            title={isMissing ? `Missing file: ${t.path}` : name}
+            aria-disabled={isMissing}
             className={className}
             style={style}
-            onClick={onRowClick && ((e) => onRowClick(e, i))}
+            onClick={onRowClick && ((e) => { if (!isMissing) onRowClick(e, i) })}
           >
             {body}
           </button>
         ) : (
-          <div title={name} className={`${className} inert`} style={style}>
+          <div title={isMissing ? `Missing file: ${t.path}` : name} className={`${className} inert`} style={style}>
             {body}
           </div>
         )}
+          {onEdit && <button type="button" className="pl-mixtape-remove" title="Remove from Mixtape"
+            aria-label={`Remove from Mixtape: ${name}`} onKeyDown={e => e.stopPropagation()}
+            onClick={e => { e.stopPropagation(); onEdit({ type: 'remove', index: i }) }}>×</button>}
           <button
             type="button"
             className="pl-mixtape-add"

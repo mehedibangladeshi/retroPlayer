@@ -4,13 +4,70 @@ import { mkdtempSync, readFileSync, writeFileSync, rmSync, existsSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { registerHooks } from 'node:module'
-import { MixtapeStore } from '../src/main/mixtapeStore.ts'
+import { MixtapeStore, parseMixtapes } from '../src/main/mixtapeStore.ts'
 import { foldResume, missingRackFolder, parseRack, record, resumePlan } from '../src/main/rack.ts'
 registerHooks({ resolve(specifier, context, nextResolve) {
   if (context.parentURL?.endsWith('/main/mixtapes.ts') && specifier === './rack') return nextResolve('./rack.ts', context)
   return nextResolve(specifier, context)
 } })
 const { mixtapeAlbum, mixtapePlayCommands, syncMixtapeRack, removeMixtape, skippedNotice } = await import('../src/main/mixtapes.ts')
+
+test('Mixtape metadata loads legacy records, validates cover names and persists edits atomically', () => {
+  assert.deepEqual(parseMixtapes([{ id: 'mixtape:old', name: 'Old', paths: [] }]), [{ id: 'mixtape:old', name: 'Old', paths: [] }])
+  assert.equal(parseMixtapes([{ id: 'mixtape:old', name: 'Old', paths: [], cover: '../bad.jpg' }])[0].cover, undefined)
+  const dir = mkdtempSync(join(tmpdir(), 'mixtape-metadata-'))
+  try {
+    const file = join(dir, 'mixtapes.json')
+    const store = new MixtapeStore(file)
+    const mix = store.create(['/song', '/song'])
+    store.editMetadata(mix.id, { name: ' Road trip ', cover: 'aaaaaaaa.jpg' })
+    assert.deepEqual(new MixtapeStore(file).list(), [{ ...mix, name: 'Road trip', cover: 'aaaaaaaa.jpg' }])
+    assert.throws(() => store.editMetadata(mix.id, { name: '  ' }))
+    assert.throws(() => store.editMetadata(mix.id, { cover: '../bad.jpg' }))
+    assert.throws(() => store.editMetadata('mixtape:gone', { name: 'Gone' }))
+    const failing = new MixtapeStore(file, { write: writeFileSync, rename: () => { throw Error('disk failure') } })
+    assert.throws(() => failing.editMetadata(mix.id, { name: 'Lost' }), /disk failure/)
+    assert.equal(failing.list()[0].name, 'Road trip')
+    store.editMetadata(mix.id, { cover: null })
+    assert.deepEqual(new MixtapeStore(file).list(), [{ ...mix, name: 'Road trip' }])
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('Mixtape playing metadata preserves engine track labels and uses its own title and cover', async () => {
+  const { playingMixtapeAlbum, mixtapePageDir } = await import('../src/main/mixtapes.ts')
+  const mix = { id: 'mixtape:mix', name: 'Road trip', paths: ['/a/song'], cover: 'aaaaaaaa.jpg' }
+  const engine = { dir: '', title: null, artist: null, year: null, cover: null, tracks: [{ path: '/a/song', title: 'Tagged song', artist: 'Singer', durationMs: 1000, trackNo: null }] }
+  const album = playingMixtapeAlbum(engine, mix, 'data:cover')
+  assert.equal(album.title, 'Road trip')
+  assert.equal(album.cover, 'data:cover')
+  assert.deepEqual(album.tracks, engine.tracks)
+  assert.equal(engine.dir, '')
+  assert.equal(mixtapePageDir(mix.id, '/a/song'), '/a')
+  assert.equal(mixtapePageDir(mix.id, '/b/song'), '/b')
+  assert.equal(mixtapePageDir(mix.id, null), null)
+  assert.equal(mixtapePageDir('/album', '/other/song'), '/album')
+})
+
+test('Mixtape metadata wiring republishes playlist on save and replays the current collection to late windows', () => {
+  const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8')
+  assert.match(main, /mixtapeStore\.editMetadata\(plan.dir,/)
+  assert.match(main, /playingMixtapeAlbum\(sessionAlbum,/)
+  assert.match(main, /mixtapePageDir\(nowPlaying, playingTrackPath\)/)
+  assert.match(main, /evt\.type === 'state'[\s\S]*targetFlap\(\)/)
+  assert.equal((main.match(/replayPlayingAlbum\(w\)/g) ?? []).length, 3)
+  const view = readFileSync(new URL('../src/renderer/src/views/AlbumView.tsx', import.meta.url), 'utf8')
+  assert.match(view, /clearAlbumCover\(\)/)
+  assert.match(view, /lyrics\.path === trackInfo\?\.path/)
+})
+
+test('player shows the playing Mixtape title and cover from shared engine state', () => {
+  const view = readFileSync(new URL('../src/renderer/src/views/CassettePlayer.tsx', import.meta.url), 'utf8')
+  assert.match(view, /album, artwork/)
+  assert.match(view, /album\?\.dir\.startsWith\('mixtape:'\)/)
+  assert.match(view, /mixtape \? album\?\.title/)
+  assert.match(view, /mixtape && artwork && <img/)
+  assert.match(view, /src=\{artwork\}/)
+})
 
 test('Mixtape store creates many, renames, preserves ordered duplicates across restart and deletes only lists', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mixtapes-'))
@@ -119,4 +176,13 @@ test('new Mixtape spines get the sync time for Recent; existing usage and resume
 
 test('Mixtape resume retains the saved occurrence of a duplicate path', () => {
   assert.deepEqual(resumePlan({ index: 2, path: '/song', positionMs: 500 }, mix.paths), { index: 2, positionMs: 500 })
+})
+
+test('Mixtape display overlays stored order including missing rows and duplicated engine metadata', async () => {
+  const { playingMixtapeAlbum } = await import('../src/main/mixtapes.ts')
+  const track = { path: '/song', title: 'Tagged', artist: 'Artist', durationMs: 1000, trackNo: null }
+  const album = playingMixtapeAlbum({ ...mixtapeAlbum(mix), tracks: [track] }, mix, null)
+  assert.deepEqual(album.tracks.map(t => t.path), mix.paths)
+  assert.equal(album.tracks[1].artist, 'Artist')
+  assert.equal(album.tracks[2].title, 'Tagged')
 })

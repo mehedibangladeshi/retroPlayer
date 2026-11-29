@@ -1,9 +1,11 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
-import { IPC, type AlbumEditState, type RetroApi } from '@shared/api'
+import { IPC, MIXTAPE_EDIT_IPC, type AlbumEditState, type RetroApi } from '@shared/api'
 import type { Album, EngineEvent } from '@shared/protocol'
 import type { RackState } from '@shared/rack'
 
 const api: RetroApi = {
+  mixtapeEditRows: (id, edit) => ipcRenderer.invoke(MIXTAPE_EDIT_IPC.mixtapeEditRows, id, edit),
+  mixtapeMissingPaths: (id) => ipcRenderer.invoke(MIXTAPE_EDIT_IPC.mixtapeMissingPaths, id),
   saveJFlapAccent: (save) => ipcRenderer.invoke(IPC.jFlapSaveAccent, save),
   editJFlapImage: (scope) => ipcRenderer.invoke(IPC.jFlapEditImage, scope),
   pickJFlapImage: (scope) => ipcRenderer.invoke(IPC.jFlapPickImage, scope),
@@ -101,7 +103,8 @@ const api: RetroApi = {
   pickAlbumCover: () => ipcRenderer.invoke(IPC.pickAlbumCover) as Promise<{ token: string; dataUrl: string } | null>,
   saveAlbumEdit: (save) => ipcRenderer.invoke(IPC.saveAlbumEdit, save) as Promise<void>,
   closeAlbumEdit: () => ipcRenderer.send(IPC.closeAlbumEdit),
-  setAlbumCover: () => ipcRenderer.invoke(IPC.setAlbumCover) as Promise<{ ok: boolean }>
+  setAlbumCover: () => ipcRenderer.invoke(IPC.setAlbumCover) as Promise<{ ok: boolean }>,
+  clearAlbumCover: () => ipcRenderer.invoke(IPC.setAlbumCover, true) as Promise<{ ok: boolean }>
 }
 
 contextBridge.exposeInMainWorld('retro', api)

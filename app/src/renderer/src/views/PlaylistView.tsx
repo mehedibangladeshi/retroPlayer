@@ -14,6 +14,7 @@ import TitleText from './TitleText'
 import { nineSlice } from './stretchFit'
 import { useChromeFit } from './chromeFit'
 import { FREE_MIN_COMP } from '@shared/freeMin'
+import type { MixtapeRowEdit } from '@shared/api'
 import './PlaylistView.css'
 
 const urls = import.meta.glob<string>('@assets/playlist/*.png', { query: '?url', import: 'default', eager: true })
@@ -33,7 +34,31 @@ const right = (r: Rect, dw: number): Rect => ({ ...r, x: r.x + dw })
 const LIST: Rect = { ...P.TEXT_AREA, y: P.LIST_TOP, h: P.TEXT_AREA.y + P.TEXT_AREA.h - P.LIST_TOP }
 
 export default function PlaylistView() {
-  const { album, trackInfo } = useEngine()
+  const { album, trackInfo, error: engineError } = useEngine()
+  const mixtape = !!album?.dir.startsWith('mixtape:')
+  const [missingPaths, setMissingPaths] = useState<string[]>([])
+  const [editError, setEditError] = useState<string | null>(null)
+  const editing = useRef(false)
+  useEffect(() => {
+    if (!mixtape || !album) return
+    let live = true
+    const refresh = (): void => { void window.retro.mixtapeMissingPaths(album.dir).then(paths => { if (live) setMissingPaths(paths) }).catch(() => { if (live) setEditError('Could not check Mixtape files') }) }
+    refresh()
+    window.addEventListener('focus', refresh)
+    return () => { live = false; window.removeEventListener('focus', refresh) }
+  }, [album, mixtape])
+  const editRows = async (edit: MixtapeRowEdit): Promise<void> => {
+    if (!album || !mixtape || editing.current) return
+    editing.current = true
+    setEditError(null)
+    try { await window.retro.mixtapeEditRows(album.dir, edit) }
+    catch (err) { setEditError(err instanceof Error ? err.message : 'Could not edit Mixtape') }
+    finally { editing.current = false }
+  }
+  const playRow = (i: number): void => {
+    if (album && mixtape) { if (!missingPaths.includes(album.tracks[i]?.path)) window.retro.rackPlay(album.dir, i) }
+    else playIndex(i)
+  }
   const [shaded, setShaded] = useState(false)
   useEffect(() => window.retro.onShaded(setShaded), [])
   // A free window: the composition grows to fill it, the art drawn nine-slice (see PLAYLIST.SLICE).
@@ -81,18 +106,18 @@ export default function PlaylistView() {
       else if (k === 'arrowdown' || k === 'arrowup' || k === 'enter') {
         // Chrome buttons (Minimize/Close) and the empty-state buttons keep their native Enter/click behaviour.
         const active = document.activeElement as Element | null
-        if (active?.classList.contains('pl-chrome') || active?.closest('.pl-empty')) return
+        if (active?.classList.contains('pl-chrome') || active?.closest('.pl-empty') || active?.classList.contains('pl-mixtape-remove') || active?.classList.contains('pl-mixtape-add')) return
         e.preventDefault() // also stops the native button click on a focused row
         const rows = Array.from(rowsRef.current?.querySelectorAll('.pl-row') ?? [])
         const f = rows.indexOf(document.activeElement as Element)
         const a = rowKeyAction(e.key, f >= 0 ? f : null, selected, count)
-        if (a?.type === 'play' && !e.repeat) playIndex(a.index)
+        if (a?.type === 'play' && !e.repeat) playRow(a.index)
         else if (a?.type === 'select') setSel({ album, i: a.index })
       }
     }
     window.addEventListener('keydown', down)
     return () => window.removeEventListener('keydown', down)
-  }, [album, count, selected])
+  })
 
   return (
     <div className="pl-stage">
@@ -123,6 +148,8 @@ export default function PlaylistView() {
         </div>
 
         <div className="pl-rows" ref={rowsRef} style={rectStyle(grow(LIST, dw, dh))}>
+          {(editError || engineError) && <div role="alert">{editError || engineError?.message}</div>}
+          {mixtape && count === 0 && <div className="pl-empty"><p>This Mixtape is empty. Add tracks to play it.</p></div>}
           {!album && (
             <div className="pl-empty">
               <p>No album loaded</p>
@@ -138,10 +165,12 @@ export default function PlaylistView() {
               pitch={text.pitch}
               rowFont={text.row}
               padLeft={P.ROW.x - P.TEXT_AREA.x}
+              missingPaths={mixtape ? missingPaths : []}
+              onEdit={mixtape ? edit => void editRows(edit) : undefined}
               onRowClick={(e, i) => {
                 setSel({ album, i })
                 // detail is 0 for a keyboard-fired click; Enter is handled by the keydown listener.
-                if (rowClickAction(e.detail, i)?.type === 'play') playIndex(i)
+                if (rowClickAction(e.detail, i)?.type === 'play') playRow(i)
               }}
             />
           )}

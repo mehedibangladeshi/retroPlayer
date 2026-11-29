@@ -1,6 +1,19 @@
 import type { Album, Command } from '@shared/protocol'
 import { hexRgb, inkFor, nameColor, record, type RackFile } from './rack'
 import type { Mixtape } from './mixtapeStore'
+import { dirname } from 'node:path'
+
+/** Stored rows include duplicates and missing files; reuse decoded metadata by path. */
+export function playingMixtapeAlbum(album: Album, mixtape: Mixtape, cover: string | null): Album {
+  const metadata = new Map(album.tracks.map(t => [t.path, t]))
+  return { ...album, dir: mixtape.id, title: mixtape.name, artist: null, year: null, cover,
+    tracks: mixtapeAlbum(mixtape).tracks.map(t => metadata.get(t.path) ?? t) }
+}
+
+/** J-Flap pages belong to the playing track's source album, never to the Mixtape. */
+export function mixtapePageDir(playing: string | null, path: string | null): string | null {
+  return playing?.startsWith('mixtape:') ? path ? dirname(path) : null : playing
+}
 
 /** Preview retains missing paths and duplicates; engine metadata replaces these labels on playback. */
 export function mixtapeAlbum(m: Mixtape): Album {

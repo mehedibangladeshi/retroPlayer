@@ -1,6 +1,11 @@
 /* Track rows, shared by the playlist and the rack's tracklist preview. */
 .pl-row-wrap { display: flex; align-items: stretch; min-width: 0; }
 .pl-row-wrap > .pl-row { flex: 1; min-width: 0; }
+.pl-row-wrap[draggable="true"] { cursor: grab; }
+.pl-row.missing { color: #817c76; opacity: 0.65; cursor: default; }
+.pl-mixtape-remove { flex: none; align-self: center; width: 24px; height: 24px; padding: 0; border: 1px solid #b2a89b; border-radius: 4px; background: #f2efe8; color: #733638; font: inherit; line-height: 1; cursor: pointer; }
+.pl-mixtape-remove:hover { background: #e1d9cc; }
+.pl-mixtape-remove:focus-visible { outline: 2px solid #733638; outline-offset: -2px; }
 .pl-mixtape-add { flex: none; align-self: center; width: 24px; height: 24px; margin: 0 2px; padding: 0; border: 1px solid #b2a89b; border-radius: 4px; background: #f2efe8; color: #40362c; font: inherit; font-size: 18px; line-height: 1; cursor: pointer; }
 .pl-mixtape-add:hover { background: #e1d9cc; }
 .pl-mixtape-add:focus-visible { outline: 2px solid #733638; outline-offset: -2px; }

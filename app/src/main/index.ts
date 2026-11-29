@@ -10,6 +10,8 @@ import { lockHeightAfterResize } from './resizeEnd'
 import { dirname, join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, screen, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { IPC, parseVisualizerMode, type AlbumEditState, type EditSection } from '@shared/api'
+import { MIXTAPE_EDIT_IPC, type MixtapeRowEdit } from '@shared/api'
+import { blocksMixtapePlayback, editPlaybackCommands, missingMixtapePaths, type EditPlayback } from './mixtapeEdit'
 import { ALBUM, PLAYLIST, POWER, RACK, WINDOW } from '@shared/layout'
 import { SUPPORTED_EXTENSIONS, type Album, type Command } from '@shared/protocol'
 import { SHADE } from '@shared/shade'
@@ -29,8 +31,8 @@ import { clampToLimits, defaultPlayerHeight, displayLimits, fitsWorkArea, fitSiz
 import { Sidecar } from './sidecar'
 import { clear, editAlbum, missingRackFolder, parseAlbumCustom, spineText, rackPlayCommands, record, remove, reorder, resumePlan, setSort, view, type RackFile } from './rack'
 import { MixtapeStore } from './mixtapeStore'
-import { mixtapeAlbum, mixtapePlayCommands, removeMixtape, skippedNotice, syncMixtapeRack } from './mixtapes'
-import { coverTooLarge, editBounds, editState, mergeCover, planCoverOnly, planSave, type PendingCover, type SavePlan } from './albumEdit'
+import { mixtapeAlbum, mixtapePageDir, playingMixtapeAlbum, mixtapePlayCommands, removeMixtape, skippedNotice, syncMixtapeRack } from './mixtapes'
+import { coverTooLarge, editBounds, editState, mergeCover, planClearCover, planCoverOnly, planSave, type PendingCover, type SavePlan } from './albumEdit'
 import { AlbumArtwork } from './albumArtwork'
 import { loadRack, makeSpine, saveRack } from './rackStore'
 import { dirArg, dirsArg, indexArg, rackMenuTemplate } from './rackIpc'
@@ -202,7 +204,8 @@ function foldFlap(focus = false, message: string | null = null): void {
 }
 function targetFlap(): void {
   const before = flap.state()
-  flap.target(nowPlaying, nowPlaying !== null && rackFile.entries.some((e) => e.dir === nowPlaying))
+  const dir = mixtapePageDir(nowPlaying, playingTrackPath)
+  flap.target(dir, dir !== null && rackFile.entries.some((e) => e.dir === dir))
   const after = flap.state()
   if (before.revision === after.revision) return
   images.discard()
@@ -320,6 +323,18 @@ function setRack(f: RackFile): void {
 }
 let rackSavedAt = 0
 let nowPlaying: string | null = null // dir of the album in the deck (null: a single file or nothing)
+let playingTrackPath: string | null = null
+let editPlayback: EditPlayback = { path: null, status: 'empty', positionMs: 0 }
+function publishMixtapeRows(id: string): void {
+  const mixtape = mixtapeStore.list().find(m => m.id === id)
+  if (!mixtape || nowPlaying !== id || !sessionAlbum) return
+  sessionAlbum = playingMixtapeAlbum(sessionAlbum, mixtape, customCover(id))
+  for (const w of allWindows()) w.webContents.send(IPC.event, { v: 1, type: 'playlist', album: sessionAlbum })
+}
+// Main's metadata overlay is replayed after the sidecar cache, including after a rename during playback.
+function replayPlayingAlbum(w: BrowserWindow): void {
+  if (sessionAlbum?.dir.startsWith('mixtape:')) w.webContents.send(IPC.event, { v: 1, type: 'playlist', album: sessionAlbum })
+}
 function pushRack(): void {
   const v = view(rackFile, nowPlaying)
   for (const w of [rack.win, win]) if (live(w)) w.webContents.send(IPC.rackChanged, v) // the player draws the album's cassette design
@@ -327,7 +342,9 @@ function pushRack(): void {
 // An album's custom cover (Album Edit) as a data URL, or null. The name was validated by parseAlbumCustom (parseRack or
 // planSave), so it is a bare file name and joining it under covers/ cannot leave that folder.
 const coversDir = (): string => join(app.getPath('userData'), 'covers')
-const customCover = (dir: string | null): string | null => readCover(rackFile.entries.find((e) => e.dir === dir)?.custom?.cover)
+const customCover = (dir: string | null): string | null => readCover(dir?.startsWith('mixtape:')
+  ? mixtapeStore?.list().find(m => m.id === dir)?.cover
+  : rackFile.entries.find((e) => e.dir === dir)?.custom?.cover)
 function readCover(name: string | undefined): string | null {
   if (!name) return null
   try {
@@ -359,16 +376,28 @@ const sidecar = new Sidecar(
     if (o.sync) for (const c of optionsCommands(loadSettings().options)) sidecar.send(c)
     if (evt.type === 'playlist') {
       const mixtape = evt.album?.dir === '' ? mixtapeStore.list().find(m => m.id === pendingMixtape) : undefined
-      if (mixtape && evt.album) evt.album = { ...evt.album, dir: mixtape.id, title: mixtape.name }
+      if (mixtape && evt.album) evt.album = playingMixtapeAlbum(evt.album, mixtape, customCover(mixtape.id))
       pendingMixtape = null
       const notice = skippedNotice(evt.skipped)
       if (notice) rackNotice(notice)
       sessionAlbum = evt.album
       nowPlaying = evt.album?.dir || null
+      playingTrackPath = null // the following engine state selects the actual playing track
       accentCover = evt.album?.cover ?? null
       targetFlap()
       pushFlap()
       if (!evt.album?.dir) pushRack() // path lists without a known Mixtape never become rack albums
+    }
+    if (evt.type === 'state') {
+      editPlayback = { path: evt.trackInfo?.path ?? null, status: evt.status, positionMs: evt.positionMs }
+      playingTrackPath = evt.trackInfo?.path ?? null
+      targetFlap()
+      pushFlap()
+    }
+    if (evt.type === 'position') editPlayback.positionMs = evt.positionMs
+    if (evt.type === 'error' && pendingMixtape) {
+      pendingMixtape = null
+      sidecar.send({ v: 1, type: 'stop' }) // a failed list load must not keep the previous track playing
     }
     if (evt.type === 'error' && evt.code === 'engine_crashed') {
       previewScans.reset()
@@ -435,7 +464,8 @@ const fromEditWindow = (e: IpcMainEvent | IpcMainInvokeEvent): boolean => isFrom
 async function editStateFor(dir: string): Promise<AlbumEditState | null> {
   const entry = rackFile.entries.find((e) => e.dir === dir)
   if (!entry) return null
-  const album = existsSync(dir) ? await previewScans.request(dir).catch(() => null) : null
+  const mixtape = mixtapeStore.list().find(m => m.id === dir)
+  const album = mixtape ? mixtapeAlbum(mixtape) : existsSync(dir) ? await previewScans.request(dir).catch(() => null) : null
   const now = rackFile.entries.find((e) => e.dir === dir) // re-read: the rack may have changed during the scan
   return now ? editState(now, album, customCover(dir), spineText, editSection) : null
 }
@@ -520,13 +550,13 @@ async function saveAlbumEdit(arg: unknown): Promise<void> {
 // The Cover art window's edit button: a new cover for the playing album, saved at once. The target is main's
 // nowPlaying, read when the button is pressed; the renderer sends nothing.
 let settingCover = false // the dialog is open: further presses are ignored
-async function setAlbumCover(parent: BrowserWindow): Promise<{ ok: boolean }> {
+async function setAlbumCover(parent: BrowserWindow, clear = false): Promise<{ ok: boolean }> {
   const dir = nowPlaying
   if (settingCover || !rackFile.entries.some((e) => e.dir === dir)) return { ok: false }
   settingCover = true
   try {
-    const jpeg = await pickCoverImage(parent)
-    const plan = jpeg && planCoverOnly(rackFile.entries, dir, jpeg) // re-read: the rack may have changed meanwhile
+    const jpeg = clear ? null : await pickCoverImage(parent)
+    const plan = clear ? planClearCover(rackFile.entries, dir) : jpeg && planCoverOnly(rackFile.entries, dir, jpeg) // re-read after the picker
     if (!plan) return { ok: false }
     await applyAlbumEdit(plan)
     // The edit dialog open on this album shows the new saved cover; its unsaved form is left alone.
@@ -542,7 +572,8 @@ async function setAlbumCover(parent: BrowserWindow): Promise<{ ok: boolean }> {
 }
 // Stores a checked save (planSave or planCoverOnly) and updates the rack, spines and live artwork in every window.
 async function applyAlbumEdit(plan: SavePlan, revalidate?: () => SavePlan): Promise<void> {
-  const album = existsSync(plan.dir) ? await previewScans.request(plan.dir).catch(() => null) : null
+  const mixtape = mixtapeStore.list().find(m => m.id === plan.dir)
+  const album = mixtape ? mixtapeAlbum(mixtape) : existsSync(plan.dir) ? await previewScans.request(plan.dir).catch(() => null) : null
   if (!album) throw new Error('The album folder could not be read.')
   // Scanning yields to other editors: validate the target again and use current cover/customization at commit time.
   if (revalidate) plan = revalidate()
@@ -554,9 +585,17 @@ async function applyAlbumEdit(plan: SavePlan, revalidate?: () => SavePlan): Prom
   if (!entry) throw new Error('The album was removed from the rack.')
   // A cover-only save merges into the entry as it is now (no await from here to setRack), so an Edit save made
   // during the scan above keeps its design, text and colours.
-  const { design, custom } = plan.coverOnly ? mergeCover(entry, plan.write!.name) : plan
+  const { design, custom } = plan.coverOnly ? mergeCover(entry, plan.write?.name) : plan
   const cover = readCover(custom.cover)
+  if (mixtape) {
+    mixtapeStore.editMetadata(plan.dir, { ...(plan.name ? { name: plan.name } : {}), cover: custom.cover ?? null })
+    album.title = mixtapeStore.list().find(m => m.id === plan.dir)!.name
+  }
   setRack(editAlbum(rackFile, plan.dir, makeSpine(album, custom, cover ?? undefined), design, custom))
+  if (mixtape && sessionAlbum?.dir === plan.dir) {
+    sessionAlbum = playingMixtapeAlbum(sessionAlbum, { ...mixtape, name: album.title! }, cover)
+    for (const w of allWindows()) replayPlayingAlbum(w)
+  }
   // Update live and cached artwork, including a return to the folder cover after Reset.
   const art = albumArtwork.edited(plan.dir, album.cover)
   if (art) {
@@ -1083,6 +1122,7 @@ function createWindow(): void {
   w.webContents.on('did-start-loading', stopMotor)
   w.webContents.on('did-finish-load', () => {
     sidecar.resendState(w)
+    replayPlayingAlbum(w)
     if (albumArtwork.event) w.webContents.send(IPC.event, albumArtwork.event)
     w.webContents.send(IPC.windowLocked, locked)
   })
@@ -1304,6 +1344,7 @@ function createSatellite(s: Satellite): BrowserWindow {
   })
   w.webContents.on('did-finish-load', () => {
     sidecar.resendState(w)
+    replayPlayingAlbum(w)
     if (albumArtwork.event) w.webContents.send(IPC.event, albumArtwork.event)
     w.webContents.send(IPC.shaded, s.shaded)
     pushFlap()
@@ -1412,7 +1453,14 @@ if (relaunch) {
       console.warn('[main] dropped invalid command', cmd)
       return
     }
-    sidecar.send(cmd as Command)
+    const command = cmd as Command
+    const mixtape = mixtapeStore.list().find(m => m.id === nowPlaying)
+    if (mixtape && blocksMixtapePlayback(mixtape.paths, command.type, existsSync)) {
+      const message = !mixtape.paths.length ? 'This Mixtape is empty. Add tracks to play it.' : 'No Mixtape files can be played. Check their file paths.'
+      for (const w of allWindows()) w.webContents.send(IPC.event, { v: 1, type: 'error', code: 'file_not_found', message })
+      return
+    }
+    sidecar.send(command)
   })
   ipcMain.handle(IPC.openDialog, async (e): Promise<string | null> => {
     const parent = BrowserWindow.fromWebContents(e.sender) ?? win
@@ -1446,8 +1494,26 @@ if (relaunch) {
   ipcMain.handle(IPC.mixtapeAddTrack, (e, path: unknown, id: unknown) => {
     if (!fromAppWindow(e)) throw Error('Unavailable outside an app window')
     if (typeof path !== 'string' || (id !== null && typeof id !== 'string')) throw Error('Invalid Mixtape addition')
-    mixtapeStore.addTrack(path, id)
+    const updated = mixtapeStore.addTrack(path, id)
     setRack(syncMixtapeRack(rackFile, mixtapeStore.list()))
+    publishMixtapeRows(updated.id)
+  })
+  ipcMain.handle(MIXTAPE_EDIT_IPC.mixtapeMissingPaths, (e, id: unknown) => {
+    if (!fromAppWindow(e) || typeof id !== 'string') return []
+    const m = mixtapeStore.list().find(m => m.id === id)
+    return missingMixtapePaths(m?.paths ?? [], existsSync)
+  })
+  ipcMain.handle(MIXTAPE_EDIT_IPC.mixtapeEditRows, (e, id: unknown, edit: MixtapeRowEdit) => {
+    if (!fromAppWindow(e) || e.sender !== playlist.win?.webContents) throw Error('Edit Mixtapes in the playlist window')
+    if (typeof id !== 'string') throw Error('Invalid Mixtape')
+    const before = mixtapeStore.list().find(m => m.id === id)
+    if (!before) throw Error('Mixtape not found')
+    const updated = mixtapeStore.editRows(id, edit)
+    const commands = editPlaybackCommands(before.paths, updated.paths, nowPlaying === id ? editPlayback : null, existsSync)
+    publishMixtapeRows(id)
+    setRack(syncMixtapeRack(rackFile, mixtapeStore.list()))
+    if (commands.some(c => c.type === 'loadPaths')) pendingMixtape = id
+    for (const c of commands) sidecar.send(c)
   })
   const doubleClickMs = readDoubleClickMs()
   ipcMain.handle(IPC.doubleClickMs, (e) => (fromAppWindow(e) ? doubleClickMs : DOUBLE_CLICK_FALLBACK_MS))
@@ -1470,7 +1536,13 @@ if (relaunch) {
     if (entry.kind === 'mixtape') {
       const mixtape = mixtapeStore.list().find(m => m.id === dir)
       if (!mixtape) return
-      if (!mixtape.paths.length) return rackNotice('This Mixtape is empty. Add tracks to play it.')
+      sessionAlbum = playingMixtapeAlbum(nowPlaying === dir && sessionAlbum ? sessionAlbum : mixtapeAlbum(mixtape), mixtape, customCover(dir))
+      nowPlaying = dir
+      publishMixtapeRows(dir) // retain every stored row even if the engine cannot play any of them
+      if (!mixtape.paths.length) {
+        sidecar.send({ v: 1, type: 'stop' })
+        return rackNotice('This Mixtape is empty. Add tracks to play it.')
+      }
       const cmds = mixtapePlayCommands(mixtape, index ?? resumePlan(entry.resume, mixtape.paths))
       pendingMixtape = dir
       restoreLeft = cmds.length > 1 ? cmds.length - 1 : 0
@@ -1571,7 +1643,7 @@ if (relaunch) {
       throw err // the dialog shows why
     }
   })
-  ipcMain.handle(IPC.setAlbumCover, (e) => (fromAppWindow(e) ? setAlbumCover(BrowserWindow.fromWebContents(e.sender)!) : { ok: false }))
+  ipcMain.handle(IPC.setAlbumCover, (e, clear: unknown) => (fromAppWindow(e) ? setAlbumCover(BrowserWindow.fromWebContents(e.sender)!, clear === true) : { ok: false }))
   ipcMain.on(IPC.closeAlbumEdit, (e) => {
     if (fromEditWindow(e)) editWin?.close()
   })
