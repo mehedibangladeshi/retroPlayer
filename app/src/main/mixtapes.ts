@@ -7,13 +7,13 @@ export function mixtapeAlbum(m: Mixtape): Album {
   return { dir: m.id, title: m.name, artist: null, year: null, cover: null, tracks: m.paths.map(path => ({ path, title: path.split(/[\\/]/).pop() ?? path, artist: null, trackNo: null, durationMs: null })) }
 }
 
-export function syncMixtapeRack(f: RackFile, mixtapes: Mixtape[]): RackFile {
+export function syncMixtapeRack(f: RackFile, mixtapes: Mixtape[], now = Date.now()): RackFile {
   let next = { ...f, entries: f.entries.filter(e => e.kind !== 'mixtape' || mixtapes.some(m => m.id === e.dir)) }
   for (const m of mixtapes) {
     const old = next.entries.find(e => e.dir === m.id)
     if (old) { next = { ...next, entries: next.entries.map(e => e === old ? { ...e, kind: 'mixtape', text: e.custom?.text ?? m.name } : e) }; continue }
     const bg = nameColor(m.name)
-    next = record(next, { dir: m.id, text: m.name, image: null, bg, ink: inkFor(hexRgb(bg)), kind: 'mixtape' }, 0)
+    next = record(next, { dir: m.id, text: m.name, image: null, bg, ink: inkFor(hexRgb(bg)), kind: 'mixtape' }, now)
   }
   return next
 }

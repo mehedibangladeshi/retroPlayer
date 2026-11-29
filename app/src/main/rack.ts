@@ -163,7 +163,7 @@ export function view(f: RackFile, playing: string | null = null): RackState {
 
 /** Where to resume an album: the saved file's index in the album's current track list (by path), or null to start fresh. */
 export function resumePlan(resume: RackEntry['resume'] | undefined, trackPaths: string[]): { index: number; positionMs: number } | null {
-  const index = resume ? trackPaths.indexOf(resume.path) : -1
+  const index = resume ? (trackPaths[resume.index] === resume.path ? resume.index : trackPaths.indexOf(resume.path)) : -1
   return resume && index >= 0 ? { index, positionMs: resume.positionMs } : null
 }
 

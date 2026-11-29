@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { registerHooks } from 'node:module'
 import { MixtapeStore } from '../src/main/mixtapeStore.ts'
-import { missingRackFolder, parseRack, record } from '../src/main/rack.ts'
+import { foldResume, missingRackFolder, parseRack, record, resumePlan } from '../src/main/rack.ts'
 registerHooks({ resolve(specifier, context, nextResolve) {
   if (context.parentURL?.endsWith('/main/mixtapes.ts') && specifier === './rack') return nextResolve('./rack.ts', context)
   return nextResolve(specifier, context)
@@ -102,4 +102,21 @@ test('rack handlers wire Mixtape preview, play, confirmation and skipped notices
   assert.match(main, /skippedNotice\(evt.skipped\)/)
   const view = readFileSync(new URL('../src/renderer/src/views/RackView.tsx', import.meta.url), 'utf8')
   assert.match(view, /This Mixtape is empty/)
+})
+
+test('new Mixtape spines get the sync time for Recent; existing usage and resume survive restart', () => {
+  const f = syncMixtapeRack(emptyRack, [mix], 1234)
+  assert.equal(f.entries[0].lastUsed, 1234)
+  const resumed = foldResume(f, mixtapeAlbum(mix), { v: 1, type: 'state', status: 'paused', positionMs: 500, durationMs: 1000,
+    trackInfo: { path: '/song', title: 'Song', codec: 'wav', channels: 2, sampleRate: 44100 } })
+  const reopened = syncMixtapeRack(parseRack(JSON.parse(JSON.stringify(resumed))), [mix], 9000)
+  assert.equal(reopened.entries[0].lastUsed, 1234)
+  assert.deepEqual(mixtapePlayCommands(mix, resumePlan(reopened.entries[0].resume, mix.paths)), [
+    { v: 1, type: 'loadPaths', paths: mix.paths, index: 1, play: false },
+    { v: 1, type: 'seek', positionMs: 500 }, { v: 1, type: 'play' }
+  ])
+})
+
+test('Mixtape resume retains the saved occurrence of a duplicate path', () => {
+  assert.deepEqual(resumePlan({ index: 2, path: '/song', positionMs: 500 }, mix.paths), { index: 2, positionMs: 500 })
 })
