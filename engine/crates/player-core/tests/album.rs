@@ -107,3 +107,26 @@ fn scan_paths_errors_on_empty_none_playable_or_too_many() {
     let many = vec![fixture(); MAX_PATHS + 1];
     assert_eq!(scan_paths(&many, 0).unwrap_err().code, ErrorCode::InvalidState);
 }
+
+/// A FIFO named like audio must never block a scan: opening one for reading waits for a writer.
+#[cfg(unix)]
+#[test]
+fn fifo_paths_are_skipped_without_blocking() {
+    use std::sync::mpsc;
+    use std::time::Duration;
+    let dir = temp_dir("fifo");
+    let fifo = dir.join("pipe.wav");
+    assert!(std::process::Command::new("mkfifo").arg(&fifo).status().unwrap().success());
+    fs::copy(fixture(), dir.join("a.wav")).unwrap();
+    let (tx, rx) = mpsc::channel();
+    let (f, a) = (fifo.clone(), dir.join("a.wav"));
+    std::thread::spawn(move || {
+        let cover = track_cover(&f);
+        let list = scan_paths(&[f.clone(), a], 0).map(|l| l.skipped);
+        let _ = tx.send((cover, list));
+    });
+    let (cover, skipped) = rx.recv_timeout(Duration::from_secs(5)).expect("scanning a FIFO blocked");
+    assert_eq!(cover, None);
+    assert_eq!(skipped.unwrap(), [fifo]);
+    fs::remove_dir_all(&dir).unwrap();
+}

@@ -457,3 +457,44 @@ fn load_paths_with_nothing_playable_errors_and_changes_nothing() {
     let v = s.next();
     assert_eq!((v["type"].as_str(), v["code"].as_str()), (Some("error"), Some("invalid_state")), "{v}");
 }
+
+/// A WAV that scans (header probes fine) but whose decoder cannot start: sample rate 0.
+fn zero_rate_wav() -> Vec<u8> {
+    let data = [0u8; 400];
+    let mut v = b"RIFF".to_vec();
+    v.extend((36 + data.len() as u32).to_le_bytes());
+    v.extend(b"WAVEfmt ");
+    v.extend(16u32.to_le_bytes());
+    // fmt: PCM, 1 channel, rate 0, byte rate 0, block align 2, 16 bits.
+    for (n, w) in [(1u32, 2), (1, 2), (0, 4), (0, 4), (2, 2), (16, 2)] {
+        v.extend(&n.to_le_bytes()[..w]);
+    }
+    v.extend(b"data");
+    v.extend((data.len() as u32).to_le_bytes());
+    v.extend(data);
+    v
+}
+
+#[test]
+fn load_paths_whose_first_track_fails_keeps_the_old_playlist() {
+    let dir = album_dir("paths_bad_first");
+    let a = dir.join("01 a.wav").to_string_lossy().into_owned();
+    let bad = dir.join("bad.wav");
+    std::fs::write(&bad, zero_rate_wav()).unwrap();
+    let mut s = Sidecar::spawn();
+    s.send(json!({"v":1,"type":"loadPaths","paths":[a],"play":false}));
+    assert_eq!(s.next()["type"], "playlist");
+    let v = s.next();
+    assert!(v["type"] == "state" || v["code"] == "no_output_device", "{v}");
+    let _ = drain(&s, 200);
+
+    s.send(json!({"v":1,"type":"loadPaths","paths":[bad.to_string_lossy()],"play":true}));
+    let v = s.next();
+    assert_eq!((v["type"].as_str(), v["code"].as_str()), (Some("error"), Some("unsupported_format")), "{v}");
+    assert!(drain(&s, 300).iter().all(|e| e["type"] != "playlist" && e["type"] != "artwork"));
+    // The old list is still installed: its track 0 loads (or fails only for lack of a device).
+    s.send(json!({"v":1,"type":"playIndex","index":0}));
+    let v = s.next();
+    assert_ne!(v["code"], "invalid_state", "{v}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

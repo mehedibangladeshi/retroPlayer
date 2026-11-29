@@ -1,6 +1,7 @@
 //! Album folder scanning (tags, order, cover art) and the pure playlist queue.
 
 use std::fs::{self, File};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use symphonia::core::formats::probe::Hint;
@@ -92,9 +93,49 @@ fn sniff_mime(data: &[u8]) -> &'static str {
     if data.starts_with(b"\x89PNG") { "image/png" } else { "image/jpeg" }
 }
 
+/// `O_NONBLOCK` per platform (no libc dependency). Elsewhere `open_regular` checks before opening.
+#[cfg(all(
+    any(target_os = "linux", target_os = "android"),
+    not(any(target_arch = "mips", target_arch = "mips64", target_arch = "sparc", target_arch = "sparc64"))
+))]
+const O_NONBLOCK: Option<i32> = Some(0o4000);
+#[cfg(any(target_vendor = "apple", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd", target_os = "dragonfly"))]
+const O_NONBLOCK: Option<i32> = Some(0x4);
+#[cfg(not(any(
+    all(
+        any(target_os = "linux", target_os = "android"),
+        not(any(target_arch = "mips", target_arch = "mips64", target_arch = "sparc", target_arch = "sparc64"))
+    ),
+    target_vendor = "apple", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd", target_os = "dragonfly"
+)))]
+const O_NONBLOCK: Option<i32> = None;
+
+/// Opens `path` for reading only if it is a regular file. A path checked first and opened
+/// later can be swapped for a FIFO, whose blocking open would hang the engine, so the open
+/// is non-blocking and the type check runs on the opened handle, which callers then read.
+pub(crate) fn open_regular(path: &Path) -> Option<File> {
+    let mut opts = fs::OpenOptions::new();
+    opts.read(true);
+    match O_NONBLOCK {
+        #[cfg(unix)]
+        Some(flag) => {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.custom_flags(flag);
+        }
+        // shortcut: check-then-open still races here; only platforms without a known flag.
+        _ => {
+            if !fs::metadata(path).ok()?.is_file() {
+                return None;
+            }
+        }
+    }
+    let file = opts.open(path).ok()?;
+    file.metadata().ok()?.is_file().then_some(file)
+}
+
 fn scan_file(dir: &Path, name: &str) -> Option<Scanned> {
     let path = dir.join(name);
-    let mss = MediaSourceStream::new(Box::new(File::open(&path).ok()?), Default::default());
+    let mss = MediaSourceStream::new(Box::new(open_regular(&path)?), Default::default());
     let mut hint = Hint::new();
     if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
         hint.with_extension(ext);
@@ -187,11 +228,13 @@ fn folder_cover(dir: &Path, names: &[String]) -> Option<Cover> {
         if !COVER_STEMS.contains(&stem.as_str()) {
             return None;
         }
-        let path = dir.join(n);
-        if fs::metadata(&path).ok()?.len() > MAX_COVER_BYTES as u64 {
+        let file = open_regular(&dir.join(n))?;
+        if file.metadata().ok()?.len() > MAX_COVER_BYTES as u64 {
             return None;
         }
-        Some(Cover { mime: mime.into(), data: fs::read(path).ok()? })
+        let mut data = Vec::new();
+        file.take(MAX_COVER_BYTES as u64 + 1).read_to_end(&mut data).ok()?;
+        (data.len() <= MAX_COVER_BYTES).then(|| Cover { mime: mime.into(), data })
     })
 }
 
@@ -279,9 +322,10 @@ pub struct PathList {
     pub skipped: Vec<PathBuf>,
 }
 
-/// One playable track, or None: only regular files with an audio extension are probed.
+/// One playable track, or None: only regular files with an audio extension are probed
+/// (`scan_file` opens through `open_regular`, which rejects anything else).
 fn scan_path(path: &Path) -> Option<AlbumTrack> {
-    if !has_audio_ext(path) || !path.is_file() {
+    if !has_audio_ext(path) {
         return None;
     }
     scan_file(parent_dir(path), path.file_name()?.to_str()?).map(|s| s.track)

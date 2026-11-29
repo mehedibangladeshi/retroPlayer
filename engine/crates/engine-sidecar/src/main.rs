@@ -25,7 +25,7 @@ use std::sync::mpsc::{self, Sender};
 use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use player_core::{Cover, ErrorCode, Playlist, Player, PlayerError, PlayerEvent, Status, scan_album, scan_paths, track_cover};
+use player_core::{Cover, Decoder, ErrorCode, Playlist, Player, PlayerError, PlayerEvent, Status, scan_album, scan_paths, track_cover};
 use protocol::{Command, Event, WireAlbum, WireErrorCode, cover_url, parse_command};
 
 const MAX_LINE_BYTES: usize = 1024 * 1024;
@@ -296,7 +296,6 @@ fn start_playlist(
     play: bool,
     skipped: Vec<String>,
 ) -> Result<(), PlayerError> {
-    send(Event::Playlist { album: Some(WireAlbum::from(pl.album())), skipped });
     let index = if index < pl.album().tracks.len() { index } else { 0 };
     let first = if opts.shuffle {
         pl.reshuffle_from(index, seed());
@@ -304,6 +303,12 @@ fn start_playlist(
     } else {
         pl.select(index).map(Path::to_path_buf)
     };
+    // A first track whose decoder cannot start must not replace the old playlist, so it is
+    // checked before anything is announced (output and play errors can still follow).
+    if let Some(p) = &first {
+        Decoder::open(p)?;
+    }
+    send(Event::Playlist { album: Some(WireAlbum::from(pl.album())), skipped });
     let cover = pl.album().cover.clone();
     *playlist = Some(pl);
     match first {
