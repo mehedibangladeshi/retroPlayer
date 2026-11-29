@@ -1,5 +1,5 @@
 # Plan: merge retroPlayerPerformance into dev, tickets, release 0.6.1
-Status: Executing
+Status: Complete
 Host: claude · Planner: claude · Providers: claude+codex
 Allowed providers: claude+codex
 ## Goal / Done when / Non-goals
@@ -21,3 +21,4 @@ MAP: graphify. Strictly sequential: merge -> verify -> tickets -> commit -> bump
 - A4: all pass (689 JS tests, cargo, build, lyricsedit) except albumlock.mjs timeout at cover-edit click (line 92). Launching A1b codex to diagnose/fix.
 - A1b done: albumlock script selector fix (.al-coveredit now matches Clear button); no product change. Waiting A3.
 - A2 done (analysis in scratchpad a2.md). A3 launched codex luna.
+- Merged c9c5742; tickets 75cbbba; bump d99983b; staging CI green; tag v0.6.1-beta published (8 assets); main protected -> PR #4 dev->main. Promote done as part of release. Deviation: codex weekly budget tight, used codex anyway per user. Mix: 4 codex builders/analysts, 3 haiku/sonnet claude helpers (verifier, reachability, notes).
