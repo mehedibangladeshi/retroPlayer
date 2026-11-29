@@ -21,6 +21,7 @@ A folder whose tracks do not all share one artist. Its track rows read "01. Arti
 
 **Mixtape**:
 A user-made playlist cassette. The user can have many; each has a name, an ordered list of track files and its own rack spine. It plays like an album, and deleting its spine deletes it.
+Stored in `mixtapes.json` separately from folder albums. Its reserved `mixtape:` identity is not a filesystem folder. Deleting requires confirmation and never deletes audio files; an empty Mixtape remains on the rack but cannot play.
 
 **Now playing**:
 The album currently in the deck. Its spine is softly lit in the **Rack**.

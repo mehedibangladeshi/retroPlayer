@@ -27,7 +27,9 @@ import { foldAlbumProgress } from './albumDone'
 import { FREE_MIN_COMP, freeMinWindow } from '@shared/freeMin'
 import { clampToLimits, defaultPlayerHeight, displayLimits, fitsWorkArea, fitSize, initialHeight, limitsFor, proportional, type Limits } from './windowSize'
 import { Sidecar } from './sidecar'
-import { clear, editAlbum, parseAlbumCustom, spineText, rackPlayCommands, record, remove, reorder, resumePlan, setSort, view, type RackFile } from './rack'
+import { clear, editAlbum, missingRackFolder, parseAlbumCustom, spineText, rackPlayCommands, record, remove, reorder, resumePlan, setSort, view, type RackFile } from './rack'
+import { MixtapeStore } from './mixtapeStore'
+import { mixtapeAlbum, mixtapePlayCommands, removeMixtape, skippedNotice, syncMixtapeRack } from './mixtapes'
 import { coverTooLarge, editBounds, editState, mergeCover, planCoverOnly, planSave, type PendingCover, type SavePlan } from './albumEdit'
 import { AlbumArtwork } from './albumArtwork'
 import { loadRack, makeSpine, saveRack } from './rackStore'
@@ -305,6 +307,11 @@ function saveSession(): void {
 }
 // Cassette rack: every album loaded or scanned gets a spine (rack.json, read at whenReady: userData is set further down).
 let rackFile: RackFile = { sort: 'recent', entries: [] }
+let mixtapeStore: MixtapeStore
+let pendingMixtape: string | null = null // consumed by the next loadPaths playlist reply
+function rackNotice(message: string): void {
+  if (live(rack.win)) rack.win.webContents.send(IPC.rackNotice, message)
+}
 function setRack(f: RackFile): void {
   rackFile = f
   targetFlap()
@@ -351,12 +358,17 @@ const sidecar = new Sidecar(
     if (o.save) saveSettings({ options: o.save })
     if (o.sync) for (const c of optionsCommands(loadSettings().options)) sidecar.send(c)
     if (evt.type === 'playlist') {
+      const mixtape = evt.album?.dir === '' ? mixtapeStore.list().find(m => m.id === pendingMixtape) : undefined
+      if (mixtape && evt.album) evt.album = { ...evt.album, dir: mixtape.id, title: mixtape.name }
+      pendingMixtape = null
+      const notice = skippedNotice(evt.skipped)
+      if (notice) rackNotice(notice)
       sessionAlbum = evt.album
-      nowPlaying = evt.album?.dir ?? null
+      nowPlaying = evt.album?.dir || null
       accentCover = evt.album?.cover ?? null
       targetFlap()
       pushFlap()
-      if (!evt.album) pushRack() // with an album, the setRack below pushes
+      if (!evt.album?.dir) pushRack() // path lists without a known Mixtape never become rack albums
     }
     if (evt.type === 'error' && evt.code === 'engine_crashed') {
       previewScans.reset()
@@ -368,7 +380,7 @@ const sidecar = new Sidecar(
     // A rack preview's answer must not bump the album in Recent.
     const preview = evt.type === 'albumInfo' && previewScans.answer(evt.path, evt.album)
     if (preview && !evt.album) setRack(remove(rackFile, evt.path)) // unreadable folder (a timeout keeps the spine)
-    if ((evt.type === 'playlist' || evt.type === 'albumInfo') && evt.album && !preview) {
+    if ((evt.type === 'playlist' || evt.type === 'albumInfo') && evt.album?.dir && !preview) {
       clearedAlbum = null // re-added: starts fresh
       setRack(record(rackFile, spineOf(evt.album), Date.now()))
     }
@@ -1434,6 +1446,9 @@ if (relaunch) {
   ipcMain.handle(IPC.rackTracks, async (e, arg: unknown) => {
     const dir = dirArg(arg)
     if (!fromAppWindow(e) || !dir || !rackFile.entries.some((x) => x.dir === dir)) return null
+    const mixtape = mixtapeStore.list().find(m => m.id === dir)
+    if (mixtape) return mixtapeAlbum(mixtape)
+    if (rackFile.entries.find(x => x.dir === dir)?.kind === 'mixtape') return null
     // The preview lists tracks only, so don't ship the (up to ~10 MB) cover data URL to the renderer.
     if (existsSync(dir)) return previewScans.request(dir).then((a) => a && { ...a, cover: null })
     setRack(remove(rackFile, dir))
@@ -1444,7 +1459,18 @@ if (relaunch) {
     const index = indexArg(trackIndex)
     const entry = rackFile.entries.find((x) => x.dir === dir)
     if (!fromAppWindow(e) || !dir || !entry) return
-    if (!existsSync(dir)) return setRack(remove(rackFile, dir))
+    if (entry.kind === 'mixtape') {
+      const mixtape = mixtapeStore.list().find(m => m.id === dir)
+      if (!mixtape) return
+      if (!mixtape.paths.length) return rackNotice('This Mixtape is empty. Add tracks to play it.')
+      const cmds = mixtapePlayCommands(mixtape, index ?? resumePlan(entry.resume, mixtape.paths))
+      pendingMixtape = dir
+      restoreLeft = cmds.length > 1 ? cmds.length - 1 : 0
+      for (const c of cmds) sidecar.send(c)
+      return
+    }
+    if (missingRackFolder(entry, existsSync)) return setRack(remove(rackFile, dir))
+    pendingMixtape = null
     // Scan to clamp an explicit track or find the saved resume path; a failed scan leaves the engine to scan again.
     const album = index !== undefined || entry.resume ? await previewScans.request(dir).catch(() => null) : null
     if (!rackFile.entries.some((x) => x.dir === dir)) return // cleared or removed during the scan
@@ -1480,7 +1506,21 @@ if (relaunch) {
     const hasDir = dir !== null && rackFile.entries.some((x) => x.dir === dir)
     const template = rackMenuTemplate(rackFile.sort, hasDir, rackFile.entries.length, {
       setSort: (s) => setRack(setSort(rackFile, s)),
-      remove: () => dir && setRack(remove(rackFile, dir)),
+      remove: async () => {
+        if (!dir) return
+        const mixtape = mixtapeStore.list().find(m => m.id === dir)
+        if (!mixtape) { setRack(remove(rackFile, dir)); return }
+        try {
+          const removed = await removeMixtape(mixtape, async name => {
+            const result = await dialog.showMessageBox(w, {
+              type: 'warning', buttons: ['Cancel', 'Delete Mixtape'], defaultId: 0, cancelId: 0,
+              message: `Delete “${name}”?`, detail: 'This deletes the Mixtape and its track list. Your audio files are not deleted.'
+            })
+            return result.response === 1
+          }, id => mixtapeStore.delete(id))
+          if (removed) setRack(remove(rackFile, dir))
+        } catch { rackNotice('The Mixtape could not be deleted. Please try again.') }
+      },
       edit: () => dir && openAlbumEdit(dir),
       clear: async () => {
         if (clearing) return
@@ -1490,13 +1530,17 @@ if (relaunch) {
           const r = await dialog.showMessageBox(w, {
             type: 'warning', buttons: ['Cancel', 'Clear All'], defaultId: 0, cancelId: 0,
             message: 'Clear the cassette rack?',
-            detail: `This removes all ${n} cassettes and their saved playback progress (track and time). Your music files are not deleted.`
+            detail: `This removes all ${n} cassettes and their saved playback progress (track and time), including all Mixtapes and their track lists. Your music files are not deleted.`
           })
           if (r.response !== 1) return
+          // One atomic store replacement before removing the spines, so a failed save keeps them available.
+          mixtapeStore.clear()
           clearedAlbum = nowPlaying
           setRack(clear(rackFile))
           session = undefined
           saveSettings({ session }) // JSON drops the undefined key; playback itself is untouched
+        } catch {
+          rackNotice('The rack could not be cleared. Please try again.')
         } finally {
           clearing = false
         }
@@ -1667,7 +1711,8 @@ if (relaunch) {
   })
   app.on('window-all-closed', () => app.quit())
   void app.whenReady().then(() => {
-    rackFile = loadRack()
+    mixtapeStore = new MixtapeStore(join(app.getPath('userData'), 'mixtapes.json'))
+    rackFile = syncMixtapeRack(loadRack(), mixtapeStore.list())
     createWindow()
     // Locked: keep the whole group on screen by moving it (never pulling windows apart).
     const onDisplays = (): void => {

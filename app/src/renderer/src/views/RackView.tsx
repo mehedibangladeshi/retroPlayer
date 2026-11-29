@@ -319,7 +319,9 @@ export default function RackView() {
                 <div className="rk-preview-heading" style={{ fontSize: text.heading, lineHeight: `${text.heading * 1.4}px` }}>{panel.text}</div>
                 <div className="rk-preview-rows">
                   {tracks?.dir === panel.dir
-                    ? <TrackRows
+                    ? tracks.album.tracks.length === 0
+                      ? <p className="rk-preview-loading" style={{ fontSize: text.row }}>This Mixtape is empty. Add tracks to play it.</p>
+                      : <TrackRows
                         album={tracks.album}
                         selected={selected?.album === tracks.album ? selected.i : -1}
                         pitch={text.pitch}

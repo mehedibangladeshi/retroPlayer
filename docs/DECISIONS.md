@@ -841,3 +841,27 @@ Validation: `pnpm build`, `pnpm typecheck`, `pnpm lint` and `pnpm test` (598 tes
 Decision: The term **Compilation** now means a folder whose tracks do not all share one artist. Its track rows continue to show the artist. The term **Mixtape** now means a user-made playlist cassette, with its own name, ordered track files and rack spine; deleting the spine deletes the Mixtape.
 
 Why: Mixtape now names the playlist cassette, so the older mixed-artist folder meaning needs a distinct name. The existing row behaviour is unchanged.
+
+## 2026-11-29 — Explicit path-list playback
+
+Decision: Added engine command loadPaths {paths, index, play} so an explicit file list (a Mixtape) plays exactly like an album (same playlist, navigation, shuffle and auto-advance code). Unplayable entries are skipped and listed in a new optional playlist.skipped field (not an error event, so autoplay and session restore are not cancelled); duplicates are kept. index is a position in the input list, so restore survives missing files. Lists are capped at 10000 entries because they arrive over IPC. Additive, protocol stays v1.
+
+Why: User-made lists can span folders while reusing the engine's existing playback pipeline.
+
+## 2026-11-29 — Recursive album import
+
+Decision: Recursive album import: importing a folder walks it in the main process (async fs) and adds a spine for every album under it. An album is a folder that directly holds 2 or more audio files; identity stays the album folder, so re-imports never duplicate. Single-file folders are skipped and counted, never imported. The walk is bounded (8 levels, 5000 folders, 2000 albums, 20000 entries per folder), never follows symlinked subfolders, and one import runs at a time; album scans go to the engine paced 4 per 250 ms. The result shows as one line in the rack header.
+
+Why: Importing a collection should find album folders without creating single-song spines or monopolizing the main process.
+
+## 2026-11-29 — Persisted Mixtape cassettes (ticket 02)
+
+Decision: Allow many user-made Mixtapes, each with a name (default `Mixtape N`), stable reserved `mixtape:` id and ordered file paths, including duplicates and missing files. Store them in their own `mixtapes.json` under userData using temporary-file write and atomic rename; publish memory only after replacement succeeds. Missing/corrupt stores recover empty, with valid records retained from malformed arrays. No dependencies added.
+
+Rack entries persist `kind: mixtape` and use the reserved id as their existing `dir` key, never as a folder. Startup reconciles those spines from the Mixtape store; default spines use the name and no artwork. Preview lists the stored paths with filename labels; playback metadata comes from the engine. Empty lists show a readable message and send no command. Double-click sends `loadPaths`, with an existing rack resume point when available. Main associates the returned folderless playlist with the selected Mixtape, and never records an empty-dir album. Skipped files use the existing rack notice channel.
+
+Removing a Mixtape spine asks for confirmation naming the cassette, then deletes its list and spine; cancelling changes nothing. Clear rack explicitly includes all Mixtape lists and deletes them in one atomic store replacement. Neither action writes or deletes audio files. Creation menus, playlist editing, startup/session restore, and album-edit/cover parity remain tickets 03, 04, 06 and 07 respectively.
+
+Why: Playlist cassettes need durable identity independent of folders, while sharing the rack's ordering and the engine's playback behavior.
+
+Validation: Red-first node:test coverage for create/rename/delete/reload, ordered duplicates, corrupt data, atomic replacement failure, rack reconciliation/kind preservation, missing-folder guards, empty-list and resume command construction, confirmation/cancellation and handler wiring. App/CDP verification is assigned to the separate verifier; this task does not build or launch Electron.
