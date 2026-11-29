@@ -899,3 +899,33 @@ Decision: Save refuses whitespace-only or markup-only titles for both folders an
 Decision: Use the existing shared `AlbumEditState.kind` flag, supplied by main, to show Mixtape name, cover and spine styling only. The current form has no file or artist controls; cassette design is the sole folder-only field and its tab/panel are omitted for Mixtapes. Tab keyboard navigation and requested sections use the same available section set, falling back to Cover when necessary. Folder fields remain unchanged.
 
 Validation: New pure form/save-planning tests and dialog wiring checks failed before implementation and pass afterward. `pnpm typecheck`, `pnpm lint` and `pnpm test` pass. Live app/CDP verification is assigned to the verifier; no dependencies, window rules or commits changed.
+
+## 2026-11-29 — Import hardening (task 1.2)
+
+Decision: Refuse a symlinked import root with the rack notice `Import skipped: the chosen folder is a shortcut (symlink); pick the real folder.` lstat each folder immediately before reading it, and queue folders in sorted code-unit order. Send album scans to the engine one at a time, waiting up to 10 seconds for each `albumInfo` reply; after 3 consecutive timeouts stop with `Import stopped: the engine did not answer.` and release the import lock.
+
+Why: Spines from one import must appear in the same order every run; previously their order followed reply arrival. The chosen path must not redirect the walk, and a dead engine must not hold the import for hours. The lstat/opendir race requires a local attacker writing in the user's own folders, and Node has no no-follow directory handles.
+
+## 2026-11-29 — Engine file opens (tasks 1.1 and 1.4)
+
+Decision: Open every user-supplied audio path for decode, key sounds, lyrics and album scans through `album::open_regular`: use non-blocking open (`O_NONBLOCK` on Unix, with OS constants hard-coded and no libc dependency), check the opened handle is a regular file, then read from that handle. A FIFO or file swapped for one returns `unsupported_format` instead of hanging the engine. When a playlist starts, open its first track once and load that decoder with `Player::load_decoder`, so a swap between check and load cannot fail after the playlist was announced. Windows, macOS and platforms without a known constant use metadata-then-open (shortcut). Output-device and play errors still follow the playlist event to preserve event order.
+
+Why: File-type checks and decoding must use the same opened handle, and FIFO paths must not block the engine.
+
+## 2026-11-29 — keepPlaying and scanPaths (task 2.3)
+
+Decision: Protocol v1 adds optional `loadPaths.keepPlaying`, which retains the decoder only when the path at that index equals the loaded track's path and publishes only the playlist event (no state or lyrics events). This prevents row removal or reordering from restarting audio. Add read-only `scanPaths {paths}` -> `pathsInfo`; empty or all-skipped inputs return empty tracks, while over-limit input returns `invalid_state`. Known quirk, not fixed: `seekRelative(0)` while paused loses about 26 ms each time.
+
+Why: Playlist edits can preserve the current audio when its path remains at the selected index, and callers need metadata scans without changing playback.
+
+## 2026-11-29 — Playlist rows (task 2.1)
+
+Decision: Show title above artist and controls in two-line rows with full-name tooltips. The remove button is at least 24 px and has an aria-label. Alt+ArrowUp/Down reorders through the same move handler as drag. Recheck missing files on window focus and every 5 seconds only while the window is visible. Known minor issues: long titles or artists still end in an ellipsis, with full text in the tooltip, and artist padding is a fixed design-pixel value.
+
+Why: Rows need readable hierarchy and accessible removal and keyboard reordering while missing files recover promptly without hidden-window polling.
+
+## 2026-11-29 — Mixtape preview names (task 2.2)
+
+Decision: The rack preview scans the first 200 paths with `scanPaths` and a 5-second timeout. Cache results by Mixtape id and ordered track list. Keep basenames for skipped, missing, timed-out and later rows so the preview and playlist window agree.
+
+Why: Both views should show consistent track names while preview scanning remains bounded.
