@@ -37,7 +37,7 @@ import { AlbumArtwork } from './albumArtwork'
 import { loadRack, makeSpine, saveRack } from './rackStore'
 import { dirArg, dirsArg, indexArg, rackMenuTemplate } from './rackIpc'
 import { scanWaiter } from './rackTracks'
-import { IMPORT_BUSY, importMessage, sendPaced, walkAlbums } from './albumWalk'
+import { IMPORT_BUSY, IMPORT_STALLED, importMessage, scanInOrder, SYMLINK_ROOT, walkAlbums } from './albumWalk'
 import { DOUBLE_CLICK_FALLBACK_MS, readDoubleClickMs } from './dblclick'
 // Bundled into out/ by electron-vite; packaged builds also get it as the .icns/.ico via electron-builder.
 import icon from '../../build/icon.png?asset'
@@ -401,6 +401,7 @@ const sidecar = new Sidecar(
     }
     if (evt.type === 'error' && evt.code === 'engine_crashed') {
       previewScans.reset()
+      importScans.reset()
       nowPlaying = null // the restored session's playlist event sets it again
       pushArtwork(albumArtwork.reset())
       targetFlap()
@@ -408,6 +409,7 @@ const sidecar = new Sidecar(
     }
     // A rack preview's answer must not bump the album in Recent.
     const preview = evt.type === 'albumInfo' && previewScans.answer(evt.path, evt.album)
+    if (evt.type === 'albumInfo' && !preview && importScans.answer(evt.path, evt.album)) importAnswers++ // frees the next import scan; still recorded below
     if (preview && !evt.album) setRack(remove(rackFile, evt.path)) // unreadable folder (a timeout keeps the spine)
     if ((evt.type === 'playlist' || evt.type === 'albumInfo') && evt.album?.dir && !preview) {
       clearedAlbum = null // re-added: starts fresh
@@ -446,6 +448,9 @@ const sidecar = new Sidecar(
   }
 )
 const previewScans = scanWaiter((path) => sidecar.send({ v: 1, type: 'scanAlbum', path }), 5000)
+// Import scans go one at a time; the timeout only keeps a lost reply from stalling the import (a late reply still records).
+const importScans = scanWaiter((path) => sidecar.send({ v: 1, type: 'scanAlbum', path }), 10000)
+let importAnswers = 0 // import scan replies seen: a request that adds none timed out (any reply shows the engine is alive)
 const devUrl = process.env.ELECTRON_RENDERER_URL
 
 const isFrom = (w: BrowserWindow | null, e: IpcMainEvent | IpcMainInvokeEvent): boolean => live(w) && e.sender === w.webContents && e.senderFrame === w.webContents.mainFrame
@@ -1569,10 +1574,12 @@ if (relaunch) {
       // Every album folder under the chosen ones (async, bounded walk that never throws). Each scan answers albumInfo,
       // which records it; the rack dedupes by folder, so only folders not yet on the rack count as added.
       const found = await walkAlbums(dirs)
+      if (found.symlinkRoot) return notice(SYMLINK_ROOT)
       const added = found.albums.filter((d) => !rackFile.entries.some((x) => x.dir === d)).length
       notice(importMessage({ ...found, added, unreadable: found.unreadable.length }))
-      // shortcut: paced by time (4 per 250 ms), not by answered scans; await albumInfo per scan if imports still lag.
-      await sendPaced(found.albums, 4, (d) => sidecar.send({ v: 1, type: 'scanAlbum', path: d }), () => new Promise((r) => setTimeout(r, 250)))
+      // Sorted walk + one scan at a time: albumInfo replies (and so new spines) arrive in the same order every run.
+      const scan = async (d: string): Promise<boolean> => { const before = importAnswers; await importScans.request(d); return importAnswers > before }
+      if (!(await scanInOrder(found.albums, scan))) notice(IMPORT_STALLED)
     } finally { importing = false }
   })
   ipcMain.on(IPC.rackReorder, (e, arg: unknown) => {

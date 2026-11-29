@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { chmodSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { importMessage, LIMITS, sendPaced, walkAlbums } from '../src/main/albumWalk.ts'
+import { byName, IMPORT_STALLED, importMessage, LIMITS, scanInOrder, SYMLINK_ROOT, walkAlbums } from '../src/main/albumWalk.ts'
+import { scanWaiter } from '../src/main/rackTracks.ts'
 
 // Builds a temp tree from { 'a/b/x.flac': '' }-style paths; a trailing '/' makes an empty folder.
 function tree(paths: string[]): string {
@@ -97,10 +98,65 @@ test('walkAlbums: reads at most the max entries of one folder and counts it as t
   assert.equal(r.tooLarge, 1)
 })
 
-test('sendPaced: sends in batches with a pause between them', async () => {
+test('walkAlbums: a symlinked chosen folder is rejected, not followed', async () => {
+  const root = tree(['real/a.flac', 'real/b.flac'])
+  symlinkSync(join(root, 'real'), join(root, 'link'), 'dir')
+  const r = await walkAlbums([join(root, 'link')])
+  assert.equal(r.symlinkRoot, true)
+  assert.deepEqual(r.albums, [])
+  assert.match(SYMLINK_ROOT, /symlink/)
+  assert.equal((await walkAlbums([join(root, 'real')])).symlinkRoot, false)
+})
+
+test('walkAlbums: albums come back in sorted folder order, whatever order the roots and listings give', async () => {
+  const root = tree(['b/1.flac', 'b/2.flac', 'Z/1.flac', 'Z/2.flac', 'a/z/1.flac', 'a/z/2.flac', 'a/y/1.flac', 'a/y/2.flac', 'c/1.flac', 'c/2.flac'])
+  // Breadth first, code-unit order ('Z' before 'b', unlike a locale sort).
+  assert.deepEqual((await walkAlbums([root])).albums, ['Z', 'b', 'c', 'a/y', 'a/z'].map((d) => join(root, d)))
+  const roots = ['c', 'a', 'b'].map((d) => join(root, d))
+  assert.deepEqual((await walkAlbums(roots)).albums, ['b', 'c', 'a/y', 'a/z'].map((d) => join(root, d)))
+})
+
+test('byName: locale-independent code-unit order', () => {
+  assert.deepEqual(['b', 'a', 'B', 'é', 'e', '10', '9'].sort(byName), ['10', '9', 'B', 'a', 'b', 'e', 'é'])
+})
+
+test('scanInOrder: one scan at a time, each sent only after the previous reply', async () => {
   const log: string[] = []
-  await sendPaced(['a', 'b', 'c', 'd', 'e'], 2, (x) => log.push(x), async () => { log.push('|') })
-  assert.deepEqual(log, ['a', 'b', '|', 'c', 'd', '|', 'e'])
+  let reply: (() => void) | null = null
+  const run = scanInOrder(['a', 'b', 'c'], (d) => { log.push(`send ${d}`); return new Promise<boolean>((r) => { reply = () => { log.push(`reply ${d}`); r(true) } }) })
+  for (let i = 0; i < 3; i++) {
+    await new Promise((r) => setImmediate(r))
+    assert.equal(log.filter((l) => l.startsWith('send')).length, i + 1) // nothing more sent before the reply
+    reply!()
+  }
+  assert.equal(await run, true)
+  assert.deepEqual(log, ['send a', 'reply a', 'send b', 'reply b', 'send c', 'reply c'])
+})
+
+test('scanInOrder: a lost reply times out and the next scan goes out', async () => {
+  const sent: string[] = []
+  const waiter = scanWaiter((p) => sent.push(p), 20)
+  let answered = 0
+  const scan = async (d: string): Promise<boolean> => { const before = answered; await waiter.request(d); return answered > before }
+  const run = scanInOrder(['lost', 'next'], scan)
+  await new Promise((r) => setImmediate(r))
+  assert.deepEqual(sent, ['lost'])
+  await new Promise((r) => setTimeout(r, 40))
+  assert.deepEqual(sent, ['lost', 'next'])
+  answered++
+  waiter.answer('next', null)
+  assert.equal(await run, true)
+})
+
+test('scanInOrder: 3 timeouts in a row stop the run; an answer in between resets the count', async () => {
+  const run = async (replies: boolean[]): Promise<[boolean, number]> => {
+    let sent = 0
+    const done = await scanInOrder(replies, async (answered) => { sent++; return answered })
+    return [done, sent]
+  }
+  assert.deepEqual(await run([true, false, false, false, true]), [false, 4])
+  assert.deepEqual(await run([false, false, true, false, false, true]), [true, 6])
+  assert.match(IMPORT_STALLED, /did not answer/)
 })
 
 const base = { added: 0, singles: 0, unreadable: 0, capped: false, tooLarge: 0, tooMany: null }
