@@ -153,7 +153,10 @@ test('Mixtape removal names the cassette, cancellation does nothing, confirmatio
 test('rack handlers wire Mixtape preview, play, confirmation and skipped notices; empty preview is readable', () => {
   const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8')
   assert.match(main, /missingRackFolder\(entry, existsSync\)/)
-  assert.match(main, /return mixtapeAlbum\(mixtape\)/)
+  assert.match(main, /return previewMixtape\(mixtape\)/)
+  assert.match(main, /type: 'scanPaths', paths/)
+  assert.match(main, /evt\.type === 'pathsInfo'\) mixtapeScans\.answer\(evt\.paths, evt\.tracks\)/)
+  assert.match(main, /mixtapeScans\.reset\(\)/)
   assert.match(main, /mixtapePlayCommands\(mixtape,/)
   assert.match(main, /removeMixtape\(mixtape,/)
   assert.match(main, /skippedNotice\(evt.skipped\)/)
@@ -185,4 +188,51 @@ test('Mixtape display overlays stored order including missing rows and duplicate
   assert.deepEqual(album.tracks.map(t => t.path), mix.paths)
   assert.equal(album.tracks[1].artist, 'Artist')
   assert.equal(album.tracks[2].title, 'Tagged')
+})
+
+test('Mixtape preview merges scanned metadata by path and keeps skipped, missing and duplicate rows', async () => {
+  const { mixtapePreview } = await import('../src/main/mixtapes.ts')
+  const tagged = { path: '/b/02 B Track 2.wav', title: '02 B Track 2', artist: 'Singer', trackNo: 2, durationMs: 1000 }
+  const m = { id: 'mixtape:preview', name: 'Preview', paths: ['/missing.wav', tagged.path, '/skipped.wav', tagged.path] }
+  const preview = mixtapePreview(async paths => {
+    assert.deepEqual(paths, m.paths)
+    return [tagged]
+  })
+  const album = await preview(m)
+  assert.deepEqual(album.tracks, [mixtapeAlbum(m).tracks[0], tagged, mixtapeAlbum(m).tracks[2], tagged])
+  assert.equal(album.cover, null)
+})
+
+test('Mixtape preview caches unchanged lists, shares pending scans and rescans changed order', async () => {
+  const { mixtapePreview } = await import('../src/main/mixtapes.ts')
+  const calls: string[][] = []
+  const preview = mixtapePreview(async paths => { calls.push(paths); return [] })
+  const m = { id: 'mixtape:preview', name: 'First', paths: ['/a.wav', '/b.wav'] }
+  await Promise.all([preview(m), preview({ ...m, paths: [...m.paths] })])
+  assert.equal((await preview({ ...m, name: 'Renamed' })).title, 'Renamed')
+  assert.deepEqual(calls, [m.paths])
+  await preview({ ...m, paths: [...m.paths].reverse() })
+  await preview({ ...m, id: 'mixtape:other' })
+  assert.deepEqual(calls, [m.paths, [...m.paths].reverse(), m.paths])
+})
+
+test('Mixtape preview scans only the first 200 paths and falls back on timeout or failure', async () => {
+  const { mixtapePreview } = await import('../src/main/mixtapes.ts')
+  const m = { id: 'mixtape:large', name: 'Large', paths: Array.from({ length: 201 }, (_, i) => `/song${i}.wav`) }
+  const preview = mixtapePreview(async paths => {
+    assert.deepEqual(paths, m.paths.slice(0, 200))
+    return null
+  })
+  assert.deepEqual(await preview(m), mixtapeAlbum(m))
+  assert.deepEqual(await mixtapePreview(async () => { throw Error('scan failed') })(m), mixtapeAlbum(m))
+  let emptyScans = 0
+  assert.deepEqual(await mixtapePreview(async () => { emptyScans++; return [] })({ ...m, paths: [] }), mixtapeAlbum({ ...m, paths: [] }))
+  assert.equal(emptyScans, 0)
+  const scanned = await mixtapePreview(async paths => paths.map(path => ({ path, title: 'Tagged', artist: 'Artist', trackNo: 1, durationMs: 1 })))(m)
+  assert.equal(scanned.tracks[199].title, 'Tagged')
+  assert.equal(scanned.tracks[200].title, 'song200.wav')
+  const duplicateBeyondCap = { ...m, paths: [...m.paths.slice(0, 200), m.paths[0]] }
+  const duplicatePreview = await mixtapePreview(async paths => paths.map(path => ({ path, title: 'Tagged', artist: 'Artist', trackNo: 1, durationMs: 1 })))(duplicateBeyondCap)
+  assert.equal(duplicatePreview.tracks[0].title, 'Tagged')
+  assert.equal(duplicatePreview.tracks[200].title, 'song0.wav')
 })

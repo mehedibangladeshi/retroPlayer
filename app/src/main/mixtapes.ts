@@ -1,4 +1,4 @@
-import type { Album, Command } from '@shared/protocol'
+import type { Album, AlbumTrack, Command } from '@shared/protocol'
 import { hexRgb, inkFor, nameColor, record, type RackFile } from './rack'
 import type { Mixtape } from './mixtapeStore'
 import { dirname } from 'node:path'
@@ -15,9 +15,27 @@ export function mixtapePageDir(playing: string | null, path: string | null): str
   return playing?.startsWith('mixtape:') ? path ? dirname(path) : null : playing
 }
 
-/** Preview retains missing paths and duplicates; engine metadata replaces these labels on playback. */
+/** Basename fallback retains stored order, missing paths and duplicates. */
 export function mixtapeAlbum(m: Mixtape): Album {
   return { dir: m.id, title: m.name, artist: null, year: null, cover: null, tracks: m.paths.map(path => ({ path, title: path.split(/[\\/]/).pop() ?? path, artist: null, trackNo: null, durationMs: null })) }
+}
+
+/** Cache metadata (including in-flight scans) by Mixtape id and full ordered list, not its editable name. */
+export function mixtapePreview(scan: (paths: string[]) => Promise<AlbumTrack[] | null>): (m: Mixtape) => Promise<Album> {
+  const cache = new Map<string, { key: string; tracks: Promise<AlbumTrack[]> }>()
+  return async (m) => {
+    const key = JSON.stringify(m.paths)
+    let cached = cache.get(m.id)
+    if (!cached || cached.key !== key) {
+      // The cap bounds hover work; unscanned and rejected paths retain their basename labels.
+      const paths = m.paths.slice(0, 200)
+      cached = { key, tracks: paths.length ? scan(paths).then(tracks => tracks ?? []).catch(() => []) : Promise.resolve([]) }
+      cache.set(m.id, cached)
+    }
+    const metadata = new Map((await cached.tracks).map(t => [t.path, t]))
+    const album = mixtapeAlbum(m)
+    return { ...album, tracks: album.tracks.map((t, i) => i < 200 ? metadata.get(t.path) ?? t : t) }
+  }
 }
 
 export function syncMixtapeRack(f: RackFile, mixtapes: Mixtape[], now = Date.now()): RackFile {

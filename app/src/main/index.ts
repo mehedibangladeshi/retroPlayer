@@ -31,7 +31,7 @@ import { clampToLimits, defaultPlayerHeight, displayLimits, fitsWorkArea, fitSiz
 import { Sidecar } from './sidecar'
 import { clear, editAlbum, missingRackFolder, parseAlbumCustom, spineText, rackPlayCommands, record, remove, reorder, resumePlan, setSort, view, type RackFile } from './rack'
 import { MixtapeStore } from './mixtapeStore'
-import { mixtapeAlbum, mixtapePageDir, playingMixtapeAlbum, mixtapePlayCommands, removeMixtape, skippedNotice, syncMixtapeRack } from './mixtapes'
+import { mixtapeAlbum, mixtapePageDir, mixtapePreview, playingMixtapeAlbum, mixtapePlayCommands, removeMixtape, skippedNotice, syncMixtapeRack } from './mixtapes'
 import { coverTooLarge, editBounds, editState, mergeCover, planClearCover, planCoverOnly, planSave, type PendingCover, type SavePlan } from './albumEdit'
 import { AlbumArtwork } from './albumArtwork'
 import { loadRack, makeSpine, saveRack } from './rackStore'
@@ -401,6 +401,7 @@ const sidecar = new Sidecar(
     }
     if (evt.type === 'error' && evt.code === 'engine_crashed') {
       previewScans.reset()
+      mixtapeScans.reset()
       importScans.reset()
       nowPlaying = null // the restored session's playlist event sets it again
       pushArtwork(albumArtwork.reset())
@@ -408,6 +409,7 @@ const sidecar = new Sidecar(
       pushRack()
     }
     // A rack preview's answer must not bump the album in Recent.
+    if (evt.type === 'pathsInfo') mixtapeScans.answer(evt.paths, evt.tracks)
     const preview = evt.type === 'albumInfo' && previewScans.answer(evt.path, evt.album)
     if (evt.type === 'albumInfo' && !preview && importScans.answer(evt.path, evt.album)) importAnswers++ // frees the next import scan; still recorded below
     if (preview && !evt.album) setRack(remove(rackFile, evt.path)) // unreadable folder (a timeout keeps the spine)
@@ -448,6 +450,8 @@ const sidecar = new Sidecar(
   }
 )
 const previewScans = scanWaiter((path) => sidecar.send({ v: 1, type: 'scanAlbum', path }), 5000)
+const mixtapeScans = scanWaiter<Album['tracks'], string[]>((paths) => sidecar.send({ v: 1, type: 'scanPaths', paths }), 5000, JSON.stringify)
+const previewMixtape = mixtapePreview((paths) => mixtapeScans.request(paths))
 // Import scans go one at a time; the timeout only keeps a lost reply from stalling the import (a late reply still records).
 const importScans = scanWaiter((path) => sidecar.send({ v: 1, type: 'scanAlbum', path }), 10000)
 let importAnswers = 0 // import scan replies seen: a request that adds none timed out (any reply shows the engine is alive)
@@ -1526,7 +1530,7 @@ if (relaunch) {
     const dir = dirArg(arg)
     if (!fromAppWindow(e) || !dir || !rackFile.entries.some((x) => x.dir === dir)) return null
     const mixtape = mixtapeStore.list().find(m => m.id === dir)
-    if (mixtape) return mixtapeAlbum(mixtape)
+    if (mixtape) return previewMixtape(mixtape)
     if (rackFile.entries.find(x => x.dir === dir)?.kind === 'mixtape') return null
     // The preview lists tracks only, so don't ship the (up to ~10 MB) cover data URL to the renderer.
     if (existsSync(dir)) return previewScans.request(dir).then((a) => a && { ...a, cover: null })
