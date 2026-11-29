@@ -19,7 +19,9 @@ test('row edits preserve duplicates, remove one occurrence and reject invalid in
 const playing = { path: '/a', status: 'playing' as const, positionMs: 1200 }
 test('edited playback keeps current track/time, advances on unique removal and stops at the end', () => {
   const load = (paths: string[], index: number, play: boolean) => ({ v: 1, type: 'loadPaths', paths, index, play })
-  assert.deepEqual(editPlaybackCommands(['/b', '/a'], ['/a', '/b'], playing), [load(['/a', '/b'], 0, false), { v: 1, type: 'seek', positionMs: 1200 }, { v: 1, type: 'play' }])
+  for (const status of ['playing', 'paused', 'stopped'] as const) {
+    assert.deepEqual(editPlaybackCommands(['/b', '/a'], ['/a', '/b'], { ...playing, status }), [{ ...load(['/a', '/b'], 0, false), keepPlaying: true }])
+  }
   assert.deepEqual(editPlaybackCommands(['/a', '/b'], ['/b'], playing), [load(['/b'], 0, true)])
   assert.deepEqual(editPlaybackCommands(['/b', '/a'], ['/b'], playing), [load(['/b'], 0, false), { v: 1, type: 'stop' }])
   assert.deepEqual(editPlaybackCommands(['/a'], [], playing), [{ v: 1, type: 'stop' }])
@@ -29,7 +31,7 @@ test('edited playback keeps current track/time, advances on unique removal and s
 
 test('removing either duplicate of the playing path keeps playback on its nearest remaining occurrence', () => {
   const commands = editPlaybackCommands(['/b', '/a', '/c', '/a'], ['/b', '/c', '/a'], playing)
-  assert.deepEqual(commands, [{ v: 1, type: 'loadPaths', paths: ['/b', '/c', '/a'], index: 2, play: false }, { v: 1, type: 'seek', positionMs: 1200 }, { v: 1, type: 'play' }])
+  assert.deepEqual(commands, [{ v: 1, type: 'loadPaths', paths: ['/b', '/c', '/a'], index: 2, play: false, keepPlaying: true }])
 })
 
 test('missing successors are skipped without wrapping to previous rows; empty/unplayable lists cannot replay stale engine audio', () => {

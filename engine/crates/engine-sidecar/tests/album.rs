@@ -458,6 +458,126 @@ fn load_paths_with_nothing_playable_errors_and_changes_nothing() {
     assert_eq!((v["type"].as_str(), v["code"].as_str()), (Some("error"), Some("invalid_state")), "{v}");
 }
 
+#[test]
+fn scan_paths_reports_metadata_skips_and_preserves_the_playlist() {
+    let dir = album_dir("scan-paths");
+    let a = dir.join("01 a.wav");
+    let b = dir.join("02 b.wav");
+    let missing = dir.join("missing.wav");
+    let bad = dir.join("bad.wav");
+    std::fs::write(&bad, b"not audio").unwrap();
+    let mut s = Sidecar::spawn();
+    s.send(json!({"v":1,"type":"loadPaths","paths":[a],"play":false}));
+    assert_eq!(s.next()["type"], "playlist");
+    let loaded = s.next();
+    assert!(matches!(loaded["type"].as_str(), Some("state" | "error")), "{loaded}");
+    let paths = json!([b, missing, dir, bad, b]);
+    s.send(json!({"v":1,"type":"scanPaths","paths":paths}));
+    let reply = s.next();
+    assert_eq!(reply["type"], "pathsInfo", "{reply}");
+    assert_eq!(reply["paths"], paths);
+    assert_eq!(reply["skipped"], json!([missing, dir, bad]));
+    let tracks = reply["tracks"].as_array().unwrap();
+    assert_eq!(tracks.len(), 2);
+    assert_eq!(tracks[0], tracks[1]);
+    assert_eq!(tracks[0]["path"], b.to_str().unwrap());
+    assert_eq!(tracks[0]["title"], "02 b");
+    assert_eq!(tracks[0]["durationMs"], 250);
+    assert!(tracks[0]["artist"].is_null() && tracks[0]["trackNo"].is_null());
+    for paths in [json!([]), json!([missing, bad])] {
+        s.send(json!({"v":1,"type":"scanPaths","paths":paths}));
+        let reply = s.next();
+        assert_eq!(reply["type"], "pathsInfo", "{reply}");
+        assert_eq!(reply["paths"], paths);
+        assert_eq!(reply["tracks"], json!([]));
+        if paths.as_array().unwrap().is_empty() {
+            assert!(reply.get("skipped").is_none());
+        } else {
+            assert_eq!(reply["skipped"], paths);
+        }
+    }
+    s.send(json!({"v":1,"type":"scanPaths","paths":vec!["/a.wav"; 10_001]}));
+    assert_eq!(s.next()["code"], "invalid_state");
+    // The original single-entry playlist remains: index 1 must still be invalid.
+    s.send(json!({"v":1,"type":"playIndex","index":1}));
+    assert_eq!(s.next()["code"], "invalid_state");
+    if loaded["type"] == "state" {
+        s.send(json!({"v":1,"type":"play"}));
+        assert_eq!(playing(&s)["trackInfo"]["path"], a.to_str().unwrap());
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn keep_playing_replaces_duplicate_rows_without_reloading_or_resetting_position() {
+    let dir = album_dir("keep-playing");
+    let a = dir.join("01 a.wav");
+    let b = dir.join("02 b.wav");
+    // Ten seconds gives the playing assertion time to observe ticks without auto-advance.
+    let mut wav = zero_rate_wav();
+    let data_len = 44_100u32 * 2 * 10;
+    wav[4..8].copy_from_slice(&(36 + data_len).to_le_bytes());
+    wav[24..28].copy_from_slice(&44_100u32.to_le_bytes());
+    wav[28..32].copy_from_slice(&88_200u32.to_le_bytes());
+    wav[40..44].copy_from_slice(&data_len.to_le_bytes());
+    wav.resize(44 + data_len as usize, 0);
+    std::fs::write(&a, wav).unwrap();
+    let mut s = Sidecar::spawn();
+    if !load_stopped(&mut s, &dir, 0) {
+        let _ = std::fs::remove_dir_all(dir);
+        return;
+    }
+    s.send(json!({"v":1,"type":"seek","positionMs":1000}));
+    let stopped = s.next();
+    assert!(stopped["positionMs"].as_u64().unwrap() > 0, "{stopped}");
+    for status in ["stopped", "paused", "playing"] {
+        let before = match status {
+            "paused" => {
+                s.send(json!({"v":1,"type":"play"}));
+                playing(&s);
+                s.send(json!({"v":1,"type":"pause"}));
+                loop { let e = s.next(); if e["status"] == "paused" { break e; } }
+            }
+            "playing" => { s.send(json!({"v":1,"type":"play"})); playing(&s) }
+            _ => stopped.clone(),
+        };
+        drain(&s, 10);
+        s.send(json!({"v":1,"type":"loadPaths","paths":[b,a,a],"index":2,"play":status != "playing","keepPlaying":true}));
+        let deadline = std::time::Instant::now() + Duration::from_millis(150);
+        let mut events: Vec<Value> = vec![];
+        while let Ok(line) = s.lines.recv_timeout(deadline.saturating_duration_since(std::time::Instant::now())) {
+            events.push(serde_json::from_str(&line).unwrap());
+        }
+        let lists: Vec<_> = events.iter().filter(|e| e["type"] == "playlist").collect();
+        assert_eq!(lists.len(), 1, "{events:?}");
+        assert_eq!(lists[0]["album"]["tracks"].as_array().unwrap().len(), 3);
+        assert!(events.iter().all(|e| !matches!(e["type"].as_str(), Some("state" | "lyrics" | "error"))), "{events:?}");
+        // `play` re-emits the snapshot for playing; pause leaves the position fixed otherwise.
+        s.send(json!({"v":1,"type":if status == "playing" { "play" } else { "seekRelative" },"deltaMs":0}));
+        let after = loop { let e = s.next(); if e["type"] == "state" { break e; } };
+        assert_eq!(after["status"], status);
+        if status == "playing" {
+            assert!(after["positionMs"].as_u64().unwrap() >= before["positionMs"].as_u64().unwrap());
+        } else {
+            // The seekRelative(0) probe itself re-seeks and drops ~26 ms of output latency while
+            // paused, so allow a small tolerance; a reload/reset would land near 0.
+            let (x, y) = (after["positionMs"].as_u64().unwrap(), before["positionMs"].as_u64().unwrap());
+            assert!(x.abs_diff(y) <= 100 && x > 0, "{after} vs {before}");
+        }
+    }
+    s.send(json!({"v":1,"type":"stop"}));
+    loop { if s.next()["status"] == "stopped" { break; } }
+    s.send(json!({"v":1,"type":"next"}));
+    assert!(drain(&s, 100).is_empty(), "selected duplicate must be the last row");
+    // A different selected path still follows normal load semantics.
+    s.send(json!({"v":1,"type":"loadPaths","paths":[b,a],"keepPlaying":true,"play":false}));
+    assert_eq!(s.next()["type"], "playlist");
+    let state = s.next();
+    assert_eq!(state["status"], "stopped");
+    assert_eq!(state["trackInfo"]["path"], b.to_str().unwrap());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// A WAV that scans (header probes fine) but whose decoder cannot start: sample rate 0.
 fn zero_rate_wav() -> Vec<u8> {
     let data = [0u8; 400];

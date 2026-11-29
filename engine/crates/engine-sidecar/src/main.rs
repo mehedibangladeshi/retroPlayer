@@ -299,6 +299,7 @@ fn start_playlist(
     index: usize,
     play: bool,
     skipped: Vec<String>,
+    keep_playing: bool,
 ) -> Result<(), PlayerError> {
     let index = if index < pl.album().tracks.len() { index } else { 0 };
     let first = if opts.shuffle {
@@ -307,6 +308,13 @@ fn start_playlist(
     } else {
         pl.select(index).map(Path::to_path_buf)
     };
+    // An edit can change the cursor without changing the loaded track. Do not open a
+    // decoder or call load_track here: even reloading the same path interrupts audio.
+    if keep_playing && first.as_deref().is_some_and(|p| player.snapshot().track.as_ref().is_some_and(|t| t.path == p)) {
+        send(Event::Playlist { album: Some(WireAlbum::from(pl.album())), skipped });
+        *playlist = Some(pl);
+        return Ok(());
+    }
     // A first track whose decoder cannot start must not replace the old playlist, so it is
     // opened before anything is announced and that same decoder is loaded: a second open
     // could meet a swapped file (output and play errors can still follow).
@@ -347,18 +355,35 @@ fn dispatch(
         // Scanning blocks this thread briefly (tags, durations); acceptable for one album.
         Command::LoadAlbum { path, index, play } => {
             let pl = Playlist::new(scan_album(Path::new(&path))?);
-            start_playlist(player, playlist, opts, art, send, pl, index, play, vec![])
+            start_playlist(player, playlist, opts, art, send, pl, index, play, vec![], false)
         }
         // Scanning happens before anything changes, so a failure leaves the player as it was.
-        Command::LoadPaths { paths, index, play } => {
+        Command::LoadPaths { paths, index, play, keep_playing } => {
             let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
             let list = scan_paths(&paths, index)?;
+            // Only the explicitly selected input entry can opt in, never a fallback
+            // chosen after skipping an unreadable entry or an out-of-range index.
+            let keep_playing = keep_playing && paths.get(index) == list.album.tracks.get(list.start).map(|t| &t.path);
             let skipped = list.skipped.iter().map(|p| p.to_string_lossy().into_owned()).collect();
-            start_playlist(player, playlist, opts, art, send, Playlist::new(list.album), list.start, play, skipped)
+            start_playlist(player, playlist, opts, art, send, Playlist::new(list.album), list.start, play, skipped, keep_playing)
         }
         Command::ScanAlbum { path } => {
             let album = scan_album(Path::new(&path)).ok().map(|a| WireAlbum::from(&a));
             send(Event::AlbumInfo { path, album });
+            Ok(())
+        }
+        Command::ScanPaths { paths } => {
+            let input: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
+            let (tracks, skipped) = match scan_paths(&input, 0) {
+                Ok(list) => (
+                    WireAlbum::from(&list.album).tracks,
+                    list.skipped.iter().map(|p| p.to_string_lossy().into_owned()).collect(),
+                ),
+                // An empty/all-skipped scan still has a successful read-only reply.
+                Err(e) if e.code == ErrorCode::UnsupportedFormat => (vec![], paths.clone()),
+                Err(e) => return Err(e),
+            };
+            send(Event::PathsInfo { paths, tracks, skipped });
             Ok(())
         }
         Command::PlayIndex { index } => {

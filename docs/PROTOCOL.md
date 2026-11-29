@@ -136,6 +136,18 @@ Fields: `paths` (array of strings, absolute paths to audio files, 1 to 10000 ent
 {"v":1,"type":"loadPaths","paths":["/music/a/01 Fugazi.flac","/music/b/03 Bad.mp3"],"index":1,"play":false}
 ```
 
+`keepPlaying` (optional boolean, default `false`) preserves the loaded decoder when the input entry at `index` (default 0) has exactly the same path as the currently loaded track. In that case only the playlist and its index are replaced, and `playlist` is published; status, position, lyrics and artwork stay untouched, regardless of `play`. There is no decoder restart or `state` event. If the selected input path differs, is skipped, or nothing is loaded, normal loading applies. This also preserves paused or stopped tracks. Duplicate rows remain separate; the selected occurrence becomes the playlist cursor. This is additive in protocol v1.
+
+### scanPaths
+
+Reads an ordered list with the same probing and skipping rules as `loadPaths`, without touching playback or the current playlist. Replies with exactly one `pathsInfo`, including for an empty list or when all entries are skipped. More than 10000 entries produces `error` with `invalid_state` instead, without scanning or changing state.
+
+Fields: `paths` (array of strings, absolute paths, 0 to 10000 entries).
+
+```json
+{"v":1,"type":"scanPaths","paths":["/music/a.flac","/music/missing.wav"]}
+```
+
 ### scanAlbum
 
 Reads an album folder exactly as `loadAlbum` does, but only reports what it found. It never touches playback, the current playlist or the current album. It always answers with exactly one `albumInfo` event and never emits `error`; a folder that is missing, unreadable or has no playable tracks gives `album` `null`.
@@ -268,6 +280,14 @@ Fields: `path` (string, the command's `path`, echoed verbatim) and `album` (an a
 
 ```json
 {"v":1,"type":"albumInfo","path":"/music/Album","album":null}
+```
+
+### pathsInfo
+
+The read-only answer to `scanPaths`. `paths` echoes the command's input verbatim, including duplicates and skipped entries. `tracks` contains the playable entries in input order, including duplicates, with the same `path`, `title`, `artist`, `trackNo` and `durationMs` fields as `playlist` tracks. The path lets callers merge metadata by input path. `skipped` is an optional array of rejected input paths, in input order, omitted when empty. No playlist, lyrics, artwork or state event is emitted by a scan. This is additive in protocol v1.
+
+```json
+{"v":1,"type":"pathsInfo","paths":["/music/a.flac","/music/missing.wav"],"tracks":[{"path":"/music/a.flac","title":"a","artist":null,"trackNo":null,"durationMs":1000}],"skipped":["/music/missing.wav"]}
 ```
 
 ### playlist

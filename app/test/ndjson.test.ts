@@ -5,6 +5,20 @@ import { MAX_LOAD_PATHS } from '../src/shared/protocol.ts'
 
 const v = 1
 
+test('pathsInfo parses metadata and skipped paths; scanPaths validates its bounded input', () => {
+  const event = { v, type: 'pathsInfo', paths: ['/a.wav', '/gone.wav'], tracks: [{ path: '/a.wav', title: 'A', artist: 'Artist', trackNo: 2, durationMs: 250 }], skipped: ['/gone.wav'] }
+  assert.deepEqual(parseEvent(JSON.stringify(event)), event)
+  assert.deepEqual(parseEvent(JSON.stringify({ v, type: 'pathsInfo', paths: [], tracks: [] })), { v, type: 'pathsInfo', paths: [], tracks: [] })
+  for (const paths of [[], ['/a.wav', '/a.wav', '/missing'], Array(MAX_LOAD_PATHS).fill('/a.wav')]) {
+    assert.equal(isValidCommand({ v, type: 'scanPaths', paths }), true)
+  }
+  for (const paths of [undefined, '/a.wav', [3], [''], Array(MAX_LOAD_PATHS + 1).fill('/a.wav')]) {
+    assert.equal(isValidCommand({ v, type: 'scanPaths', paths }), false)
+  }
+  for (const keepPlaying of [true, false]) assert.equal(isValidCommand({ v, type: 'loadPaths', paths: ['/a.wav'], keepPlaying }), true)
+  for (const keepPlaying of ['yes', 1, null]) assert.equal(isValidCommand({ v, type: 'loadPaths', paths: ['/a.wav'], keepPlaying }), false)
+})
+
 test('isValidCommand accepts every renderer command', () => {
   for (const c of [
     { v, type: 'load', path: '/music/a.flac' },
