@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { imagePickOptions, pickerDir } from '../src/main/pickerDir.ts'
 
@@ -28,4 +29,11 @@ test('image dialog options include the preferred directory, fallbacks and suppor
       filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'webp'] }]
     })
   }
+})
+
+
+test('J-Flap image picker uses its source album target rather than the playing Mixtape id', () => {
+  const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8')
+  const handler = main.slice(main.indexOf('ipcMain.handle(IPC.jFlapPickImage'), main.indexOf('ipcMain.handle(IPC.jFlapDecodeImage'))
+  assert.match(handler, /imagePickOptions\(\{ albumDir: flap.state\(\).dir,/)
 })

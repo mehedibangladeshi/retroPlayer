@@ -1,6 +1,7 @@
 import { PROTOCOL_VERSION, type Album, type Command, type EngineEvent } from '@shared/protocol'
+import type { Mixtape } from './mixtapeStore'
 
-/** The last session: the track, its album (null for a single file) and where playback stood. Saved in settings.json. */
+/** Last track and position in settings.json. `album` is a folder or stable Mixtape id (null for a single file). */
 export interface Session { path: string; album: string | null; index: number; positionMs: number }
 
 /** Folds an engine event into the session. `album` is the latest `playlist` album, which arrives before its tracks' states. */
@@ -19,8 +20,17 @@ export function shouldSaveSession(loadedAlbum: string | null, clearedAlbum: stri
 }
 
 /** Commands that put the engine back on the saved track and position, without playing. */
-export function restoreCommands(s: Session): Command[] {
+export function restoreCommands(s: Session, mixtapes: Mixtape[] = [], exists: (path: string) => boolean = () => true): Command[] {
   const v = PROTOCOL_VERSION
+  if (s.album?.startsWith('mixtape:')) {
+    const mixtape = mixtapes.find(m => m.id === s.album)
+    if (!mixtape?.paths.length) return []
+    // The engine filters missing rows. Its saved playlist index may differ from loadPaths' input index.
+    const index = mixtape.paths[s.index] === s.path ? s.index : mixtape.paths.indexOf(s.path)
+    const load: Command = { v, type: 'loadPaths', paths: [...mixtape.paths], index: Math.max(0, index), play: false }
+    return index >= 0 && s.positionMs > 0 ? [load, { v, type: 'seek', positionMs: s.positionMs }] : [load]
+  }
+  if (!exists(s.album ?? s.path)) return []
   const load: Command = s.album ? { v, type: 'loadAlbum', path: s.album, index: s.index, play: false } : { v, type: 'load', path: s.path }
   return s.positionMs > 0 ? [load, { v, type: 'seek', positionMs: s.positionMs }] : [load]
 }

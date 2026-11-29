@@ -1,4 +1,4 @@
-// E2E for session restore: the player reopens on the last album, track and time, stopped, and Play resumes there.
+// E2E for album and Mixtape session restore: reopen stopped on the last track/time; Play resumes there.
 // Drives the built app's renderers over the Chrome DevTools Protocol, quitting and relaunching it between steps.
 // usage (after `pnpm build`; needs an audio device, since a load without one fails with no_output_device):
 //   node scripts/e2e/session.mjs app /abs/path/to/throwaway-profile [--ozone-platform=x11]
@@ -91,6 +91,7 @@ async function launch() {
 
 const ui = (player) => player(`({ title: document.querySelector('.cp-title').textContent, time: document.querySelector('.cp-time')?.textContent ?? null, latched: [...document.querySelectorAll('.cp-btn.latched')].map((b) => b.ariaLabel), error: document.querySelector('.cp-toast')?.textContent ?? null })`)
 const current = (list) => list(`[...document.querySelectorAll('.pl-row')].findIndex((r) => r.classList.contains('current'))`)
+const currentPlayable = (list) => list(`[...document.querySelectorAll('.pl-row:not(.missing)')].findIndex((r) => r.classList.contains('current'))`) // greyed missing rows are listed but never play
 const secs = (t) => {
   const [m, s] = (t ?? '0:00').split(' / ')[0].split(':').map(Number)
   return m * 60 + s
@@ -145,7 +146,66 @@ try {
   check('restored at the paused time', secs(u.time) === pausedAt && !u.latched.includes('play'), { pausedAt, ...u })
   await app.quit()
 
-  // 4. The album folder is gone: the player starts empty, shows no error, and forgets the session.
+  // 4. Seed a Mixtape while closed. A missing first row proves loadPaths uses input-list positions.
+  const mixtapesFile = join(`${ud}-dev`, 'mixtapes.json')
+  const mix = { id: 'mixtape:session-e2e', name: 'Session road trip', paths: [join(album, 'missing.wav'), join(album, '01 Track 1.wav'), join(album, '02 Track 2.wav')] }
+  writeFileSync(mixtapesFile, JSON.stringify([mix]))
+  app = await launch()
+  await app.player(`window.retro.send({ v: 1, type: 'setLoop', on: false }); window.retro.send({ v: 1, type: 'setShuffle', on: false }); window.retro.rackPlay(${JSON.stringify(mix.id)}, 2)`)
+  await sleep(1000)
+  await app.player(`window.retro.send({ v: 1, type: 'seek', positionMs: 30000 })`)
+  await sleep(1200)
+  u = await ui(app.player)
+  check('Mixtape plays track 2 despite missing first input row', (await currentPlayable(app.list)) === 1 && secs(u.time) >= 30 && u.latched.includes('play'), u)
+  const mixQuitAt = secs(u.time)
+  await app.quit()
+  check('Mixtape session saves stable id, track and time', savedSession()?.album === mix.id && savedSession()?.path === mix.paths[2] && savedSession()?.positionMs >= mixQuitAt * 1000, savedSession())
+
+  const mixSeen = []
+  const mixWatch = setInterval(() => mixSeen.push(savedSession()?.positionMs), 10)
+  try {
+    app = await launch()
+    u = await restored(app.player)
+  } finally { clearInterval(mixWatch) }
+  check('Mixtape restores same track/time stopped', (await currentPlayable(app.list)) === 1 && secs(u.time) >= mixQuitAt && !u.latched.includes('play'), u)
+  check('Mixtape restore never saves 0:00', !mixSeen.includes(0), [...new Set(mixSeen)])
+  check('Mixtape identity is restored to the rack', (await app.player('window.retro.getRack()')).nowPlaying === mix.id)
+  await app.player(`window.retro.send({ v: 1, type: 'play' })`)
+  await sleep(2200)
+  const mixPlaying = await ui(app.player)
+  check('Mixtape Play resumes at saved time', mixPlaying.latched.includes('play') && secs(mixPlaying.time) > secs(u.time), mixPlaying)
+
+  // Switching to an album and back exercises the same rack action as double-clicking a spine.
+  await app.player(`window.retro.send({ v: 1, type: 'pause' })`)
+  await sleep(300)
+  const rackResumeAt = secs((await ui(app.player)).time)
+  await app.player(`window.retro.send({ v: 1, type: 'loadAlbum', path: ${JSON.stringify(album)}, play: false })`)
+  await sleep(800)
+  await app.player(`window.retro.rackPlay(${JSON.stringify(mix.id)})`)
+  await sleep(1000)
+  u = await ui(app.player)
+  check('Mixtape rack playback resumes its own track/time', (await currentPlayable(app.list)) === 1 && secs(u.time) >= rackResumeAt && u.latched.includes('play'), u)
+  await app.player(`window.retro.send({ v: 1, type: 'seek', positionMs: 59500 })`)
+  await sleep(1800)
+  await app.player(`window.retro.rackPlay(${JSON.stringify(mix.id)})`)
+  await sleep(1000)
+  u = await ui(app.player)
+  check('finished Mixtape starts at first playable track', (await currentPlayable(app.list)) === 0 && secs(u.time) < 5 && u.latched.includes('play'), u)
+  await app.quit()
+
+  // A deleted Mixtape must be forgotten rather than repeatedly producing a load error.
+  writeFileSync(mixtapesFile, '[]')
+  app = await launch()
+  await sleep(1500)
+  u = await ui(app.player)
+  check('deleted Mixtape: empty player, no error', u.time === null && u.error === null, u)
+  check('deleted Mixtape: session dropped', savedSession() === undefined, savedSession())
+  // Restore album coverage before checking deletion of the album folder below.
+  await app.player(`window.retro.send({ v: 1, type: 'loadAlbum', path: ${JSON.stringify(album)}, play: false })`)
+  await sleep(800)
+  await app.quit()
+
+  // 5. The album folder is gone: the player starts empty, shows no error, and forgets the session.
   rmSync(album, { recursive: true, force: true })
   app = await launch()
   await sleep(1500)

@@ -67,6 +67,17 @@ export default function RackView() {
     const off = window.retro.onRack(setRack)
     return () => { live = false; off() }
   }, [])
+  // The last import's one-line result replaces the cassette count in the header for a few seconds.
+  const [notice, setNotice] = useState<string | null>(null)
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const off = window.retro.onRackNotice((msg) => {
+      clearTimeout(timer)
+      setNotice(msg)
+      timer = setTimeout(() => setNotice(null), 6000)
+    })
+    return () => { clearTimeout(timer); off() }
+  }, [])
   const custom = rack.sort === 'custom'
   const [gap, setGap] = useState<number | null>(null) // drop indicator: the insertion index while reordering
 
@@ -77,6 +88,15 @@ export default function RackView() {
   const [opened, setOpened] = useState<string | null>(null) // dir whose panel has had its first hidden frame, so the slide-in can transition
   const [panel, setPanel] = useState<{ dir: string; text: string; left: number; w: number; side: 'right' | 'left' } | null>(null)
   const [tracks, setTracks] = useState<{ dir: string; album: Album } | null>(null)
+  // Mixtape additions from any window refresh the open preview, including duplicate rows.
+  useEffect(() => {
+    if (!previewDir?.startsWith('mixtape:')) return
+    let live = true
+    void window.retro.rackTracks(previewDir).then(album => {
+      if (live && album && previewRef.current === previewDir) setTracks({ dir: previewDir, album })
+    }).catch(() => {})
+    return () => { live = false }
+  }, [rack, previewDir])
   const [selected, setSelected] = useState<{ album: Album; i: number } | null>(null)
   const shelfRef = useRef<HTMLDivElement>(null)
   const [dragging, setDragging] = useState<string | null>(null)
@@ -308,7 +328,9 @@ export default function RackView() {
                 <div className="rk-preview-heading" style={{ fontSize: text.heading, lineHeight: `${text.heading * 1.4}px` }}>{panel.text}</div>
                 <div className="rk-preview-rows">
                   {tracks?.dir === panel.dir
-                    ? <TrackRows
+                    ? tracks.album.tracks.length === 0
+                      ? <p className="rk-preview-loading" style={{ fontSize: text.row }}>This Mixtape is empty. Add tracks to play it.</p>
+                      : <TrackRows
                         album={tracks.album}
                         selected={selected?.album === tracks.album ? selected.i : -1}
                         pitch={text.pitch}
@@ -326,7 +348,7 @@ export default function RackView() {
           )}
         </div>
         {/* The only drag region: no children, ends left of the minimize button. */}
-        <div className="rk-count" style={{ left: 0, top: 0, width: R.MINIMIZE.x + dw - 12, height: SHADE.rack.barH }}>{cassetteCount(rack.spines.length)}</div>
+        <div className="rk-count" style={{ left: 0, top: 0, width: R.MINIMIZE.x + dw - 12, height: SHADE.rack.barH }}>{notice ?? cassetteCount(rack.spines.length)}</div>
         <div className="rk-titlebar" style={{ width: R.MINIMIZE.x + dw - 4, height: SHADE.rack.barH }} />
         <button type="button" className={`rk-chrome${shaded ? ' shaded' : ''}`} aria-label={shaded ? 'Restore' : 'Roll up'} style={box(right(R.MINIMIZE, dw))} onClick={() => window.retro.toggleShade()} />
         <button type="button" className="rk-chrome" aria-label="Close cassette rack" style={box(right(R.CLOSE, dw))} onClick={() => window.retro.closeWindow()} />

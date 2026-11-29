@@ -122,6 +122,32 @@ Fields: `path` (string, absolute path to the folder), `index` (optional integer,
 {"v":1,"type":"loadAlbum","path":"/music/The Hunna - The Hunna (2022)","index":2,"play":false}
 ```
 
+### loadPaths
+
+Loads an ordered list of audio files as a playlist (a Mixtape) and then behaves exactly like `loadAlbum`: it emits `playlist`, loads track `index`, and plays unless `play` is `false`. `next`, `previous`, `playIndex`, shuffle, Loop Song and auto-advance work as for an album.
+
+Each entry must be an existing regular file with one of the `loadAlbum` extensions that opens as audio. Other entries (missing, unreadable, a folder, another extension) are skipped: they are left out of the playlist's `tracks` and listed in its `skipped` field, in input order. Duplicate paths are kept as separate tracks. The playlist `album` has `dir` `""` and `title`, `artist`, `year` and `cover` `null`; each track's art is found as for a single file.
+
+On failure it emits `error` and changes nothing (no `playlist`, no state change): `unsupported_format` if no entry is playable or `paths` is empty, `invalid_state` if `paths` has more than 10000 entries.
+
+Fields: `paths` (array of strings, absolute paths to audio files, 1 to 10000 entries), `index` (optional integer, zero-based position in `paths` to load first, default 0; if that entry is skipped the next playable entry after it loads; out of range, or no playable entry after it, loads the first track), `play` (optional boolean, default `true`).
+
+```json
+{"v":1,"type":"loadPaths","paths":["/music/a/01 Fugazi.flac","/music/b/03 Bad.mp3"],"index":1,"play":false}
+```
+
+`keepPlaying` (optional boolean, default `false`) preserves the loaded decoder when the input entry at `index` (default 0) has exactly the same path as the currently loaded track. In that case only the playlist and its index are replaced, and `playlist` is published; status, position, lyrics and artwork stay untouched, regardless of `play`. There is no decoder restart or `state` event. If the selected input path differs, is skipped, or nothing is loaded, normal loading applies. This also preserves paused or stopped tracks. Duplicate rows remain separate; the selected occurrence becomes the playlist cursor. This is additive in protocol v1.
+
+### scanPaths
+
+Reads an ordered list with the same probing and skipping rules as `loadPaths`, without touching playback or the current playlist. Replies with exactly one `pathsInfo`, including for an empty list or when all entries are skipped. More than 10000 entries produces `error` with `invalid_state` instead, without scanning or changing state.
+
+Fields: `paths` (array of strings, absolute paths, 0 to 10000 entries).
+
+```json
+{"v":1,"type":"scanPaths","paths":["/music/a.flac","/music/missing.wav"]}
+```
+
 ### scanAlbum
 
 Reads an album folder exactly as `loadAlbum` does, but only reports what it found. It never touches playback, the current playlist or the current album. It always answers with exactly one `albumInfo` event and never emits `error`; a folder that is missing, unreadable or has no playable tracks gives `album` `null`.
@@ -256,14 +282,24 @@ Fields: `path` (string, the command's `path`, echoed verbatim) and `album` (an a
 {"v":1,"type":"albumInfo","path":"/music/Album","album":null}
 ```
 
+### pathsInfo
+
+The read-only answer to `scanPaths`. `paths` echoes the command's input verbatim, including duplicates and skipped entries. `tracks` contains the playable entries in input order, including duplicates, with the same `path`, `title`, `artist`, `trackNo` and `durationMs` fields as `playlist` tracks. The path lets callers merge metadata by input path. `skipped` is an optional array of rejected input paths, in input order, omitted when empty. No playlist, lyrics, artwork or state event is emitted by a scan. This is additive in protocol v1.
+
+```json
+{"v":1,"type":"pathsInfo","paths":["/music/a.flac","/music/missing.wav"],"tracks":[{"path":"/music/a.flac","title":"a","artist":null,"trackNo":null,"durationMs":1000}],"skipped":["/music/missing.wav"]}
+```
+
 ### playlist
 
-Carries the current album. It is sent after a successful `loadAlbum`. It is also sent with `album` `null` when a single-file `load` replaces an active album. The Electron main process forwards it to every window and re-sends the latest one to a window that (re)loads.
+Carries the current album. It is sent after a successful `loadAlbum` or `loadPaths`. It is also sent with `album` `null` when a single-file `load` replaces an active album. The Electron main process forwards it to every window and re-sends the latest one to a window that (re)loads.
 
 Fields: `album` (object or `null`):
 - `dir` (string, absolute folder path), `title` (string or `null`), `artist` (string or `null`), `year` (string or `null`).
 - `cover` (string or `null`): a `data:` URL of the cover art (`data:<mime>;base64,...`), or `null` when no art was found or it is larger than 8 MiB.
 - `tracks` (array, in play order). Each track has `path` (string, absolute), `title` (string), `artist` (string or `null`), `trackNo` (integer or `null`) and `durationMs` (integer or `null`).
+
+`skipped` (optional array of strings): the `loadPaths` entries that could not be played, in input order. It is present only when non-empty, so the UI can show a message such as "2 files could not be played". Additive field, so the protocol version stays 1.
 
 There is no "current track" field. The current track is the one whose `path` equals `state.trackInfo.path`.
 
@@ -273,6 +309,10 @@ There is no "current track" field. The current track is the one whose `path` equ
 
 ```json
 {"v":1,"type":"playlist","album":null}
+```
+
+```json
+{"v":1,"type":"playlist","album":{"dir":"","title":null,"artist":null,"year":null,"cover":null,"tracks":[{"path":"/music/a/01 Fugazi.flac","title":"Fugazi","artist":"The Hunna","trackNo":1,"durationMs":201000}]},"skipped":["/music/b/missing.mp3"]}
 ```
 
 ### artwork

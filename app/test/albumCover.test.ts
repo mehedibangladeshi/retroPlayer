@@ -56,7 +56,8 @@ test('a cover-only save updates only the open Edit window\'s saved cover, not it
 test('album:setCover takes no renderer argument and checks the sender', () => {
   assert.match(src('preload/index.ts'), /setAlbumCover: \(\) => ipcRenderer\.invoke\(IPC\.setAlbumCover\)/)
   assert.match(src('shared/api.ts'), /setAlbumCover: 'album:setCover'/)
-  assert.match(src('main/index.ts'), /ipcMain\.handle\(IPC\.setAlbumCover, \(e\) => \(fromAppWindow\(e\) \?/)
+  assert.match(src('main/index.ts'), /ipcMain\.handle\(IPC\.setAlbumCover, \(e, clear: unknown\) => \(fromAppWindow\(e\) \?/)
+  assert.match(src('main/index.ts'), /clear === true/)
 })
 
 test('Cover art window: the edit button shows only with an album loaded and calls setAlbumCover', () => {

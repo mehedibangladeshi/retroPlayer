@@ -13,6 +13,11 @@ registerHooks({ resolve(specifier, context, nextResolve) {
   return nextResolve(specifier, context)
 } })
 const { foldAlbumProgress } = await import('../src/main/albumDone.ts')
+registerHooks({ resolve(specifier, context, nextResolve) {
+  if (context.parentURL?.endsWith('/main/mixtapes.ts') && specifier === './rack') return nextResolve('./rack.ts', context)
+  return nextResolve(specifier, context)
+} })
+const { mixtapePlayCommands } = await import('../src/main/mixtapes.ts')
 
 const album: Album = { dir: '/album', title: null, artist: null, year: null, cover: null, tracks: ['1.flac', '2.flac'].map((name) => ({ path: `/album/${name}`, title: name, artist: null, trackNo: null, durationMs: 1000 })) }
 const last: Session = { path: '/album/2.flac', album: album.dir, index: 1, positionMs: 999 }
@@ -99,4 +104,18 @@ test('foldAlbumProgress: a one-track album resets, while absent or mismatched se
     assert.equal(result.session, session)
     assert.equal(result.rack, rack)
   }
+})
+
+test('finished Mixtape clears rack resume and restores track 1 after the final stopped echo', () => {
+  const mix = { id: 'mixtape:finished', name: 'Finished', paths: album.tracks.map(t => t.path) }
+  const a = { ...album, dir: mix.id }
+  const s = { ...last, album: mix.id }
+  const f = { ...rack, entries: [{ ...rack.entries[0], dir: mix.id, kind: 'mixtape' as const }] }
+  const done = foldAlbumProgress(null, s, a, f, ended, false)
+  const stopped = foldAlbumProgress(done.pending, done.session, a, done.rack, state('stopped', 0), false)
+  assert.equal(stopped.rack.entries[0].resume, undefined)
+  assert.deepEqual(mixtapePlayCommands(mix, resumePlan(stopped.rack.entries[0].resume, mix.paths)), [
+    { v: 1, type: 'loadPaths', paths: mix.paths, index: 0, play: true }
+  ])
+  assert.deepEqual(restoreCommands(stopped.session!, [mix]), [{ v: 1, type: 'loadPaths', paths: mix.paths, index: 0, play: false }])
 })

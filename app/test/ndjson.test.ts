@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { isAbsolute } from 'node:path'
 import { isValidCommand, LineSplitter, parseEvent, receiveEventLine } from '../src/main/ndjson.ts'
+import { MAX_LOAD_PATHS } from '../src/shared/protocol.ts'
 
 const v = 1
 
@@ -15,6 +16,20 @@ test('a rejected event handler is logged and later stdout lines still arrive', t
     }))
   }
   assert.deepEqual(received, ['position'])
+})
+
+test('pathsInfo parses metadata and skipped paths; scanPaths validates its bounded input', () => {
+  const event = { v, type: 'pathsInfo', paths: ['/a.wav', '/gone.wav'], tracks: [{ path: '/a.wav', title: 'A', artist: 'Artist', trackNo: 2, durationMs: 250 }], skipped: ['/gone.wav'] }
+  assert.deepEqual(parseEvent(JSON.stringify(event)), event)
+  assert.deepEqual(parseEvent(JSON.stringify({ v, type: 'pathsInfo', paths: [], tracks: [] })), { v, type: 'pathsInfo', paths: [], tracks: [] })
+  for (const paths of [[], ['/a.wav', '/a.wav', '/missing'], Array(MAX_LOAD_PATHS).fill('/a.wav')]) {
+    assert.equal(isValidCommand({ v, type: 'scanPaths', paths }), true)
+  }
+  for (const paths of [undefined, '/a.wav', [3], [''], Array(MAX_LOAD_PATHS + 1).fill('/a.wav')]) {
+    assert.equal(isValidCommand({ v, type: 'scanPaths', paths }), false)
+  }
+  for (const keepPlaying of [true, false]) assert.equal(isValidCommand({ v, type: 'loadPaths', paths: ['/a.wav'], keepPlaying }), true)
+  for (const keepPlaying of ['yes', 1, null]) assert.equal(isValidCommand({ v, type: 'loadPaths', paths: ['/a.wav'], keepPlaying }), false)
 })
 
 test('isValidCommand accepts every renderer command', () => {
@@ -119,6 +134,25 @@ test('loadAlbum needs a non-empty string path', () => {
   assert.equal(isValidCommand({ v, type: 'loadAlbum', path: '/music/album' }), true)
   assert.equal(isValidCommand({ v, type: 'loadAlbum', path: '' }), false)
   assert.equal(isValidCommand({ v, type: 'loadAlbum', path: 3 }), false)
+})
+
+test('loadPaths needs 1 to MAX_LOAD_PATHS non-empty string paths and optional index and play', () => {
+  for (const c of [
+    { v, type: 'loadPaths', paths: ['/m/a.flac'] },
+    { v, type: 'loadPaths', paths: ['/m/a.flac', '/m/a.flac', '/m/notes.txt'], index: 2, play: false }
+  ]) assert.equal(isValidCommand(c), true, JSON.stringify(c))
+  for (const c of [
+    { v, type: 'loadPaths' },
+    { v, type: 'loadPaths', paths: [] },
+    { v, type: 'loadPaths', paths: '/m/a.flac' },
+    { v, type: 'loadPaths', paths: ['/m/a.flac', 3] },
+    { v, type: 'loadPaths', paths: [''] },
+    { v, type: 'loadPaths', paths: ['/m/a.flac'], index: -1 },
+    { v, type: 'loadPaths', paths: ['/m/a.flac'], index: 1.5 },
+    { v, type: 'loadPaths', paths: ['/m/a.flac'], play: 'yes' },
+    { v, type: 'loadPaths', paths: Array(MAX_LOAD_PATHS + 1).fill('/m/a.flac') }
+  ]) assert.equal(isValidCommand(c), false, JSON.stringify(c).slice(0, 120))
+  assert.equal(isValidCommand({ v, type: 'loadPaths', paths: Array(MAX_LOAD_PATHS).fill('/m/a.flac') }), true)
 })
 
 test('playIndex needs a non-negative integer', () => {

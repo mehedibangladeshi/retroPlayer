@@ -27,7 +27,7 @@ test('resetForm keeps the selected design and clears every editable field and pi
   const edited = { ...initialForm(state), design: 'blue' as const, spineMode: 'solid' as const, spineColor: '#123456', ink: '#abcdef', text: 'Custom', spineOffset: 0.8, token: 'picked', spineStyle: { bold: true } }
   const reset = resetForm(edited)
   assert.deepEqual(reset, { design: 'blue', spineMode: 'cover', spineColor: '#c0392b', ink: null, text: '', spineOffset: 0.5, token: null, clearCover: true, spineStyle: undefined })
-  assert.ok(!('coverToken' in toSave(state, reset)))
+  assert.ok(!('coverToken' in toSave(state, resetForm(edited, state.defaultText))))
   assert.equal(edited.token, 'picked')
   assert.equal(edited.text, 'Custom')
 })
@@ -35,7 +35,7 @@ test('resetForm keeps the selected design and clears every editable field and pi
 test('toSave sends clearCover only after Reset; a new pick clears the flag', () => {
   const initial = initialForm(state)
   assert.ok(!('clearCover' in toSave(state, initial)))
-  const reset = resetForm(initial)
+  const reset = resetForm(initial, state.defaultText)
   assert.equal(toSave(state, reset).clearCover, true)
   const picked = pickCover(reset, 'tok')
   assert.equal(picked.clearCover, false)
@@ -52,17 +52,23 @@ test('toSave never carries a cover, and omits the token unless a cover was picke
   assert.equal(toSave(state, { ...initialForm(state), token: 't1' }).coverToken, 't1')
 })
 
-test('toSave trims text and drops empty text', () => {
+test('toSave trims visible text', () => {
   assert.equal(toSave(state, { ...initialForm(state), text: '  Hi  ' }).custom.text, 'Hi')
-  assert.ok(!('text' in toSave(state, { ...initialForm(state), text: '   ' }).custom))
 })
 
-test('titles without visible text use the default in preview and omit the saved override', () => {
-  for (const text of ['<b></b>', ' <i> \t </i><br> ', '   ']) {
+test('blank titles keep the preview fallback but refuse Save for folders and Mixtapes', () => {
+  for (const text of ['', '<b></b>', ' <i> \t </i><br> ', '   ']) {
     assert.equal(editForm.effectiveTitle(text, state.defaultText), state.defaultText)
-    assert.ok(!('text' in toSave(state, { ...initialForm(state), text }).custom))
+    for (const s of [state, { ...state, kind: 'mixtape' as const }]) {
+      assert.throws(() => toSave(s, { ...initialForm(s), text }), { message: 'Title cannot be blank.' })
+    }
   }
   assert.equal(editForm.effectiveTitle(' <b>Hi</b> ', state.defaultText), '<b>Hi</b>')
+})
+
+test('kind-driven edit sections keep folder fields and omit cassette design for Mixtapes', () => {
+  assert.deepEqual(editForm.sectionsFor(state), ['cover', 'colours', 'title', 'cassette'])
+  assert.deepEqual(editForm.sectionsFor({ ...state, kind: 'mixtape' }), ['cover', 'colours', 'title'])
 })
 
 test('toSave keeps spineColor only in solid mode, ink only when non-null', () => {

@@ -865,3 +865,104 @@ Checks: `pnpm typecheck`, `pnpm lint`, `pnpm test` and `pnpm build` passed. `nod
 Decision: Serialize/coalesce accent saves; cache hashed JPEG data URLs (32 entries, checking existence to retain missing-image recovery); sweep unreferenced cover/page/source JPEGs after successful rack writes. Use one throwing rack writer and atomic image replacement. Apply a 10 MiB pre-decode stop-gap, validate stored crops against decoded dimensions, start playback before optional lyrics probing, require absolute renderer paths and bounded safe integers (indexes below 1,000,000; seeks within one day), discard malformed events and lines over 16 MiB, and yield after each 50 import scans. Keep one lyrics resize observer, extend release ordinals beyond 20, and remove the confirmed unused hook/exports. No dependencies, protocol messages or window rules changed.
 
 Validation: Each finding started with a failing node/Rust regression. Typecheck, lint, JS tests (including albumLock/dragRegions), workspace cargo tests, all-target clippy with denied warnings, and build passed. All eight baseline-passing CDP scripts passed after rebuilding; synced centering passed on isolated retry. Baseline failures left unchanged: jflap-text restart timeout and jflap-lyrics's outdated empty-state hint. One Rust album stdio timeout passed on retry; nine hardware-dependent tests remain ignored. Linux/X11 only; no commits or hook bypass.
+
+## 2026-11-29 — Rename mixed-artist folders to compilations
+
+Decision: The term **Compilation** now means a folder whose tracks do not all share one artist. Its track rows continue to show the artist. The term **Mixtape** now means a user-made playlist cassette, with its own name, ordered track files and rack spine; deleting the spine deletes the Mixtape.
+
+Why: Mixtape now names the playlist cassette, so the older mixed-artist folder meaning needs a distinct name. The existing row behaviour is unchanged.
+
+## 2026-11-29 — Explicit path-list playback
+
+Decision: Added engine command loadPaths {paths, index, play} so an explicit file list (a Mixtape) plays exactly like an album (same playlist, navigation, shuffle and auto-advance code). Unplayable entries are skipped and listed in a new optional playlist.skipped field (not an error event, so autoplay and session restore are not cancelled); duplicates are kept. index is a position in the input list, so restore survives missing files. Lists are capped at 10000 entries because they arrive over IPC. Additive, protocol stays v1.
+
+Why: User-made lists can span folders while reusing the engine's existing playback pipeline.
+
+## 2026-11-29 — Recursive album import
+
+Decision: Recursive album import: importing a folder walks it in the main process (async fs) and adds a spine for every album under it. An album is a folder that directly holds 2 or more audio files; identity stays the album folder, so re-imports never duplicate. Single-file folders are skipped and counted, never imported. The walk is bounded (8 levels, 5000 folders, 2000 albums, 20000 entries per folder), never follows symlinked subfolders, and one import runs at a time; album scans go to the engine paced 4 per 250 ms. The result shows as one line in the rack header.
+
+Why: Importing a collection should find album folders without creating single-song spines or monopolizing the main process.
+
+## 2026-11-29 — Persisted Mixtape cassettes (ticket 02)
+
+Decision: Allow many user-made Mixtapes, each with a name (default `Mixtape N`), stable reserved `mixtape:` id and ordered file paths, including duplicates and missing files. Store them in their own `mixtapes.json` under userData using temporary-file write and atomic rename; publish memory only after replacement succeeds. Missing/corrupt stores recover empty, with valid records retained from malformed arrays. No dependencies added.
+
+Rack entries persist `kind: mixtape` and use the reserved id as their existing `dir` key, never as a folder. Startup reconciles those spines from the Mixtape store; default spines use the name and no artwork. Preview lists the stored paths with filename labels; playback metadata comes from the engine. Empty lists show a readable message and send no command. Double-click sends `loadPaths`, with an existing rack resume point when available. Main associates the returned folderless playlist with the selected Mixtape, and never records an empty-dir album. Skipped files use the existing rack notice channel.
+
+Removing a Mixtape spine asks for confirmation naming the cassette, then deletes its list and spine; cancelling changes nothing. Clear rack explicitly includes all Mixtape lists and deletes them in one atomic store replacement. Neither action writes or deletes audio files. Creation menus, playlist editing, startup/session restore, and album-edit/cover parity remain tickets 03, 04, 06 and 07 respectively.
+
+Why: Playlist cassettes need durable identity independent of folders, while sharing the rack's ordering and the engine's playback behavior.
+
+Validation: Red-first node:test coverage for create/rename/delete/reload, ordered duplicates, corrupt data, atomic replacement failure, rack reconciliation/kind preservation, missing-folder guards, empty-list and resume command construction, confirmation/cancellation and handler wiring. App/CDP verification is assigned to the separate verifier; this task does not build or launch Electron.
+
+## 2026-11-29 — Mixtape resume and session restore (ticket 06)
+
+Decision: Reuse the existing settings.json session shape: `album` holds the stable `mixtape:` id, alongside the engine-reported track path, playlist index and position. Resolve that id through mixtapes.json at startup and send `loadPaths` with `play: false`, followed by a seek; associate its playlist reply with the id through main's pending Mixtape. Resolve the saved path against the original input list because missing rows change the engine playlist index. If an edited list no longer contains the saved path, start at its beginning without applying the old track's time. Deleted and empty lists are forgotten without probing their ids as filesystem paths.
+
+Keep the existing restore-state save guard so the load's temporary 0:00 cannot overwrite persisted progress. Per-Mixtape rack resume uses the same track/path/time model as albums; retain a matching saved index for duplicate paths. Natural completion keeps the existing album completion behavior: clear the rack resume and save track 1 at 0:00. New Mixtape spines receive the current reconciliation time for Recent sorting; existing lastUsed and resume values survive reconciliation. No dependencies or protocol changes.
+
+Validation: Failing-first node:test coverage for Mixtape session restoration, original input indices with missing rows, deleted/empty lists, removed saved rows, restore save suppression, persisted rack resume, duplicate-path selection, completion reset and Recent timestamps. Extended scripts/e2e/session.mjs with Mixtape quit/relaunch, Play resume, rack resume, completion and deletion cases, including a missing first input row. Live CDP execution is left to the verifier because it needs an audio device; this task does not build or launch the app.
+
+## 2026-11-29 — Add to Mixtape from track rows (ticket 03)
+
+Decision: Add to Mixtape: every track row has a '+' button that opens an own-CSS menu listing the Mixtapes then 'New mixtape…'; a new one is named with the lowest unused 'Mixtape N'; adding from a Mixtape's own rows creates a duplicate entry.
+
+## 2026-11-29 — Edit Mixtape rows in the playlist (ticket 04)
+
+Decision: Only the playlist window exposes row removal and drag reordering; main rejects edit IPC from other windows. The rack preview stays read-only. Save each edit immediately through the existing atomic Mixtape store, preserving metadata, ordered duplicate entries and missing paths. Remove only the selected row, never the audio file. Publish the stored list live while retaining the engine's decoded titles and artists. Mixtape rows always append the artist (Unknown artist when absent); other row naming stays unchanged.
+
+For the loaded Mixtape, reload the edited order with loadPaths using the original input index, then restore the current track's engine-reported position and playing state. Removing the single remaining occurrence of the current path advances to the next playable row, or stops if none follows. The engine does not report which duplicate occurrence is playing: removing a duplicate of the current path keeps playback on that path at the nearest remaining occurrence. This is a shortcut until the engine reports its playlist index; no engine or protocol change is made here. Edits to other Mixtapes change only their stored lists.
+
+Keep missing files as grey rows with their full path in a tooltip, rechecking on window focus and list updates; loadPaths skips them, and returning files become playable again. Errors appear in the playlist. An empty Mixtape shows an empty state and sends stop; main blocks transport commands that could replay the engine's retained old list when an empty or entirely missing list cannot be loaded. No dependencies or window rules changed.
+
+Validation: Red-first node:test coverage for row move/remove, duplicates, invalid indexes, persisted restart order, missing/returning files, atomic-save failure, audio-file preservation, playback retention/advance/stop, duplicate-current-path retention, missing successors, empty-list playback guards, stored-row metadata overlays and playlist-only control wiring. pnpm typecheck, pnpm lint and pnpm test pass, including dragRegions. Build, live audio and CDP checks are assigned to the separate verifier; no commit was made.
+
+2026-11-29 Mixtape title and cover (ticket 07): a Mixtape's name and cover reference persist in mixtapes.json (covers as validated content-addressed filenames). While a Mixtape plays, main overlays the Mixtape's name and cover on the metadata the player, spine and J-Flap show, because the engine reports none for a loadPaths playlist. Lyrics and J-Flap pages keep following the playing track's own source album. Edit album on a Mixtape edits its name and spine style; folder-only fields are hidden.
+
+## 2026-11-29 — Reject blank Edit album names (task 1.3)
+
+Decision: Save refuses whitespace-only or markup-only titles for both folders and Mixtapes with the shared message `Title cannot be blank.` The renderer uses the existing inline `.ed-error` alert without sending a save; main also rejects explicit blank titles before the customization parser can discard them. The preview may keep its default-title fallback. No data is saved for an invalid title.
+
+## 2026-11-29 — Kind-driven Edit album fields (task 1.3)
+
+Decision: Use the existing shared `AlbumEditState.kind` flag, supplied by main, to show Mixtape name, cover and spine styling only. The current form has no file or artist controls; cassette design is the sole folder-only field and its tab/panel are omitted for Mixtapes. Tab keyboard navigation and requested sections use the same available section set, falling back to Cover when necessary. Folder fields remain unchanged.
+
+Validation: New pure form/save-planning tests and dialog wiring checks failed before implementation and pass afterward. `pnpm typecheck`, `pnpm lint` and `pnpm test` pass. Live app/CDP verification is assigned to the verifier; no dependencies, window rules or commits changed.
+
+## 2026-11-29 — Import hardening (task 1.2)
+
+Decision: Refuse a symlinked import root with the rack notice `Import skipped: the chosen folder is a shortcut (symlink); pick the real folder.` lstat each folder immediately before reading it, and queue folders in sorted code-unit order. Send album scans to the engine one at a time, waiting up to 10 seconds for each `albumInfo` reply; after 3 consecutive timeouts stop with `Import stopped: the engine did not answer.` and release the import lock.
+
+Why: Spines from one import must appear in the same order every run; previously their order followed reply arrival. The chosen path must not redirect the walk, and a dead engine must not hold the import for hours. The lstat/opendir race requires a local attacker writing in the user's own folders, and Node has no no-follow directory handles.
+
+## 2026-11-29 — Engine file opens (tasks 1.1 and 1.4)
+
+Decision: Open every user-supplied audio path for decode, key sounds, lyrics and album scans through `album::open_regular`: use non-blocking open (`O_NONBLOCK` on Unix, with OS constants hard-coded and no libc dependency), check the opened handle is a regular file, then read from that handle. A FIFO or file swapped for one returns `unsupported_format` instead of hanging the engine. When a playlist starts, open its first track once and load that decoder with `Player::load_decoder`, so a swap between check and load cannot fail after the playlist was announced. Windows, macOS and platforms without a known constant use metadata-then-open (shortcut). Output-device and play errors still follow the playlist event to preserve event order.
+
+Why: File-type checks and decoding must use the same opened handle, and FIFO paths must not block the engine.
+
+## 2026-11-29 — keepPlaying and scanPaths (task 2.3)
+
+Decision: Protocol v1 adds optional `loadPaths.keepPlaying`, which retains the decoder only when the path at that index equals the loaded track's path and publishes only the playlist event (no state or lyrics events). This prevents row removal or reordering from restarting audio. Add read-only `scanPaths {paths}` -> `pathsInfo`; empty or all-skipped inputs return empty tracks, while over-limit input returns `invalid_state`. Known quirk, not fixed: `seekRelative(0)` while paused loses about 26 ms each time.
+
+Why: Playlist edits can preserve the current audio when its path remains at the selected index, and callers need metadata scans without changing playback.
+
+## 2026-11-29 — Playlist rows (task 2.1)
+
+Decision: Show title above artist and controls in two-line rows with full-name tooltips. The remove button is at least 24 px and has an aria-label. Alt+ArrowUp/Down reorders through the same move handler as drag. Recheck missing files on window focus and every 5 seconds only while the window is visible. Known minor issues: long titles or artists still end in an ellipsis, with full text in the tooltip, and artist padding is a fixed design-pixel value.
+
+Why: Rows need readable hierarchy and accessible removal and keyboard reordering while missing files recover promptly without hidden-window polling.
+
+## 2026-11-29 — Mixtape preview names (task 2.2)
+
+Decision: The rack preview scans the first 200 paths with `scanPaths` and a 5-second timeout. Cache results by Mixtape id and ordered track list. Keep basenames for skipped, missing, timed-out and later rows so the preview and playlist window agree.
+
+Why: Both views should show consistent track names while preview scanning remains bounded.
+
+
+## 2026-11-29 — Preserve dev behavior in the Mixtape merge (A1)
+
+Keep the album Lock drag layer, lyrics sidecar/editor, album-folder pickers, atomic image persistence and caches, durable single rack writes, and play-before-lyrics probing alongside Mixtape import and playlist changes. Playlist-only `keepPlaying` replies retain the engine-reported loaded path when it remains in the playlist; clearing it would fold the source album's J-Flap without a following state event to restore its target. A failing-first regression covers retained and removed paths and empty playlists. The J-Flap image picker uses its source-album target instead of a non-filesystem Mixtape id, preserving dev’s album-folder picker behavior; a failing-first wiring regression covers this integration.
+
+Clarification of Engine file opens above: the implementation also uses known non-blocking flags on Apple and supported BSD targets. Metadata-before-open fallback applies only where no flag is configured; Windows remains a documented follow-up. No dependencies or window rules change.

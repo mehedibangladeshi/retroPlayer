@@ -1,9 +1,9 @@
-import { PROTOCOL_VERSION, SUPPORTED_EXTENSIONS, type EngineEvent } from '@shared/protocol'
+import { MAX_LOAD_PATHS, PROTOCOL_VERSION, SUPPORTED_EXTENSIONS, type EngineEvent } from '@shared/protocol'
 import { SOUNDS } from '@shared/sounds'
 import { isAbsolute } from 'node:path'
 import { isLyricsEvent } from '@shared/lyrics'
 
-const EVENT_TYPES = new Set(['state', 'position', 'ended', 'error', 'playlist', 'albumInfo', 'artwork', 'options', 'levels', 'lyrics'])
+const EVENT_TYPES = new Set(['state', 'position', 'ended', 'error', 'playlist', 'albumInfo', 'pathsInfo', 'artwork', 'options', 'levels', 'lyrics'])
 
 /** Splits a byte/text stream into lines, buffering partial chunks. Empty lines are ignored. */
 export class LineSplitter {
@@ -58,7 +58,7 @@ export function receiveEventLine(line: string, receive: (event: EngineEvent) => 
 }
 
 // Commands the renderer may send. `loadSound` is main-process only, so it is not listed.
-const COMMAND_TYPES = new Set(['load', 'play', 'pause', 'stop', 'seek', 'seekRelative', 'playSound', 'stopSound', 'scanAlbum', 'loadAlbum', 'playIndex', 'setVolume', 'setLoop', 'setShuffle', 'setBoost', 'next', 'previous'])
+const COMMAND_TYPES = new Set(['load', 'play', 'pause', 'stop', 'seek', 'seekRelative', 'playSound', 'stopSound', 'scanAlbum', 'scanPaths', 'loadAlbum', 'loadPaths', 'playIndex', 'setVolume', 'setLoop', 'setShuffle', 'setBoost', 'next', 'previous'])
 const validIndex = (index: unknown): boolean => Number.isSafeInteger(index) && (index as number) >= 0 && (index as number) < 1_000_000
 // Bound renderer requests to one day; the engine still clamps to the actual track duration.
 const validSeek = (ms: unknown): ms is number => Number.isSafeInteger(ms) && Math.abs(ms as number) <= 86_400_000
@@ -77,6 +77,12 @@ export function isValidCommand(x: unknown): boolean {
   if (c.v !== PROTOCOL_VERSION || typeof c.type !== 'string' || !COMMAND_TYPES.has(c.type)) return false
   if (c.type === 'load') return typeof c.path === 'string' && isAbsolute(c.path) && hasSupportedExtension(c.path)
   if (c.type === 'scanAlbum' || c.type === 'loadAlbum') return typeof c.path === 'string' && isAbsolute(c.path) && (c.type !== 'loadAlbum' || c.index === undefined || validIndex(c.index))
+  if (c.type === 'loadPaths' || c.type === 'scanPaths') {
+    // Unplayable entries are the engine's to skip and report; only the shape is checked here.
+    const ok = Array.isArray(c.paths) && (c.type === 'scanPaths' || c.paths.length > 0) && c.paths.length <= MAX_LOAD_PATHS && c.paths.every((p) => typeof p === 'string' && p.length > 0 && isAbsolute(p))
+    if (c.type === 'scanPaths') return ok
+    return ok && (c.index === undefined || validIndex(c.index)) && (c.play === undefined || typeof c.play === 'boolean') && (c.keepPlaying === undefined || typeof c.keepPlaying === 'boolean')
+  }
   if (c.type === 'playIndex') return validIndex(c.index)
   if (c.type === 'setVolume') return typeof c.volume === 'number' && Number.isFinite(c.volume)
   if (c.type === 'setBoost') return typeof c.boostDb === 'number' && Number.isFinite(c.boostDb)
