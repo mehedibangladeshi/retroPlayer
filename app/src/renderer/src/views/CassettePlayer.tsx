@@ -80,7 +80,7 @@ export default function CassettePlayer() {
     setMenuOpen(false)
     void openFile()
   }, [])
-  const { status, durationMs, trackInfo, error } = useEngine()
+  const { status, durationMs, trackInfo, error, album, artwork } = useEngine()
   const position = useDisplayPosition()
   const seek = useSeekHold()
   useKeyboard(seek, requestOpen)
@@ -99,7 +99,8 @@ export default function CassettePlayer() {
     return () => { live = false; off() }
   }, [])
   const loaded = status !== 'empty'
-  const title = trackInfo?.title || PROMPT
+  const mixtape = album?.dir.startsWith('mixtape:')
+  const title = (mixtape ? album?.title : trackInfo?.title) || PROMPT
 
   // Close on any press outside the menu (the Open button toggles it itself) or Escape.
   useEffect(() => {
@@ -178,7 +179,8 @@ export default function CassettePlayer() {
         />
       ))}
 
-      <div className={`cp-title${title === PROMPT ? ' empty' : ''}`} style={{ ...rectStyle(LABEL.title), color: titleInk(design) }}>
+      <div className={`cp-title${title === PROMPT ? ' empty' : ''}${mixtape && artwork ? ' with-cover' : ''}`} style={{ ...rectStyle(LABEL.title), color: titleInk(design) }}>
+        {mixtape && artwork && <img className="cp-cover" src={artwork} alt="Mixtape cover" draggable={false} />}
         {/* TODO: bundle a condensed display font for identical cross-OS rendering. */}
         {title}
       </div>

@@ -7,6 +7,7 @@ import type { Album } from '@shared/protocol'
 import { EDIT_SECTIONS, type AlbumEditState } from '@shared/api'
 import type { RackEntry } from './rack'
 import type { Rect } from './dock'
+import { plainTitle } from '@shared/titleMarkup'
 // rack.ts helpers are passed in (index.ts passes the real ones): Node's test runner cannot resolve this module's
 // extensionless relative imports at runtime, only type imports, which are erased.
 type ParseCustom = (v: unknown) => AlbumCustom | undefined
@@ -25,7 +26,7 @@ export const coverName = (jpeg: Uint8Array): string => createHash('sha256').upda
 export const coverTooLarge = (s: { width: number; height: number }): boolean => s.width > 10000 || s.height > 10000
 
 // coverOnly: design and custom are a snapshot; the save re-merges just the cover into the latest entry (mergeCover).
-export interface SavePlan { dir: string; design: CassetteDesign; custom: AlbumCustom; write?: { name: string; jpeg: Uint8Array }; coverOnly?: true }
+export interface SavePlan { dir: string; design: CassetteDesign; custom: AlbumCustom; write?: { name: string; jpeg: Uint8Array }; coverOnly?: true; name?: string }
 
 /**
  * Checks an untrusted save from the dialog. The cover file name is never taken from the renderer: it is the entry's
@@ -39,14 +40,15 @@ export function planSave(v: unknown, entries: RackEntry[], pending: PendingCover
   if (!entry) throw new Error('album not in the rack')
   if (!isCassetteDesign(o.design)) throw new Error('invalid cassette design')
   const custom = albumEditCustom(parseAlbumCustom(o.custom) ?? {})
+  const metadata = entry.kind === 'mixtape' && custom.text ? { name: plainTitle(custom.text).trim() } : {}
   delete custom.cover // never from the renderer
   if (o.coverToken === undefined) {
     const cover = o.clearCover === true ? undefined : entry.custom?.cover
-    return { dir: entry.dir, design: o.design, custom: cover ? { ...custom, cover } : custom }
+    return { dir: entry.dir, design: o.design, custom: cover ? { ...custom, cover } : custom, ...metadata }
   }
   if (!pending || o.coverToken !== pending.token) throw new Error('unknown cover')
   const name = coverName(pending.jpeg)
-  return { dir: entry.dir, design: o.design, custom: { ...custom, cover: name }, write: { name, jpeg: pending.jpeg } }
+  return { dir: entry.dir, design: o.design, custom: { ...custom, cover: name }, write: { name, jpeg: pending.jpeg }, ...metadata }
 }
 
 /**
@@ -60,9 +62,19 @@ export function planCoverOnly(entries: RackEntry[], playing: string | null, jpeg
   return { dir: entry.dir, ...mergeCover(entry, name), write: { name, jpeg }, coverOnly: true }
 }
 
+export function planClearCover(entries: RackEntry[], playing: string | null): SavePlan | null {
+  const entry = playing === null ? undefined : entries.find(e => e.dir === playing)
+  if (!entry) return null
+  return { dir: entry.dir, ...mergeCover(entry, undefined), coverOnly: true }
+}
+
 /** The entry's design and overrides with only the cover replaced by `name`. */
-export const mergeCover = (entry: RackEntry, name: string): { design: CassetteDesign; custom: AlbumCustom } =>
-  ({ design: entry.design ?? randomDesign(), custom: { ...entry.custom, cover: name } })
+export const mergeCover = (entry: RackEntry, name: string | undefined): { design: CassetteDesign; custom: AlbumCustom } => {
+  const custom = { ...entry.custom }
+  if (name) custom.cover = name
+  else delete custom.cover
+  return { design: entry.design ?? randomDesign(), custom }
+}
 
 /** What the dialog shows for one album; `album` is null when the folder could not be read. */
 export function editState(entry: RackEntry, album: Album | null, customCover: string | null, spineText: SpineText, section?: unknown): AlbumEditState {
@@ -71,9 +83,10 @@ export function editState(entry: RackEntry, album: Album | null, customCover: st
     dir: entry.dir,
     defaultText: spineText(album ?? { dir: entry.dir, title: null, artist: null, year: null }),
     cover: customCover ?? album?.cover ?? null,
-    defaultCover: album?.cover ?? null,
+    defaultCover: entry.kind === 'mixtape' ? null : album?.cover ?? null,
     design: entry.design ?? null,
     custom: entry.custom ?? {},
+    ...(entry.kind === 'mixtape' ? { kind: 'mixtape' as const } : {}),
     ...(validSection ? { section: validSection } : {})
   }
 }

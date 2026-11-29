@@ -106,6 +106,11 @@ export default function AlbumView() {
             <img className="al-layer" src={top} alt="" draggable={false} style={{ clipPath: `inset(0 ${EDGE}px ${EDGE}px ${EDGE}px)` }} />
             {/* Main picks the image and the target (the playing album); an album must be loaded to have one. */}
             {album && (
+              <button type="button" className="al-coveredit" aria-label="Clear cover art" title="Clear cover art"
+                style={{ left: A.COVER.x + A.COVER.w - 2 * (EDIT_BTN + EDIT_GAP), top: A.COVER.y + A.COVER.h - EDIT_BTN - EDIT_GAP, width: EDIT_BTN, height: EDIT_BTN }}
+                onClick={() => void window.retro.clearAlbumCover()}>×</button>
+            )}
+            {album && (
               <button type="button" className="al-coveredit" aria-label="Change cover art" title="Change cover art"
                 style={{ left: A.COVER.x + A.COVER.w - EDIT_BTN - EDIT_GAP, top: A.COVER.y + A.COVER.h - EDIT_BTN - EDIT_GAP, width: EDIT_BTN, height: EDIT_BTN }}
                 onClick={() => void window.retro.setAlbumCover()}>
