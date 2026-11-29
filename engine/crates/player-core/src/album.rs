@@ -113,7 +113,8 @@ const O_NONBLOCK: Option<i32> = None;
 /// Opens `path` for reading only if it is a regular file. A path checked first and opened
 /// later can be swapped for a FIFO, whose blocking open would hang the engine, so the open
 /// is non-blocking and the type check runs on the opened handle, which callers then read.
-pub(crate) fn open_regular(path: &Path) -> Option<File> {
+pub(crate) fn open_regular(path: &Path) -> std::io::Result<File> {
+    let not_regular = || std::io::Error::new(std::io::ErrorKind::InvalidInput, "not a regular file");
     let mut opts = fs::OpenOptions::new();
     opts.read(true);
     match O_NONBLOCK {
@@ -124,18 +125,18 @@ pub(crate) fn open_regular(path: &Path) -> Option<File> {
         }
         // shortcut: check-then-open still races here; only platforms without a known flag.
         _ => {
-            if !fs::metadata(path).ok()?.is_file() {
-                return None;
+            if !fs::metadata(path)?.is_file() {
+                return Err(not_regular());
             }
         }
     }
-    let file = opts.open(path).ok()?;
-    file.metadata().ok()?.is_file().then_some(file)
+    let file = opts.open(path)?;
+    if file.metadata()?.is_file() { Ok(file) } else { Err(not_regular()) }
 }
 
 fn scan_file(dir: &Path, name: &str) -> Option<Scanned> {
     let path = dir.join(name);
-    let mss = MediaSourceStream::new(Box::new(open_regular(&path)?), Default::default());
+    let mss = MediaSourceStream::new(Box::new(open_regular(&path).ok()?), Default::default());
     let mut hint = Hint::new();
     if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
         hint.with_extension(ext);
@@ -228,7 +229,7 @@ fn folder_cover(dir: &Path, names: &[String]) -> Option<Cover> {
         if !COVER_STEMS.contains(&stem.as_str()) {
             return None;
         }
-        let file = open_regular(&dir.join(n))?;
+        let file = open_regular(&dir.join(n)).ok()?;
         if file.metadata().ok()?.len() > MAX_COVER_BYTES as u64 {
             return None;
         }

@@ -257,8 +257,12 @@ impl Player {
     }
 
     pub fn load(&mut self, path: &Path) -> Result<(), PlayerError> {
+        self.load_decoder(Decoder::open(path)?)
+    }
+
+    /// Loads an already opened decoder, so a caller that checked the file need not reopen it.
+    pub fn load_decoder(&mut self, decoder: Decoder) -> Result<(), PlayerError> {
         // Everything fallible happens before any state is touched.
-        let decoder = Decoder::open(path)?;
         self.ensure_output()?;
         let resampler =
             Resampler::new(decoder.sample_rate(), self.device_rate, decoder.channels())?;

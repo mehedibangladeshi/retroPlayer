@@ -163,13 +163,17 @@ fn load_track(
     art: &mut Option<Cover>,
     send: &dyn Fn(Event),
     play: bool,
+    opened: Option<Decoder>,
 ) -> Result<(), PlayerError> {
     // All track-loading paths (single file, album navigation and repeat) share this reset.
     // Separate from Player's audio generation: failed loads also invalidate lyric work.
     static LOAD_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let load_id = LOAD_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
     send(Event::Lyrics { path: path.to_string_lossy().into_owned(), load_id, lyrics: protocol::WireLyrics::None });
-    let r = player.load(path);
+    let r = match opened {
+        Some(d) => player.load_decoder(d),
+        None => player.load(path),
+    };
     let cover = if r.is_ok() { track_cover(path).or_else(|| album_cover.cloned()) } else { None };
     publish_art(art, cover, send);
     r?;
@@ -264,7 +268,7 @@ fn on_ended(
         playlist.as_mut().and_then(|pl| pl.advance().map(Path::to_path_buf))
     };
     match end_action(opts.looped, track, playlist_next) {
-        EndAction::Load(p) => load_track(player, &p, cover.as_ref(), art, send, true),
+        EndAction::Load(p) => load_track(player, &p, cover.as_ref(), art, send, true, None),
         EndAction::StopWithSound => {
             // The clip may not be loaded (tests, missing asset): that is not an error.
             if let Err(e) = player.play_sound("stop") {
@@ -304,15 +308,14 @@ fn start_playlist(
         pl.select(index).map(Path::to_path_buf)
     };
     // A first track whose decoder cannot start must not replace the old playlist, so it is
-    // checked before anything is announced (output and play errors can still follow).
-    if let Some(p) = &first {
-        Decoder::open(p)?;
-    }
+    // opened before anything is announced and that same decoder is loaded: a second open
+    // could meet a swapped file (output and play errors can still follow).
+    let opened = first.as_deref().map(Decoder::open).transpose()?;
     send(Event::Playlist { album: Some(WireAlbum::from(pl.album())), skipped });
     let cover = pl.album().cover.clone();
     *playlist = Some(pl);
     match first {
-        Some(p) => load_track(player, &p, cover.as_ref(), art, send, play),
+        Some(p) => load_track(player, &p, cover.as_ref(), art, send, play, opened),
         None => Ok(()),
     }
 }
@@ -339,7 +342,7 @@ fn dispatch(
             if playlist.take().is_some() {
                 send(Event::Playlist { album: None, skipped: vec![] });
             }
-            load_track(player, Path::new(&path), None, art, send, false)
+            load_track(player, Path::new(&path), None, art, send, false, None)
         }
         // Scanning blocks this thread briefly (tags, durations); acceptable for one album.
         Command::LoadAlbum { path, index, play } => {
@@ -362,7 +365,7 @@ fn dispatch(
             let pl = playlist.as_mut().ok_or_else(|| invalid_state("no album loaded"))?;
             let path = pl.select(index).map(Path::to_path_buf).ok_or_else(|| invalid_state("track index out of range"))?;
             let cover = pl.album().cover.clone();
-            load_track(player, &path, cover.as_ref(), art, send, true)
+            load_track(player, &path, cover.as_ref(), art, send, true, None)
         }
         // `previous` on the first track returns that track; reloading it restarts from 0.
         Command::Next | Command::Previous => {
@@ -370,7 +373,7 @@ fn dispatch(
             let to = if matches!(cmd, Command::Next) { pl.next() } else { pl.previous() };
             let Some(path) = to.map(Path::to_path_buf) else { return Ok(()) };
             let cover = pl.album().cover.clone();
-            load_track(player, &path, cover.as_ref(), art, send, true)
+            load_track(player, &path, cover.as_ref(), art, send, true, None)
         }
         Command::SetVolume { volume } => {
             player.set_volume(volume as f32);

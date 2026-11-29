@@ -313,3 +313,26 @@ fn embedded_lrc_fixture_crosses_the_protocol_as_effective_timed_cues() {
     assert_eq!(result["loadId"], reset["loadId"]);
     assert_eq!(result["path"], reset["path"]);
 }
+
+/// A single-file load of a FIFO must answer with an error promptly, not hang the engine.
+#[cfg(unix)]
+#[test]
+fn load_of_a_fifo_errors_promptly() {
+    let fifo = std::env::temp_dir().join(format!("stdio_fifo_{}.wav", std::process::id()));
+    let _ = std::fs::remove_file(&fifo);
+    assert!(Command::new("mkfifo").arg(&fifo).status().unwrap().success());
+    let mut s = Sidecar::spawn();
+    s.started();
+    s.send(&serde_json::json!({"v":1,"type":"load","path":fifo}).to_string());
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let v = loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        let l = s.lines.recv_timeout(left).expect("loading a FIFO blocked the engine");
+        let v: Value = serde_json::from_str(&l).unwrap();
+        if v["type"] == "error" {
+            break v;
+        }
+    };
+    std::fs::remove_file(&fifo).unwrap();
+    assert_error(&v, "unsupported_format");
+}
