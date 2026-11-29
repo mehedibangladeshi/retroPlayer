@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { registerHooks } from 'node:module'
 import { hexRgb, inkFor, meanRgb, nameColor, clear, foldResume, parseRack, rackPlayCommands, record, remove, reorder, resumePlan, setSort, spineCrop, spineText, view, type RackFile } from '../src/main/rack.ts'
+import * as spineColor from '../src/shared/spineColor.ts'
 import { restoreStep } from '../src/main/session.ts'
 import { SPINE_ASPECT, type Spine } from '../src/shared/rack.ts'
 
@@ -45,6 +47,37 @@ test('nameColor: stable, valid hex, differs by input', () => {
   assert.match(nameColor('abc'), /^#[0-9a-f]{6}$/)
   assert.equal(nameColor('abc'), nameColor('abc'))
   assert.notEqual(nameColor('abc'), nameColor('abd'))
+})
+
+test('rack colour exports share the pure helpers used by previews', () => {
+  assert.equal(nameColor, spineColor.nameColor)
+  assert.equal(inkFor, spineColor.inkFor)
+  assert.equal(hexRgb, spineColor.hexRgb)
+})
+
+test('makeSpine: fallback colour ignores title markup and preserves the raw title', async () => {
+  // No cover is supplied, so the fallback path needs no Electron image implementation.
+  const hooks = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (context.parentURL === new URL('../src/main/rackStore.ts', import.meta.url).href) {
+        if (specifier === 'electron') return { url: 'data:text/javascript,export const app = {}; export const nativeImage = {}', shortCircuit: true }
+        if (specifier === './rack') return nextResolve(new URL('../src/main/rack.ts', import.meta.url).href, context)
+      }
+      return nextResolve(specifier, context)
+    }
+  })
+  try {
+    const { makeSpine } = await import('../src/main/rackStore.ts')
+    const album = { dir: '/a', title: 'X', artist: null, year: null, cover: null, tracks: [] }
+    const plain = makeSpine(album)
+    const marked = makeSpine(album, { text: '<b>X</b>' })
+    assert.equal(marked.bg, plain.bg)
+    assert.equal(marked.bg, nameColor('X'))
+    assert.equal(marked.ink, plain.ink)
+    assert.equal(marked.text, '<b>X</b>')
+  } finally {
+    hooks.deregister()
+  }
 })
 
 test('meanRgb: BGRA bytes to RGB means; empty is black', () => {
@@ -204,6 +237,16 @@ test('rackPlayCommands: with a plan loads paused, seeks if > 0, then plays; with
   assert.deepEqual(rackPlayCommands('/a', { index: 2, positionMs: 5000 }).map((c) => c.type), ['loadAlbum', 'seek', 'play'])
   assert.deepEqual(rackPlayCommands('/a', { index: 1, positionMs: 0 }).map((c) => c.type), ['loadAlbum', 'play'])
   assert.deepEqual(rackPlayCommands('/a', null), [{ v: 1, type: 'loadAlbum', path: '/a' }])
+})
+
+test('rackPlayCommands: an explicit index loads the album and plays that track from the start', () => {
+  assert.deepEqual(rackPlayCommands('/a', 2), [{ v: 1, type: 'loadAlbum', path: '/a', index: 2, play: true }])
+  assert.deepEqual(rackPlayCommands('/a', 0), [{ v: 1, type: 'loadAlbum', path: '/a', index: 0, play: true }])
+})
+
+test('rackPlayCommands: clamp an explicit index to the scanned track count', () => {
+  assert.deepEqual(rackPlayCommands('/a', 9, 3), [{ v: 1, type: 'loadAlbum', path: '/a', index: 2, play: true }])
+  assert.deepEqual(rackPlayCommands('/a', 1, 0), [{ v: 1, type: 'loadAlbum', path: '/a', index: 0, play: true }])
 })
 
 test('rack:play with a plan: load and seek states are skipped by restoreLeft, the seek state lands the time, play keeps it', () => {

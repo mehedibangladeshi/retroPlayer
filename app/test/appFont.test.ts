@@ -22,13 +22,20 @@ test('the app stylesheet loads Liberation Sans and sets it on the page, and main
   assert.match(read('main.tsx'), /import '\.\/fonts\.css'/)
 })
 
-test('no view but the playlist picks another font', () => {
+test('only the playlist, rack, album edit, album and J-Flap views pick another font', () => {
   const views = readdirSync(new URL('views/', src), { recursive: true }) as string[]
-  for (const f of views.filter((f) => /\.(css|tsx)$/.test(f) && !/^(PlaylistView|RackView)/.test(f))) {
+  for (const f of views.filter((f) => /\.(css|tsx)$/.test(f) && !/^(PlaylistView|RackView|EditView|AlbumView|JFlapView)/.test(f))) {
     const code = read(`views/${f}`)
     assert.doesNotMatch(code, /font-family:\s*(?!inherit)|fontFamily/, f)
     assert.doesNotMatch(code, /font:\s*(?!inherit)[^;]*(serif|system-ui|monospace)/, f)
   }
+})
+
+test('the album edit window uses Montserrat throughout', () => {
+  assert.match(read('views/EditView.tsx'), /@font-face\s*\{[^}]*font-family:\s*'Montserrat'/)
+  const css = read('views/EditView.css')
+  assert.match(css, /\.ed\s*\{[^}]*font-family:\s*Montserrat\s*,\s*sans-serif/)
+  assert.doesNotMatch(css.replace(/\.ed\s*\{[^}]*\}/g, ''), /font-family:\s*(?!inherit)/)
 })
 
 test('the rack spine text and tracklist preview are Montserrat, loaded like the playlist does', () => {
@@ -59,4 +66,11 @@ test('the playlist title is drawn in Liberation Sans like the rack title, in its
   for (const k of ['x', 'capTop', 'capH', 'spacing', 'color'] as const) assert.equal(PLAYLIST.TITLE[k], RACK_TITLE[k], k)
   assert.match(read('views/PlaylistView.tsx'), /<TitleText[^>]*P\.TITLE/)
   assert.match(read('fonts.css'), /\.app-font\s*\{[^}]*font-family:\s*'Liberation Sans'/)
+})
+
+ test('album tabs and empty J-Flap use the supplied Montserrat font', () => {
+  for (const name of ['AlbumView', 'JFlapView']) {
+    assert.match(read(`views/${name}.tsx`), /assets\/font\/Montserrat\/Montserrat-VariableFont_wght\.ttf\?url/)
+    assert.match(read(`views/${name}.css`), /Montserrat/)
+  }
 })

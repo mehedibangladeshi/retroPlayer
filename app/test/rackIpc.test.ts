@@ -1,6 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { dirArg, dirsArg, rackMenuTemplate } from '../src/main/rackIpc.ts'
+import { dirArg, dirsArg, indexArg, rackMenuTemplate } from '../src/main/rackIpc.ts'
+
+test('indexArg: only non-negative safe integers', () => {
+  for (const v of [0, 1, 42, Number.MAX_SAFE_INTEGER]) assert.equal(indexArg(v), v)
+  for (const v of [-1, 1.5, NaN, Infinity, '2', Number.MAX_SAFE_INTEGER + 1, undefined, null, {}]) {
+    assert.equal(indexArg(v), undefined)
+  }
+})
 
 test('dirArg: only a non-empty string', () => {
   assert.equal(dirArg('/a'), '/a')

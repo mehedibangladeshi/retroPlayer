@@ -220,10 +220,10 @@ Fields:
 
 Playback position. Sent about 20 times per second (roughly every 50 ms) while `Playing`. Not sent in other states.
 
-Fields: `positionMs` (integer, milliseconds).
+Fields: `positionMs` (integer, milliseconds). `underruns` (integer): how many output callbacks since the engine process started had to fill missing audio with silence while `Playing`, plus device xruns reported by the audio backend. Cumulative, starts at 0, never reset by load or seek. It is in every `position` event; a rising value means audible dropouts. The ring draining at the natural end of a track is not counted. Additive field, so the protocol version stays 1.
 
 ```json
-{"v":1,"type":"position","positionMs":12360}
+{"v":1,"type":"position","positionMs":12360,"underruns":0}
 ```
 
 ### ended
@@ -358,7 +358,7 @@ Empty --load--> Stopped --play--> Playing <--pause/play--> Paused
 - `positionMs` and `deltaMs` accept any JSON number. The engine rounds to the nearest integer, halves away from zero. A negative `positionMs` is treated as 0. The Electron main process also rounds before sending.
 - A line that is not valid UTF-8, is longer than 1 MiB, is not JSON, has an unknown `type`, or has a `v` other than 1 is answered with `error` and code `bad_message`. The engine keeps running.
 - If the engine panics while handling a command, it emits `error` with code `internal` and a message starting with `engine panic:`. It then resets the player, loads the key sounds again on the fresh player, and emits a fresh `state` (empty).
-- The audio device is opened on the first `load` or `playSound`. With no device, `load` fails with `no_output_device` and nothing else changes.
+- The audio device is opened on the first `load` or `playSound`. With no device, `load` fails with `no_output_device` and playback state is unchanged. Track-identified lyrics metadata is still published before the error.
 - `loadSound` and `playSound` never produce events, including `error`: a missing file, an unknown name or no audio device is logged to stderr only, so a key sound can't put an error message in front of the user. A sound that can't play is skipped.
 - The Electron main process forwards a renderer command only if it passes validation: `load` needs a path with a supported audio extension (`flac`, `wav`, `mp3`, `m4a`, `aac`, `ogg`, `oga`, any case), and `playSound` needs a known sound name. `loadSound` is sent by main only. `setVolume` and `setBoost` need a finite number, and `setLoop` and `setShuffle` need a boolean `on`. Main logs a dropped command and sends no reply.
 
@@ -370,3 +370,66 @@ Empty --load--> Stopped --play--> Playing <--pause/play--> Paused
 4. Bump `"v"` on any breaking change (removing or renaming a field or tag, or changing its meaning).
 
 The Rust tests parse every ```` ```json ```` example in this file and round-trip it through the Rust types. Each example must be exactly one single-line JSON object.
+
+### `lyrics` (additive v1)
+
+Track-identified optional lyrics, delivered through the ordinary event fanout and cached for late windows.
+`path` is the loaded audio path; `loadId` is a positive, monotonically increasing safe integer for each
+load attempt in this sidecar process, including same-path reloads and automatic album transitions.
+A new process resets this identity space and main clears its cache. Before loading, emit `none` to
+establish the new identity and clear previous lyrics, even if loading fails. Subsequent extraction
+results must match both fields; older generations and results without a matching reset are ignored.
+State events remain authoritative for playback; display lyrics only when their path matches trackInfo.path.
+Unknown fields are ignored, as for other v1 events. No commands or seek permissions are added.
+
+`lyrics` is a tagged union: `{kind:"none"}`, `{kind:"plain",text:string}`, or
+`{kind:"timed",cues:[{positionMs:integer,text:string}]}`. Timed positions are absolute effective
+milliseconds, sorted ascending; text is literal Unicode, never HTML. Extraction and timed rendering
+are delivered separately. Local USLT/ULT, MP4 ©lyr and FLAC/Ogg Vorbis LYRICS/UNSYNCEDLYRICS
+produce plain text or embedded-LRC timed cues. SYLT/SLT remains unsupported.
+LRC accepts leading adjacent `[m:ss]` / `[m:ss.f]` / `[m:ss.ff]` / `[m:ss.fff]`
+markers (1–4 minute digits, seconds 00–59), at most 16 per line. A malformed leading
+marker discards that entire line. Last valid standalone `[offset:+N]`/`[offset:N]`/
+`[offset:-N]` within ±600000 ms applies globally: effectiveMs=max(0,time+offset).
+Discard cues beyond 24 hours; retain cues beyond track duration. Stable-sort and join
+distinct equal-time texts with LF, discarding blanks at a time with nonblank text.
+Blank cues clear highlighting; at least one nonblank cue is required, otherwise retain
+normalized original plain text. Untimed prose/metadata is ignored in timed candidates;
+word markers are literal. Timed candidates precede plain candidates before the existing
+scope/description/language/revision/order rank. Reject candidates exceeding 4096 expanded
+cues or 256 KiB expanded/joined UTF-8; retain ticket 11 input and scan bounds.
+Current cue is the last effective time <= engine position, none before the first.
+Album line clicks use ordinary seek (including engine duration clamping), never predict
+position and grant no J-Flap command authority. Manual wheel/touch/scrollbar/keyboard
+scrolling suspends centring until Follow or line-click; programmatic centring does not.
+Late-window replay sends the matching none identity immediately before a cached non-none result.
+
+```json
+{"v":1,"type":"lyrics","path":"/home/user/Music/song.flac","loadId":1,"lyrics":{"kind":"none"}}
+```
+```json
+{"v":1,"type":"lyrics","path":"/home/user/Music/song.flac","loadId":1,"lyrics":{"kind":"plain","text":"Copper spool test one"}}
+```
+```json
+{"v":1,"type":"lyrics","path":"/home/user/Music/song.flac","loadId":1,"lyrics":{"kind":"timed","cues":[{"positionMs":1000,"text":"Copper spool test one"}]}}
+```
+
+Plain-tag selection and limits (ticket 11): the pure core probes only the loaded local file on the
+sidecar's non-real-time load thread, after the audio load attempt, even if output cannot open. It walks up to 64 metadata
+revisions, inspecting up to 4096 selected-track/media tags. Standard lyrics strings are used once;
+raw aliases are accepted only without a standard mapping and only for string values. Never scan
+comments, external files, or other audio tracks for lyrics. Select at most 32 usable candidates,
+with at most 1 MiB aggregate decoded UTF-8 bytes. Reject each candidate over 64 KiB, 2048 logical
+lines, or 4096 UTF-8 bytes per normalized line; skip it and consider subsequent candidates within
+the scan budget. Output is never silently truncated.
+
+Normalize CRLF/CR to LF, remove one leading BOM, NULs and remaining C0 controls except LF/TAB;
+reject whitespace-only results and preserve other Unicode, whitespace and stanza breaks. Within
+plain candidates prefer selected-track scope, then empty/missing USLT description, then absent/XXX/und
+language, then other language codes lexically (lowercased), then newest revision, then original tag
+order. Do not merge translations or prefer English/OS locale. MP4/Vorbis have no per-lyrics language.
+Symphonia's lossy Unicode replacements are preserved. A missing/rejected optional tag leaves the
+load's none in place; optional extraction failure cannot interrupt successfully loaded audio.
+These limits apply after Symphonia probing and do **not** bound its metadata allocations (see the
+lyrics spike). The plain view uses literal React text, keyboard/manual scrolling and masked fade
+edges; it has no clock, highlighting or line-seek behavior.

@@ -60,7 +60,7 @@ impl Sidecar {
     fn next_event(&self) -> Value {
         loop {
             let v = self.next();
-            if v["type"] != "position" {
+            if v["type"] != "position" && v["type"] != "lyrics" {
                 return v;
             }
         }
@@ -184,6 +184,26 @@ fn load_fixture() {
 }
 
 #[test]
+fn position_event_carries_underruns() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../player-core/tests/fixtures/sine_440hz_250ms_44100_mono.wav");
+    let mut s = Sidecar::spawn();
+    s.started();
+    s.send(&serde_json::json!({"v":1,"type":"load","path":path}).to_string());
+    if s.next_event()["type"] == "error" {
+        return; // no audio device here, so nothing can play
+    }
+    s.send(r#"{"v":1,"type":"play"}"#);
+    loop {
+        let v = s.next();
+        if v["type"] == "position" {
+            assert!(v["underruns"].is_u64(), "{v}");
+            return;
+        }
+        assert_ne!(v["type"], "ended", "no position event before the track ended");
+    }
+}
+
+#[test]
 fn closing_stdin_exits_zero() {
     let mut s = Sidecar::spawn();
     s.started();
@@ -232,4 +252,72 @@ fn loop_and_stop_sound_commands_are_accepted_and_never_error() {
     // The first event is play's error: the sound commands emitted nothing.
     assert_error(&s.next_event(), "invalid_state");
     assert!(s.child.try_wait().unwrap().is_none());
+}
+
+#[test]
+fn every_load_clears_lyrics_with_a_new_identity_even_for_the_same_path() {
+    let mut s = Sidecar::spawn();
+    s.started();
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../player-core/tests/fixtures/sine_440hz_250ms_44100_mono.wav");
+    for id in 1..=2 {
+        s.send(&format!(r#"{{"v":1,"type":"load","path":{}}}"#, serde_json::to_string(path).unwrap()));
+        let event = loop {
+            let event = s.next();
+            if event["type"] == "lyrics" || event["type"] == "error" || event["type"] == "state" { break event; }
+        };
+        assert_eq!(event, serde_json::json!({"v":1,"type":"lyrics","path":path,"loadId":id,"lyrics":{"kind":"none"}}));
+        // Drain the load acknowledgement before issuing the next command.
+        loop { let e = s.next(); if e["type"] == "state" || e["type"] == "error" { break; } }
+    }
+}
+
+#[test]
+fn plain_lyrics_are_published_for_single_and_album_loads_and_cleared_on_failure() {
+    let mut s = Sidecar::spawn();
+    s.started();
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../player-core/tests/fixtures/lyrics");
+    let album = std::env::temp_dir().join(format!("plain-lyrics-album-{}", std::process::id()));
+    std::fs::create_dir_all(&album).unwrap();
+    std::fs::copy(format!("{dir}/vorbis.flac"), album.join("01.flac")).unwrap();
+    for command in [serde_json::json!({"v":1,"type":"load","path":format!("{dir}/uslt.mp3")}), serde_json::json!({"v":1,"type":"loadAlbum","path":album,"play":false})] {
+        s.send(&command.to_string());
+        let reset = loop { let e = s.next(); if e["type"] == "lyrics" { break e; } };
+        assert_eq!(reset["lyrics"]["kind"], "none");
+        let result = loop { let e = s.next(); if e["type"] == "lyrics" || e["type"] == "error" { break e; } };
+        assert_eq!(result["lyrics"]["kind"], "plain", "{result}");
+        assert_eq!(result["loadId"], reset["loadId"]);
+        assert_eq!(result["path"], reset["path"]);
+        assert!(result["lyrics"]["text"].as_str().unwrap().contains("\n\nPaper moon"));
+        // Consume the load outcome before issuing another command, including its
+        // error on headless hosts. Lyrics must precede a device failure.
+        s.send(r#"{"v":1,"type":"setLoop","on":false}"#);
+        loop {
+            let e = s.next();
+            if e["type"] == "error" { assert_error(&e, "no_output_device"); }
+            if e["type"] == "options" { break; }
+        }
+    }
+    s.send(r#"{"v":1,"type":"load","path":"/missing-lyrics-file.mp3"}"#);
+    let reset = loop { let e = s.next(); if e["type"] == "lyrics" { break e; } };
+    assert_eq!(reset["lyrics"]["kind"], "none");
+    assert_error(&s.next_event(), "file_not_found");
+    std::fs::remove_dir_all(album).unwrap();
+}
+
+#[test]
+fn embedded_lrc_fixture_crosses_the_protocol_as_effective_timed_cues() {
+    let mut s = Sidecar::spawn();
+    s.started();
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../player-core/tests/fixtures/lyrics/timed.flac");
+    s.send(&serde_json::json!({"v":1,"type":"load","path":path}).to_string());
+    let reset = loop { let e = s.next(); if e["type"] == "lyrics" { break e; } };
+    assert_eq!(reset["lyrics"]["kind"], "none");
+    let result = loop { let e = s.next(); if e["type"] == "lyrics" || e["type"] == "error" { break e; } };
+    assert_eq!(result["lyrics"], serde_json::json!({"kind":"timed","cues":[
+        {"positionMs":1000,"text":"Copper spool test one"},
+        {"positionMs":2145,"text":"Copper spool test one"},
+        {"positionMs":2800,"text":"Paper moon test two"}
+    ]}));
+    assert_eq!(result["loadId"], reset["loadId"]);
+    assert_eq!(result["path"], reset["path"]);
 }

@@ -2,6 +2,14 @@
 
 A log of decisions and the reasons for them. Append new entries at the end. Do not rewrite old entries; add a new entry that supersedes one instead.
 
+## 2026-11-28 — Album Edit title markup and controls
+
+Decision: The Album Edit title accepts only `b`, `i`, `u`, `span` with sanitized inline style, and `br`. It is parsed into data nodes and rendered as React elements; non-visual uses use its plain text. Align and Size use custom dropdowns, the design picker pages four items at a time, and spine and font colour choices are explicit.
+
+Why: Titles need limited inline formatting while remaining safely rendered without raw HTML. The preview and controls follow the rack's spine structure and keep the dialog's appearance consistent across operating systems.
+
+Alternatives: An any-tag sanitizer was rejected because it would expand the security surface. Native selects were rejected because their appearance differs across operating systems. Previously saved `spineStyle.css` remains supported but is no longer editable in the dialog.
+
 ## 2026-10-31 — Locked architectural decisions
 
 Decision:
@@ -683,3 +691,155 @@ Why: The owner chose to keep the rule. A change to a window rule needs the owner
 Decision: under the window lock, a no-drag `.pd::after` box over the visualizer (PowerView.css, a copy of POWER.VIS) cuts the drag hole; the `.pvis` rule on the `<svg>` alone cuts none.
 
 Why: Chromium does not collect an outer `<svg>` box as a no-drag region, and the full-size layer images after it inherit drag, so a hole must be the last child of `.pd`. On Windows a drag region is HTCAPTION, so the OS swallowed every click and the visualizer looked frozen. Reproduced with real XTest drags on Linux X11 too. The dock E2E checks it with a real OS click, since CDP input skips the OS hit test.
+
+## 2026-11-21 — Underrun counter rides on the `position` event
+
+Decision: the engine counts underruns in a lock-free `AtomicU64` (one per output callback that zero-filled while playing, plus each cpal `Xrun`) and sends the cumulative total as `underruns` on every `position` event. The protocol version stays 1.
+
+Why: the resource benchmark needs to know when audio drops out, and there were reports of slowdowns under load. `position` already ticks about 20 Hz while playing, so no new event or poll is needed, and a renderer that ignores the field is unaffected. The audio callback only does a `fetch_add`.
+
+## 2026-11-21 — Staging is the CI gate; main holds released code only
+
+Decision: Work lands on `dev`, and a push to `dev` runs no CI. `/promote` merges `dev` into `staging` (`chore: merge dev into staging`), asks before pushing, then pushes both branches and watches staging CI. A push to `staging` runs `dock-e2e.yml` and the `check` job of `package.yml`. `/release` bumps the version on `dev`, promotes it, and once staging CI is green tags the staging merge commit, which builds the bundles and the draft release. It then merges `staging` into `main` (`chore: merge staging into main`), fast-forwards `dev` to `staging`, and publishes. `main` only ever holds released code.
+
+Why: CI on every dev push was slow and noisy, and the dock E2E runs are flaky enough that they should gate promotions, not every work push. Tagging the staging merge commit means the tagged commit is the one CI tested.
+
+Alternatives considered: CI on `dev` (the old way), which ran on every push. A PR-based promotion, which adds more ceremony than a solo repo needs. Tagging `main` after the merge, which was rejected because the tested commit should be the one tagged.
+
+## 2026-11-28 — Sixteen custom cassette designs are picked in Album Edit
+
+Decision: Sixteen designs from `assets/ui/custom tape collection/` ship as three PNG layers each. They are pick-only in the scrolling Album Edit design picker. `CUSTOM_DESIGNS` lists them separately from the original eight `BASIC_DESIGNS` in `app/src/shared/cassettes.ts`; `randomDesign` still uses only the original eight. The custom designs use the default spine because no spine art was supplied.
+
+Why: The supplied layers let albums use the new designs without changing the existing random selection or inventing spine art. The picker scrolls so every design remains accessible.
+
+## 2026-11-28 — Album Edit styling and per-album spine text
+
+Decision: Album Edit stays 760x532 DIP, uses Montserrat throughout and puts Reset, Cancel and Save in a bottom row below the scrolling controls, styled like the player buttons. This is a deliberate exception to the Liberation Sans rule. Each album stores optional spine text style in `rack.json`: bold, italic, underline, alignment, size and custom CSS. Custom CSS is limited to an allowlisted declarations object with bounded values; it is applied through a React style object, with no HTML. Reset clears form customisation and a newly picked cover, previews the default cover, and keeps the cassette design. Only Save persists changes; Save after Reset removes an existing saved custom cover unless a new cover was picked afterward. Saving without Reset or a new pick retains the existing cover.
+
+Why: The dialog needs to match the rack's Montserrat spine preview while keeping its existing window size. Per-album style survives reloads and older rack files still load. Restricting CSS to text properties and bounded values keeps the text editable without letting it change layout or load content. Form-only Reset lets the owner review changes before saving.
+
+Alternatives considered: A global spine style, which would make albums share one look. Raw CSS or HTML, which could change layout or load content. Saving on Reset, which would prevent Cancel from discarding it. Enlarging the dialog, which is unnecessary with the scrolling controls and bottom action row.
+
+## 2026-11-28 — Completed albums restart from track 1
+
+Decision: When the engine emits `ended` for the last track of the loaded album with Loop Song off, main immediately saves the session at track 1, 0:00 and clears that album's rack resume. It consumes the following stopped state without saving the old track again. Manual stops, pauses, single files and other albums' resume points keep their existing behavior.
+
+Why: Starting an album again from the rack or after relaunch should begin at the start after a complete listen. The existing natural-end event distinguishes completion from a manual stop without changing the engine or protocol.
+
+## 2026-11-29 — Album editing can target sections and change the saved cover from the album window
+
+Decision: The Album Edit window rules now allow main to open or retarget the dialog at a validated section (`cover`, `colours`, `title` or `cassette`); the player's `Change cassette face…` menu item opens at Cassette design. The app-window `album:setCover` IPC takes no renderer arguments: main checks the sender, targets its own now-playing album, picks and processes the image in a native dialog, and saves it through the Album Edit persistence path. The custom cover filename is derived from the image bytes, and the save merges only the cover into the latest rack entry. See `docs/WINDOWS.md` and `docs/ARCHITECTURE.md`.
+
+Why: Section routing opens the editor at the task requested, while keeping the target and image selection inside main's trust boundary. The image is decoded before its pixel size is checked in the shared `pickCoverImage` path; this pre-existing behavior is a known follow-up to harden.
+
+
+## 2026-11-29 — Approved J-Flap window policy
+
+Decision: The user approved the J-Flap window-rule exceptions as part of the implementation plan; that approval satisfies the policy gate before ticket 04. The exact policy is in `docs/WINDOWS.md`, J-Flap window. This is policy approval for subsequent tickets, not a claim of implemented behavior.
+
+J-Flap (`#jflap`) is one self-resizing frameless side window permanently attached flush (0 DIP) to the album's right edge. It cannot tear off or host other docks. Its drag strip delegates to the album drag, or the whole group under Window lock. Only visible square pages occupy native window space. A shared page scale is capped so three pages fit the album display's available work area, even when fewer pages are visible; fixed chrome stays fixed. Normal group nudging is tried first, then pages shrink without shrinking unrelated windows. If fixed chrome and a positive page square cannot fit, fold and explain in the album window rather than detach, overlap or cross displays.
+
+Startup and Reset Windows leave it folded. Album close, hide or shade folds it and discards transient drafts/reveal state; showing the album never automatically reopens it. Its own shade retains normal fixed-bar behavior and recalculates page fit on unshade; a later album fold clears that shade state. It has no independent Windows-menu toggle, persisted visibility or restored bounds. Under the lock its geometry is derived after the ordinary group fit/resize, and page folding/unfolding may resize it alone. A hidden album never re-anchors it elsewhere. Security, the single childless drag strip, taskbar/parenting and platform safeguards remain in force.
+
+These approved exceptions amend Every window 7–8; Side windows 2/4/9–10; Docking 1/4/6/10; Chrome scale (new rule 5); and Window lock 5–7, with the flush-hinge clarification in Window lock 3 and ownership/shade clarifications for Side windows 3/6. All other windows retain their existing rules, including 2 DIP gaps.
+
+Availability is restricted to albums already in the rack, with no automatic rack entry. Main owns targeting and visibility. The tab toggles independently of cover/lyric mode. Image pages keep a bounded source image per page for later crop editing. Accent fallback is `#42c3e6`; resting tab label/plate are `#6A6A6B` / `#1F2126`, and active text is `#E8E8EC` on a lighter plate with an accent underline. Design source: `.scratch/j-flap/mockups/v2/option-a-final.html`, especially closed, empty and p3 states.
+
+Why: The flap behaves as an extension of the album rather than a loose utility window. Deriving page size from the maximum three-page spread keeps page sizes stable while unfolding and fits small displays. Rack-only availability gives edits an existing per-album persistence owner without creating rack entries as a side effect. The explicit exceptions preserve the shared window machinery and platform protections while allowing the approved composition.
+
+## 2026-11-29 — Empty J-Flap satellite and code-drawn album tabs (ticket 04)
+
+Decision: Implement the previously approved J-Flap window exceptions through the shared satellite lifecycle. Keep its settings key null and derive its flush album-right bounds after ordinary layout/group sizing, so it cannot enter dock inference, default layout, independent restoration or the Windows menu. Cap the square add page using the maximum three-page spread. Main owns rack eligibility, targeting, visibility and revision-guarded transient entry drafts; folding and retargeting discard drafts without changing saved album customization or adding rack entries. Preserve the flap session across app minimization; album hide/close/shade fully folds it. Return focus to the album J-Flap tab on explicit fold/close/Escape.
+
+Draw the three plates in code from the approved mockup and use the supplied `assets/font/Montserrat` font. Cover/lyric presentation remains exclusive while the flap toggle is independent. Use the approved resting/active colors and `#42c3e6` fallback underline. No dependencies were added. Image/text entry points remain transient placeholders until their editor tickets.
+
+Why: This applies the approved dependent-window policy while keeping ordinary window sizing and saved customization unchanged. Revision checks prevent old-window replies from affecting a newly targeted album.
+
+## 2026-11-29 — Persistent J-Flap text pages (ticket 05)
+
+Decision: Store up to three ordered text pages in each rack entry's `AlbumCustom.pages`, with optional `title` (60 characters) and `description` (600 characters). Main validates both live saves and rack reads. Saves trim text, remove a page when both fields are empty, and compact the remaining pages. The `jflap:saveText` handler accepts only the J-Flap main frame, current rack target and current session revision; successful writes advance the revision. It replaces only the page field against current customization, preserving Album Edit fields, design and resume. Album Edit's field-scoped save likewise preserves pages.
+
+The text editor keeps drafts local, shows warning counters at 54/540 and uses the approved optional-field layouts and inline Clear/Keep wording. Cancel and editor/confirmation Escape discard transient edits; ordinary Escape folds. The existing single-square shell temporarily selects saved pages with numbered controls; ticket 06 replaces those controls with the approved unfolding spread and add-page reveal. Image editing remains ticket 07. No dependencies or window rules changed.
+
+Why: Rack membership provides a per-folder persistence owner without creating albums implicitly. Sender, membership and revision checks prevent stale drafts from writing after folding, retargeting or removal; merging the owned field prevents independent editors overwriting each other's work.
+
+## 2026-11-29 — Visible J-Flap concertina spread (ticket 06)
+
+Decision: Replace the temporary page selector with the approved nested three-hinge spread. Main owns the reversible add-page reveal; saves, folds and retargeting discard it. Reuse the existing three-page scale cap, flush dependent-window geometry and `resizeFixed` programmatic-move path. Animate visible native width for 600ms from actual bounds and cancel obsolete resize/hide timers on interruption. Explicit close reverses the 500ms folds with 300ms staggering; album hide/shade still folds immediately. Honor the renderer's reduced-motion preference for both CSS and native transitions. No dependencies or window rules changed.
+
+Why: Only visible pages should occupy native space, while their size stays stable on small displays and concurrent album moves or rapid fold/reveal requests cannot detach or later hide a reopened flap.
+
+## 2026-11-29 — J-Flap image page import (ticket 07)
+
+Decision: Main offers JPG/JPEG, PNG or WebP up to 50 MiB in the native dialog, with the existing 10000-pixel-per-side cover guard. WebP decoding is blocked pending a decoder dependency decision (see validation below). Electron nativeImage bounds the editable full source to 2000 pixels on its longest side, takes a centre square, and limits the saved page to 1000×1000. Both are JPEG (quality 90), named by the first 32 hex digits of SHA-256 under `userData/jflap`. Rack image pages store only validated bare names and source-pixel crop coordinates. Renderer receives a crop preview and opaque token, never supplies paths or saved bytes. Tickets 08's drag/zoom crop controls are not implemented here.
+
+Pending tokens are scoped to album, page and session revision. Folding, retargeting, changing editor/reveal and successful saves discard them; superseded dialogs cannot replace them. Cancel leaves saved pages unchanged and canceling a replacement picker retains the previous draft. Image and atomic rack writes must succeed before publishing saved state; errors retain the draft for retry. Missing page files offer replacement or clear. No dependencies or window rules changed.
+
+Why: Reusing native image processing keeps file access in main, bounds disk/memory use and preserves a source for later re-cropping without retaining a user path. Durable writes before state publication let users recover from storage failures.
+
+Ticket 07 validation/blocker: `node scripts/e2e/jflap-image.mjs` first passed PNG preview/cancel, forced rack-write failure and retry, 1000×1000 page/2000px bounded source output, restart persistence and missing-file recovery (profile `/tmp/jflap07-dFw90N`). The expanded check exercises native cancel, sender rejection and invalid-image errors, then JPG/WebP decoding; it fails at WebP because Electron nativeImage cannot decode that format on this Linux build. Electron documents PNG/JPEG support only: https://www.electronjs.org/docs/latest/api/native-image. No dependency or hidden renderer decoder was added; ticket completion requires an approved main-process WebP decoder. Windows/macOS were not checked.
+
+
+## 2026-11-29 — Approved WebP renderer decoding fallback (ticket 07 retry)
+
+Decision: The user approved createImageBitmap plus canvas in the renderer when nativeImage cannot decode a main-picked WebP, without a decoder dependency. This supersedes ticket 07's WebP blocker and permits a narrowly scoped JPEG-byte reply, never renderer paths or direct saved assets. Main still owns the picker, pending album/page token, size/type/dimension validation, final centre crop, JPEG encoding, hashes and persistence. The renderer bounds its full source to 2000 pixels for later re-cropping; main independently revalidates and processes it. A decode token cannot save a page, and stale or unauthorized replies are rejected. JPG/PNG keep their native path. No dependency or window rule changed.
+
+Why: Chromium already decodes WebP. Reusing it avoids a dependency while keeping disk writes and final validation in main. Ticket 08 remains responsible for crop controls.
+
+Validation: The new node:test reproduced the missing WebP fallback before implementation and now passes, including scoped tokens and rejected byte replies. `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build` and the full pre-commit hook passed (Rust integration tests required host audio access). `node scripts/e2e/jflap-image.mjs` passed JPEG/PNG/WebP preview, native cancel, unauthorized sender/invalid JPEG rejection, failed-save draft retention and retry, hashed 1000×1000 JPEG plus bounded 2000px source, restart restoration and missing-file recovery. Throwaway profile/artifact: `/tmp/jflap07-uyyl9C`. Windows/macOS remain unverified.
+
+## 2026-11-29 — Source-based J-Flap crop editor (ticket 08)
+
+Decision: Share pure source-pixel crop math between renderer and main. Fit the source to the mockup's 440px square inside a 520px stage; clamp pan and zoom (1–4×), preserving the centre during zoom until an image edge requires clamping. Round preview/save coordinates identically. Main processes crop coordinates only against its own scoped pending source; the renderer cannot provide asset paths or saved JPEG bytes. Edit loads the retained bounded source and saved crop, and re-cropping preserves the source bytes/hash. Replacement, Reset, Cancel and Escape affect only the draft until Save succeeds. No dependency or window rule changed.
+
+Validation: Crop geometry and main save tests cover aspect ratios, zoom, edge clamping, non-finite rejection and retained source bytes. `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build` and `scripts/git-hooks/pre-commit` passed. `node scripts/e2e/jflap-crop.mjs` drove the built Electron app through CDP with a throwaway profile, checking 520/440 dimensions, scaled pointer drag, cancellation, wheel/slider/buttons, Reset, native picker cancel, saved JPEG bytes against the preview crop, saved-source re-edit after reload, replacement cancellation/Escape and replacement save. Screenshot/profile: `/tmp/jflap08-1SCfV3/editor.png`. Windows/macOS remain unverified.
+
+## 2026-11-29 — Deterministic per-album J-Flap accent (ticket 09)
+
+Decision: Quantize the effective cover in a pure unit-tested module using the mockup's 3-bit buckets, population/saturation scoring, RGB separation and graphite tone limits. Main alone decodes and samples a bounded nativeImage bitmap; numeric bucket ordering resolves ties. Ignore transparent and achromatic samples so missing/grayscale covers use the approved `#42c3e6` fallback. Broadcast the resolved accent to album and J-Flap together. Store only explicit palette choices as optional `AlbumCustom.accent`; absence follows future cover changes. Offer the exact eight mockup presets, cover swatches, custom colour and an automatic reset. Validate live and persisted hex values and atomically save only the accent field, preserving other editors' customization and page drafts. No dependencies or window rules changed.
+
+Why: Automatic colour follows the artwork without persisting derived data, while an explicit per-album choice survives cover replacement and restarts. Shared quantization makes the result reproducible; main-owned sampling and scoped IPC keep renderers from supplying file paths or authoritative album state.
+
+Validation: Red-first node:test and CDP checks passed. `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build` and the complete `scripts/git-hooks/pre-commit` gate passed, including workspace Rust tests and clippy with warnings denied. `node scripts/e2e/jflap-accent.mjs` drove the built app with a throwaway profile, checking effective-cover replacement, automatic refresh, explicit-choice retention, missing-cover fallback, the eight-preset row, custom colour, synchronized borders/tab underlines, outside-click/focus-loss/Escape dismissal, album isolation, reload/disk persistence, automatic reset and sender rejection. Screenshot/profile: `/tmp/jflap09-kZhhaN/palette.png`. Windows/macOS remain unverified.
+
+## 2026-11-29 — Versioned lyrics contract and empty album view (ticket 10)
+
+Decision: Keep protocol v1 with an additive `lyrics` event carrying the audio path, a process-local monotonically increasing `loadId`, and a none/plain/timed union. Define the wire contract in PROTOCOL.md before matching Rust and TypeScript types. All sidecar track-loading paths publish none before attempting a load, including same-path reloads and failures. Main and renderer share a generation cache: only none establishes a newer identity; later results must match both path and loadId. Main replays the current event to late windows and clears the identity space on sidecar restart. Unknown fields remain tolerated. Extraction and plain/timed presentation belong to tickets 11–12; SYLT/SLT remains unsupported. No dependencies, window rules or engine-command permissions changed.
+
+The album LYRIC tab uses the approved lyrics-none header, track title/artist and exact empty message/hint. Its mode stays independent of the J-Flap toggle. Album metadata supplies the artist where available; single files without artist metadata omit that line rather than inventing an artist.
+
+Validation: Rust protocol and load-reset tests and node generation/store tests were red before implementation and now pass. `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build`, workspace cargo tests, clippy with warnings denied and the unchanged full pre-commit gate passed (the hook needed host audio access after a sandbox timeout). `node scripts/e2e/jflap-lyrics.mjs` drove the built Electron app using a throwaway profile and an original tagged FLAC generated from the bundled fixture. It checked title/artist, exact empty text/hint, LYRIC/CASSETTE BOX switching, independent flap state, same-path generation replacement, cached late-window replay and rejection of J-Flap seek IPC. Screenshot/profile: `/tmp/jflap10-DWzZSN/lyrics-none.png`. Windows/macOS and explicitly ignored device tests remain unverified. No commit was made.
+
+## 2026-11-29 — Bounded plain tagged lyrics (ticket 11)
+
+Decision: Extract optional local-file lyrics in pure player-core using installed Symphonia, on the sidecar's non-real-time load thread after successful audio load. All single-file, album navigation and repeat loads share this path. Walk metadata revisions without discarding leading tags; consider only selected-track/media strings from standard lyrics or the approved raw aliases. Normalize line endings/BOM/controls, preserve Unicode and stanza breaks, and select deterministically by scope, USLT description, language, revision and tag order. Enforce the spike's 64-revision/4096-tag/32-candidate/1-MiB aggregate and 64-KiB/2048-line/4096-byte-line bounds; skip rejected candidates without interrupting audio. These application bounds do not bound Symphonia's probe allocations. Structural media failures remain ordinary audio-load errors. No dependencies or window rules changed; SYLT and embedded-LRC timing remain outside this ticket.
+
+Render plain lyrics as literal React text in a focusable, selectable scroller with the mockup's typography, padding and 64px fade edges. Reset scroll on load identity replacement. Exempt this interactive region from the existing locked-body drag behavior. Late-window replay now establishes the cached identity with none before its plain result; the old none-only implementation had not exercised replay of non-none results.
+
+Validation: Red-first Rust fixture/selection tests and node replay tests passed. Tiny CC0 generated-silence fixtures prove UTF-16/BOM ID3v2.3 USLT, UTF-8 ID3v2.4 USLT, MP4 ©lyr type 1, FLAC uppercase LYRICS and Ogg lowercase lyrics; malformed encoding/language, lossy Unicode, oversized candidates and unsupported SYLT preserve decodability. Fixture generation commands, encoder version and SHA-256 hashes are in the fixture README. `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build`, workspace cargo tests, clippy with warnings denied and the unchanged complete pre-commit hook passed. `node scripts/e2e/jflap-lyrics-plain.mjs` drove the built app over CDP with a throwaway profile: real sidecar→main→preload→view delivery for each container, literal markup/Unicode/stanzas, scroll geometry/fades/keyboard, title+artist changes, empty replacement, scroll reset and late-window replay. Screenshot inspected: `/tmp/jflap11-J3mzdn/lyrics-plain.png`. Windows/macOS and explicitly ignored device tests remain unverified. No commit was made.
+
+## 2026-11-29 — Engine-driven synchronized J-Flap lyrics (ticket 12)
+
+Decision: Parse embedded LRC in supported tag strings on player-core's existing non-real-time metadata path. Follow the spike's integer timestamp, global-offset, duplicate merge, malformed-line, plain fallback and resource rules; timed candidates win before existing metadata ranking. Map pure core cues into the existing v1 timed event and retain load identity/replay semantics. SYLT/SLT stays unsupported as established by ticket 03. Keep a pure node-tested LRC parser for plain payload compatibility and current-line/follow helpers in the UI; current timed events are never reparsed. No dependencies, window rules or command permissions changed.
+
+Render synchronized lyrics in the album LYRIC view using engine state/position events only. Highlight current text, dim past lines, centre while following, honor reduced motion and reset transient follow state on track/load replacement. Wheel/touch/scrollbar/keyboard input pauses follow; programmatic scroll does not. Follow and line click resume it. Click sends the effective cue time through existing authorized album seek and waits for engine position. Preserve the engine's at-or-before seek acknowledgement rather than highlighting the requested time speculatively.
+
+Validation: Red-first Rust parser/protocol tests, node parser/current/follow tests and built-app CDP checks passed. The tiny CC0 timed FLAC crosses the real stdio protocol; its provenance and hash are recorded with the fixtures. `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build`, workspace cargo tests and clippy with warnings denied passed (audio integration tests require host access). `node scripts/e2e/jflap-lyrics-synced.mjs` drove Electron with a throwaway profile, checking real tagged delivery, first/last/current centring, reduced motion, past dimming, keyboard/wheel suspension, Follow, line clicks/backwards seeks, paused stability, playing position events, stop and track reset. It SIGSTOPs only that app's sidecar briefly to prove highlighting waits for seek acknowledgement, then resumes it. Screenshot inspected: `/tmp/jflap12-vpd7qS/lyrics-synced.png`. Windows/macOS and explicitly ignored device tests remain unverified. No commit was made.
+
+## 2026-11-29 — Synchronize J-Flap CDP assertions with completed geometry
+
+Investigation: The staged merge leaves the album layout constants and J-Flap geometry code unchanged; the added cover-edit CSS is absolutely positioned. Repeated spread runs and a native/main-versus-renderer bounds probe showed a flush, stable hinge. The original one-pixel report did not recur, but the unchanged CDP suite reproduced an intermediate one-page width (315 instead of the final 319) after retargeting. Engine/session state and DOM readiness precede the 600ms native width animation, so they are not geometry completion signals. The text script also retained removed page-selector controls and attempted input on folded, inert add pages.
+
+Decision: Wait for repeated paired album/flap readings satisfying the exact expected geometry before settled-size and hinge assertions. Extend the existing E2E settle helper with an optional readiness predicate; a persistent mismatch still fails with the last bounds, without a pixel tolerance. Keep the spread's intentional mid-animation checks. Drive the current unfold controls in the text script, focus the native window before keyboard input, and wait for controlled inputs/counters and restart ready-to-show. Preserve both J-Flap and Cover art/Edit Album behavior; no window policy, production geometry or dependencies change.
+
+Regression coverage: Deterministic node:test cases first failed on a stable intermediate one-pixel mismatch and failure to reject a persistent mismatch, then passed after readiness gating. Existing settle-helper behavior remains covered.
+
+Validation: `pnpm build`, `pnpm typecheck`, `pnpm lint` and `pnpm test` (598 tests) passed. All nine `scripts/e2e/jflap*.mjs` scripts passed against the built app on Linux/X11 with their throwaway profiles and CDP ports, including the corrected text restart workflow. The spread script passed three further consecutive runs. Windows/macOS were not tested.
+
+## 2026-11-29 — Publish lyrics without output hardware and disambiguate pager modules
+
+Decision: Publish optional tagged lyrics after every audio load attempt before propagating its error. Metadata extraction does not require an audio device; `no_output_device` still fails the command without changing playback state. Keep the existing none reset and path/load identity checks. Rename the pure pager helper to `designPagerSlots.ts` so extensionless component imports cannot resolve to a case-insensitive `.ts` sibling on Windows. No dependencies or window rules changed.
+
+Regression coverage: Both existing plain/timed stdio tests reproduced failure without output hardware before the fix, then all stdio tests passed with `ALSA_CONFIG_PATH=/dev/null`. A direct headless protocol check confirmed none → timed lyrics → `no_output_device`, followed by `invalid_state` on play. Drain each plain-load error before testing the next command. A red-first filename regression rejects a competing case-insensitive pager module; existing slot behavior tests cover the renamed helper.
+
+Validation: The requested `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build`, workspace `cargo test`, and all-target `cargo clippy -- -D warnings` all passed on Linux. Existing six device-dependent tests remain ignored. Native Windows execution was not available; the regression checks case-insensitive competing module names. No commit or push was made.

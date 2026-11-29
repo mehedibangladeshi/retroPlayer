@@ -4,7 +4,9 @@ import Foundation
 let a = CommandLine.arguments.dropFirst().map { Double($0)! }
 let (x0, y0, dx, dy, steps) = (a[0], a[1], a[2], a[3], Int(a[4]))
 func post(_ t: CGEventType, _ x: Double, _ y: Double) {
-  CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: CGPoint(x: x, y: y), mouseButton: .left)!.post(tap: .cghidEventTap)
+  let e = CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: CGPoint(x: x, y: y), mouseButton: .left)!
+  e.setIntegerValueField(.mouseEventClickState, value: 1) // Chromium needs clickCount 1 to turn mouseup into a DOM click
+  e.post(tap: .cghidEventTap)
 }
 post(.mouseMoved, x0, y0); usleep(150_000)
 post(.leftMouseDown, x0, y0); usleep(150_000)

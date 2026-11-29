@@ -5,7 +5,7 @@ name: dock-e2e
 on:
   workflow_dispatch:
   push:
-    branches: [dev]
+    branches: [staging]
 
 permissions:
   contents: read

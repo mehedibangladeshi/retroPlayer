@@ -1,9 +1,15 @@
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { saveFlapAccent } from './jFlapAccent'
+import { albumAccent, coverColours } from '@shared/jFlapAccent'
+import { centreCrop, flapImages, saveFlapImage, validateFlapImage } from './jFlapImage'
+import { FLAP_IMAGE_NAME } from '@shared/jFlapImage'
+import { flapVisiblePages, flapWidthAt } from '@shared/jFlap'
+import { flapBounds, flapGroupNudge, flapSession, saveFlapText } from './jFlap'
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { lockHeightAfterResize } from './resizeEnd'
 import { dirname, join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, screen, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
-import { IPC, parseVisualizerMode, type AlbumEditState } from '@shared/api'
+import { IPC, parseVisualizerMode, type AlbumEditState, type EditSection } from '@shared/api'
 import { ALBUM, PLAYLIST, POWER, RACK, WINDOW } from '@shared/layout'
 import { SUPPORTED_EXTENSIONS, type Album, type Command } from '@shared/protocol'
 import { SHADE } from '@shared/shade'
@@ -16,24 +22,39 @@ import { isValidCommand } from './ndjson'
 import { contextMenu, setHidden } from './contextMenu'
 import { loadSettings, saveSettings, type WindowState } from './settings'
 import { AWAITING, optionsCommands, optionsStep } from './options'
-import { nextSession, restoreCommands, restoreStep, shouldSaveSession, type Session } from './session'
+import { restoreCommands, restoreStep, shouldSaveSession, type Session } from './session'
+import { foldAlbumProgress } from './albumDone'
 import { FREE_MIN_COMP, freeMinWindow } from '@shared/freeMin'
 import { clampToLimits, defaultPlayerHeight, displayLimits, fitsWorkArea, fitSize, initialHeight, limitsFor, proportional, type Limits } from './windowSize'
 import { Sidecar } from './sidecar'
-import { clear, editAlbum, foldResume, parseAlbumCustom, spineText, rackPlayCommands, record, remove, reorder, resumePlan, setSort, view, type RackFile } from './rack'
-import { coverTooLarge, editBounds, editState, planSave, type PendingCover } from './albumEdit'
+import { clear, editAlbum, parseAlbumCustom, spineText, rackPlayCommands, record, remove, reorder, resumePlan, setSort, view, type RackFile } from './rack'
+import { coverTooLarge, editBounds, editState, mergeCover, planCoverOnly, planSave, type PendingCover, type SavePlan } from './albumEdit'
+import { AlbumArtwork } from './albumArtwork'
 import { loadRack, makeSpine, saveRack } from './rackStore'
-import { dirArg, dirsArg, rackMenuTemplate } from './rackIpc'
+import { dirArg, dirsArg, indexArg, rackMenuTemplate } from './rackIpc'
 import { scanWaiter } from './rackTracks'
 import { DOUBLE_CLICK_FALLBACK_MS, readDoubleClickMs } from './dblclick'
 // Bundled into out/ by electron-vite; packaged builds also get it as the .icns/.ico via electron-builder.
 import icon from '../../build/icon.png?asset'
 
+// Both native imports and renderer-decoded WebP use the same main-owned bounds and crop pipeline.
+function processFlapImage(image: Electron.NativeImage) {
+  const size = image.getSize()
+  validateFlapImage('image.jpg', 1, size)
+  // Retain a bounded full source, with crop coordinates in its pixel space for ticket 08.
+  if (Math.max(size.width, size.height) > 2000) image = image.resize(size.width >= size.height ? { width: 2000, quality: 'best' } : { height: 2000, quality: 'best' })
+  const source = image.toJPEG(90)
+  const crop = centreCrop(image.getSize())
+  let square = image.crop(crop)
+  if (crop.width > 1000) square = square.resize({ width: 1000, height: 1000, quality: 'best' })
+  return { source, crop, size: image.getSize(), jpeg: square.toJPEG(90) }
+}
+
 let win: BrowserWindow | null = null
 let quitting = false
 // "Satellite" windows (playlist, album art, cassette rack, power deck): frameless, open with the player, hidden instead of closed, hidden while the player is minimized.
 interface Satellite {
-  hash: 'playlist' | 'album' | 'rack' | 'power' // also its id in the dock graph (the player is 'player')
+  hash: 'playlist' | 'album' | 'rack' | 'power' | 'jflap' // also its id in the dock graph (the player is 'player')
   title: string
   aspect: number // its design shape (for a bar window, its body's: width / (height - extraH)): the first-open size, and kept on resize unless `free`
   extraH: number // fixed DIP height of its title bar, outside `aspect` (album, power); 0 for the others
@@ -45,7 +66,7 @@ interface Satellite {
   minHeight: number
   maxWidth: number
   maxHeight: number
-  key: 'playlistWindow' | 'albumWindow' | 'rackWindow' | 'powerWindow'
+  key: 'playlistWindow' | 'albumWindow' | 'rackWindow' | 'powerWindow' | null
   win: BrowserWindow | null
   wanted: boolean
   shaded: boolean // rolled up to its top bar
@@ -69,13 +90,141 @@ const rack: Satellite = {
 const power: Satellite = {
   hash: 'power', title: 'Cassette Player: Power Deck', aspect: bodyAspect(POWER.WINDOW.w, POWER.WINDOW.h, SHADE.power.barH), extraH: chromeBarPx(SHADE.power.barH), free: false, designH: POWER.WINDOW.h, ...UNSET, key: 'powerWindow', win: null, wanted: false, shaded: false, expanded: null
 }
-const satellites = [playlist, album, rack, power]
+const jflap: Satellite = {
+  hash: 'jflap', title: 'Cassette Player: J-Flap', aspect: 1, extraH: 0, free: true, designH: 828,
+  minWidth: 1, minHeight: 1, maxWidth: 10000, maxHeight: 10000,
+  // No independent saved bounds: the album owns this window's geometry.
+  key: null, win: null, wanted: false, shaded: false, expanded: null
+}
+const satellites = [playlist, album, rack, power, jflap]
+const ordinarySatellites = [playlist, album, rack, power]
+const flap = flapSession()
+let flapAnchor: Rect | undefined
+let flapReducedMotion = false
+let flapResizeTimer: ReturnType<typeof setInterval> | undefined
+let flapHideTimer: ReturnType<typeof setTimeout> | undefined
+let flapResizeTarget: Rect | undefined
+function cancelFlapResize(): void {
+  clearInterval(flapResizeTimer)
+  flapResizeTimer = undefined
+  flapResizeTarget = undefined
+}
+function sizeFlap(at: Rect, animate = false): void {
+  if (!live(jflap.win)) return
+  if (flapResizeTimer && flapResizeTarget && sameRect(at, flapResizeTarget)) return
+  cancelFlapResize()
+  const w = jflap.win
+  const from = w.getBounds()
+  if (!animate || flapReducedMotion || !w.isVisible() || from.height !== at.height) {
+    if (!sameRect(at, from)) resizeFixed(w, at, [1, 1], false)
+    return
+  }
+  flapResizeTarget = at
+  const started = Date.now()
+  flapResizeTimer = setInterval(() => {
+    if (!live(w)) { cancelFlapResize(); return }
+    const elapsed = Date.now() - started
+    resizeFixed(w, { ...at, width: flapWidthAt(from.width, at.width, elapsed) }, [1, 1], false)
+    if (elapsed >= 600) cancelFlapResize()
+  }, 16)
+}
+const flapImageDir = (): string => join(app.getPath('userData'), 'jflap')
+const images = flapImages(() => flapState())
+// Only main decodes the effective cover. Cache the bounded sample across position/UI events.
+let accentCover: string | null = null
+let sampledCover: string | null = null
+let coverSwatches: string[] = []
+function sampleAccent(cover: string | null): string[] {
+  if (cover === sampledCover) return coverSwatches
+  sampledCover = cover
+  coverSwatches = []
+  if (cover) {
+    try {
+      const image = nativeImage.createFromDataURL(cover)
+      if (!image.isEmpty()) {
+        const bitmap = image.resize({ width: 96, height: 96, quality: 'best' }).toBitmap()
+        // nativeImage bitmap is BGRA on supported little-endian desktop platforms.
+        const rgba = new Uint8Array(bitmap.length)
+        for (let i = 0; i < bitmap.length; i += 4) {
+          const alpha = bitmap[i + 3]
+          rgba[i] = alpha ? Math.min(255, Math.round(bitmap[i + 2] * 255 / alpha)) : 0
+          rgba[i + 1] = alpha ? Math.min(255, Math.round(bitmap[i + 1] * 255 / alpha)) : 0
+          rgba[i + 2] = alpha ? Math.min(255, Math.round(bitmap[i] * 255 / alpha)) : 0
+          rgba[i + 3] = alpha
+        }
+        coverSwatches = coverColours(rgba)
+      }
+    } catch { /* Unreadable covers use the approved fallback. */ }
+  }
+  return coverSwatches
+}
+function flapState() {
+  const state = flap.state()
+  const explicit = rackFile.entries.find(e => e.dir === state.dir)?.custom?.accent
+  const swatches = sampleAccent(state.dir !== null && state.dir === nowPlaying ? customCover(state.dir) ?? accentCover : null)
+  return { ...state, accent: albumAccent(explicit, swatches), coverSwatches: swatches, accentAutomatic: !explicit, pages: rackFile.entries.find((e) => e.dir === state.dir)?.custom?.pages?.map(page => {
+    if (page.type !== 'image') return page
+    let dataUrl: string | null = null
+    try { if (FLAP_IMAGE_NAME.test(page.image)) dataUrl = 'data:image/jpeg;base64,' + readFileSync(join(flapImageDir(), page.image)).toString('base64') } catch { /* Recoverable missing image: renderer offers Replace/Clear. */ }
+    return { ...page, dataUrl }
+  }) ?? [] }
+}
+function pushFlap(): void {
+  for (const w of [album.win, jflap.win]) if (live(w)) w.webContents.send(IPC.jFlapChanged, flapState())
+}
+function foldFlap(focus = false, message: string | null = null): void {
+  const wasShaded = jflap.shaded
+  const visible = flapVisiblePages(flap.state().open, flapState().pages.length, flap.state().reveal)
+  clearTimeout(flapHideTimer)
+  cancelFlapResize()
+  images.discard()
+  flap.fold(message)
+  jflap.wanted = false
+  jflap.shaded = false
+  jflap.expanded = null
+  if (live(jflap.win)) {
+    const w = jflap.win
+    // Explicit folds play the reverse hinges; owner hide/shade still hides immediately.
+    if (focus && !message && !flapReducedMotion && w.isVisible() && !wasShaded) {
+      sizeFlap({ ...w.getBounds(), width: 1 }, true)
+      flapHideTimer = setTimeout(() => { cancelFlapResize(); if (live(w) && !flap.state().open) hideSatellite(w) }, 500 + Math.max(0, visible - 1) * 300)
+    } else hideSatellite(w)
+    jflap.win.webContents.send(IPC.shaded, false)
+  }
+  pushFlap()
+  if (focus && live(album.win) && album.win.isVisible() && !album.shaded) {
+    album.win.focus()
+    album.win.webContents.send(IPC.jFlapFocus)
+  }
+}
+function targetFlap(): void {
+  const before = flap.state()
+  flap.target(nowPlaying, nowPlaying !== null && rackFile.entries.some((e) => e.dir === nowPlaying))
+  const after = flap.state()
+  if (before.revision === after.revision) return
+  images.discard()
+  if (!after.open) foldFlap()
+  else { deriveFlap(undefined, true); pushFlap() }
+}
+function deriveFlap(bounds?: Rect, animate = false): Rect | null {
+  if (bounds) flapAnchor = bounds // Linux may still report the previous native position after a nudge.
+  if (groupMinimized || !flap.state().open || !live(album.win) || !live(jflap.win)) return null
+  if (!album.win.isVisible() || album.shaded) { foldFlap(); return null }
+  const anchor = bounds ?? album.win.getBounds()
+  const state = flapState()
+  const next = flapBounds(anchor, screen.getDisplayMatching(anchor).workArea, flapVisiblePages(state.open, state.pages.length, state.reveal))
+  if (!next) { foldFlap(true, 'There is no room for J-Flap on this display. Move the album and try again.'); return null }
+  const at = jflap.shaded ? { ...next, height: chromeBarPx(SHADE.jflap.barH) } : next
+  jflap.expanded = jflap.shaded ? next : null
+  sizeFlap(at, animate)
+  return at
+}
 // A bar window's size rule is w / (h - extraH) = aspect. macOS enforces it natively through setAspectRatio's extraSize.
 // Windows and Linux ignore extraSize, so there the native lock gets the whole-window aspect at the window's current
 // height. That ratio changes with height, so it is refreshed whenever the size changes (programmatic, resize end,
 // limits, unshade); `keepProportion` corrects the small remaining error when a resize ends.
 const lockAspect = (w: BrowserWindow, s: Satellite, height = w.getBounds().height): void => {
-  if (s.free) w.setAspectRatio(0)
+  if (s === jflap || s.free) w.setAspectRatio(0)
   else if (s.extraH === 0) w.setAspectRatio(s.aspect)
   else if (process.platform === 'darwin') w.setAspectRatio(s.aspect, { width: 0, height: s.extraH })
   else w.setAspectRatio(wholeAspect(height, s.aspect, s.extraH))
@@ -90,8 +239,9 @@ const live = (w: BrowserWindow | null): w is BrowserWindow => w !== null && !w.i
 // Universal window lock: all open windows act as one group (a drag of any window moves the group, a resize of any window
 // scales it, no tear-off or snapping). Saved as `windowsLocked`; every window is told over IPC.windowLocked.
 let locked = false
+let groupMinimized = false
 // Dock ids of the open (visible) windows: the player and every shown side window.
-const openIds = (): string[] => ['player', ...satellites.filter((s) => live(s.win) && s.win.isVisible()).map((s) => s.hash)]
+const openIds = (): string[] => ['player', ...ordinarySatellites.filter((s) => live(s.win) && s.win.isVisible()).map((s) => s.hash)]
 const allWindows = (): BrowserWindow[] => [win, ...satellites.map((s) => s.win)].filter(live)
 function setLocked(v: boolean): void {
   if (v === locked || (v && !canLock(openIds(), docks))) return // idempotent; on only when all windows are one group
@@ -125,6 +275,7 @@ function lockedDrag(id: string, prev: Rect): void {
       const ww = windowOf(k)
       if (k !== id && live(ww) && !sameRect(r, ww.getBounds())) programmatic(ww, r)
     }
+    deriveFlap(placeGroup(rects, grab.offsets, id, at).album)
   }
   clearTimeout(jumpTimer)
   // A jump is real if the report before it was a jump too and near it (a fast drag), not a lone bogus one.
@@ -140,6 +291,8 @@ function lockedDrag(id: string, prev: Rect): void {
 const SESSION_SAVE_MS = 5000
 let session: Session | undefined // read at whenReady: userData is set further down
 let sessionAlbum: Album | null = null
+let albumEndPending: string | null = null
+let loopSong = false
 let sessionSavedAt = 0
 let restoreLeft = 0 // restore states still to come (restoreStep)
 let clearedAlbum: string | null = null // album still loaded when the rack was cleared: its progress stays unsaved (shouldSaveSession)
@@ -153,6 +306,7 @@ function saveSession(): void {
 let rackFile: RackFile = { sort: 'recent', entries: [] }
 function setRack(f: RackFile): void {
   rackFile = f
+  targetFlap()
   saveRack(f)
   pushRack()
 }
@@ -177,14 +331,20 @@ function readCover(name: string | undefined): string | null {
 }
 // The spine of an album as loaded, with its saved customisation (record keeps custom, but the image is rebuilt here).
 const spineOf = (a: Album): ReturnType<typeof makeSpine> => makeSpine(a, rackFile.entries.find((e) => e.dir === a.dir)?.custom, customCover(a.dir) ?? undefined)
-// The last forwarded artwork event: Sidecar caches this same object for windows that load later, so patching it
-// after an Album Edit save also fixes what they get.
-let lastArt: { cover: string | null } | null = null
+// Main also publishes covers when the engine deduplicates its artwork (including absent art on restore).
+// Replay this cache after Sidecar's, which may still contain an older engine artwork event.
+const albumArtwork = new AlbumArtwork(customCover)
+function pushArtwork(evt: NonNullable<AlbumArtwork['event']>): void {
+  accentCover = evt.cover
+  pushFlap()
+  for (const w of allWindows()) w.webContents.send(IPC.event, evt)
+}
 // Options-save gate (see optionsStep): waits for a fresh engine's defaults, then skips the half-applied echoes.
 let optionsSkip = AWAITING
 const sidecar = new Sidecar(
   () => [win, ...satellites.map((s) => s.win)].filter(live),
   (evt) => {
+    if (evt.type === 'options') loopSong = evt.loop
     const o = optionsStep(optionsSkip, evt, loadSettings().options)
     optionsSkip = o.skip
     if (o.save) saveSettings({ options: o.save })
@@ -192,11 +352,16 @@ const sidecar = new Sidecar(
     if (evt.type === 'playlist') {
       sessionAlbum = evt.album
       nowPlaying = evt.album?.dir ?? null
+      accentCover = evt.album?.cover ?? null
+      targetFlap()
+      pushFlap()
       if (!evt.album) pushRack() // with an album, the setRack below pushes
     }
     if (evt.type === 'error' && evt.code === 'engine_crashed') {
       previewScans.reset()
       nowPlaying = null // the restored session's playlist event sets it again
+      pushArtwork(albumArtwork.reset())
+      targetFlap()
       pushRack()
     }
     // A rack preview's answer must not bump the album in Recent.
@@ -206,30 +371,35 @@ const sidecar = new Sidecar(
       clearedAlbum = null // re-added: starts fresh
       setRack(record(rackFile, spineOf(evt.album), Date.now()))
     }
-    // A custom cover replaces the folder's in what the windows see (the album window draws playlist.album.cover and
-    // artwork.cover). Patched in place: Sidecar forwards and caches this same object. The engine sends playlist before
-    // the first track's artwork, so nowPlaying is already this album's dir here.
-    if (evt.type === 'playlist' && evt.album) evt.album.cover = customCover(evt.album.dir) ?? evt.album.cover
+    // Playlist changes must select the override even without a following artwork event: the engine only emits
+    // changed images. Keep the original engine image separately so overrides never become the fallback.
+    if (evt.type === 'playlist') {
+      if (evt.album) evt.album.cover = customCover(evt.album.dir) ?? evt.album.cover
+      pushArtwork(albumArtwork.playlist(nowPlaying))
+    }
     if (evt.type === 'artwork') {
-      evt.cover = customCover(nowPlaying) ?? evt.cover
-      lastArt = evt
+      evt.cover = albumArtwork.artwork(evt.cover).cover
+      accentCover = evt.cover
+      pushFlap()
     }
     restoreLeft = restoreStep(restoreLeft, evt)
     if (restoreLeft > 0) return o.forward
     // (restoreLeft above also covers a rack:play's load+seek, whose 0:00 state must not overwrite the resume point.)
     // Resume point of the loaded album: no rack:changed (renderers never see it), saved like the session.
-    const folded = foldResume(rackFile, sessionAlbum, evt)
+    const progress = foldAlbumProgress(albumEndPending, session, sessionAlbum, rackFile, evt, loopSong)
+    albumEndPending = progress.pending
+    const folded = progress.rack
     if (folded !== rackFile) {
       rackFile = folded
-      if (evt.type === 'state' || Date.now() - rackSavedAt >= SESSION_SAVE_MS) {
+      if (evt.type === 'state' || evt.type === 'ended' || Date.now() - rackSavedAt >= SESSION_SAVE_MS) {
         saveRack(rackFile)
         rackSavedAt = Date.now()
       }
     }
-    const next = nextSession(session, sessionAlbum, evt)
+    const next = progress.session
     if (next === session || !shouldSaveSession(nowPlaying, clearedAlbum)) return o.forward
     session = next
-    if (evt.type === 'state' || Date.now() - sessionSavedAt >= SESSION_SAVE_MS) saveSession()
+    if (evt.type === 'state' || evt.type === 'ended' || Date.now() - sessionSavedAt >= SESSION_SAVE_MS) saveSession()
     return o.forward
   }
 )
@@ -246,6 +416,7 @@ function fromAppWindow(e: IpcMainEvent | IpcMainInvokeEvent): boolean {
 // call only the edit IPC (fromEditWindow), and fromAppWindow does not accept it.
 let editWin: BrowserWindow | null = null
 let editDir: string | null = null // the album being edited
+let editSection: EditSection | undefined
 let pendingCover: PendingCover | null = null // picked, not saved yet; dropped on close or retarget
 const fromEditWindow = (e: IpcMainEvent | IpcMainInvokeEvent): boolean => isFrom(editWin, e)
 async function editStateFor(dir: string): Promise<AlbumEditState | null> {
@@ -253,11 +424,12 @@ async function editStateFor(dir: string): Promise<AlbumEditState | null> {
   if (!entry) return null
   const album = existsSync(dir) ? await previewScans.request(dir).catch(() => null) : null
   const now = rackFile.entries.find((e) => e.dir === dir) // re-read: the rack may have changed during the scan
-  return now ? editState(now, album, customCover(dir), spineText) : null
+  return now ? editState(now, album, customCover(dir), spineText, editSection) : null
 }
-function openAlbumEdit(dir: string): void {
+function openAlbumEdit(dir: string, section?: EditSection): void {
   if (!live(win) || !rackFile.entries.some((e) => e.dir === dir)) return
   editDir = dir
+  editSection = section
   pendingCover = null
   if (live(editWin)) {
     editWin.focus()
@@ -284,12 +456,14 @@ function openAlbumEdit(dir: string): void {
   })
   editWin = w
   w.once('ready-to-show', () => w.show())
+  w.on('system-context-menu', (e) => e.preventDefault())
   w.on('maximize', () => w.unmaximize()) // Linux ignores maximizable:false; nothing may maximize
   w.on('system-context-menu', (e) => e.preventDefault()) // no OS window menu on its drag strip
   w.on('closed', () => {
     if (editWin === w) {
       editWin = null
       editDir = null
+      editSection = undefined
       pendingCover = null
     }
   })
@@ -301,14 +475,12 @@ function openAlbumEdit(dir: string): void {
   else void w.loadFile(join(__dirname, '../renderer/index.html'), { hash: 'edit' })
 }
 const MAX_COVER_BYTES = 50 * 1024 * 1024
-// The native image dialog; the picked file is decoded, scaled to at most 1000 px on its longest side and kept as JPEG
-// in memory under a random token. Only main ever sees the path.
-async function pickAlbumCover(parent: BrowserWindow): Promise<{ token: string; dataUrl: string } | null> {
-  const dir = editDir
+// The native image dialog; the picked file is decoded and scaled to at most 1000 px on its longest side, as JPEG
+// bytes (null when cancelled). Only main ever sees the path. Throws a readable message on an unusable file.
+async function pickCoverImage(parent: BrowserWindow): Promise<Buffer | null> {
   const r = await dialog.showOpenDialog(parent, { properties: ['openFile'], filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'webp'] }] })
   const file = r.canceled ? null : (r.filePaths[0] ?? null)
-  // Retargeted or closed while the dialog was open: this pick belongs to no edit.
-  if (!file || editWin !== parent || editDir !== dir) return null
+  if (!file) return null
   const st = statSync(file, { throwIfNoEntry: false })
   if (!st?.isFile() || st.size > MAX_COVER_BYTES) throw new Error('That file is not a usable image (over 50 MB or not a file).')
   let img = nativeImage.createFromPath(file)
@@ -316,27 +488,67 @@ async function pickAlbumCover(parent: BrowserWindow): Promise<{ token: string; d
   const { width, height } = img.getSize()
   if (coverTooLarge({ width, height })) throw new Error('That image is too large.')
   if (Math.max(width, height) > 1000) img = img.resize(width >= height ? { width: 1000, quality: 'best' } : { height: 1000, quality: 'best' })
-  const jpeg = img.toJPEG(90)
+  return img.toJPEG(90)
+}
+// The edit dialog's pick: kept in memory under a random token until a save names it.
+async function pickAlbumCover(parent: BrowserWindow): Promise<{ token: string; dataUrl: string } | null> {
+  const dir = editDir
+  const jpeg = await pickCoverImage(parent)
+  // Retargeted or closed while the dialog was open: this pick belongs to no edit.
+  if (!jpeg || editWin !== parent || editDir !== dir) return null
   pendingCover = { token: randomBytes(16).toString('hex'), jpeg }
   return { token: pendingCover.token, dataUrl: 'data:image/jpeg;base64,' + jpeg.toString('base64') }
 }
 async function saveAlbumEdit(arg: unknown): Promise<void> {
   const plan = planSave(arg, rackFile.entries, pendingCover, parseAlbumCustom, editDir) // throws on anything invalid
+  await applyAlbumEdit(plan, () => planSave(arg, rackFile.entries, pendingCover, parseAlbumCustom, editDir))
+  if (plan.write) pendingCover = null
+}
+// The Cover art window's edit button: a new cover for the playing album, saved at once. The target is main's
+// nowPlaying, read when the button is pressed; the renderer sends nothing.
+let settingCover = false // the dialog is open: further presses are ignored
+async function setAlbumCover(parent: BrowserWindow): Promise<{ ok: boolean }> {
+  const dir = nowPlaying
+  if (settingCover || !rackFile.entries.some((e) => e.dir === dir)) return { ok: false }
+  settingCover = true
+  try {
+    const jpeg = await pickCoverImage(parent)
+    const plan = jpeg && planCoverOnly(rackFile.entries, dir, jpeg) // re-read: the rack may have changed meanwhile
+    if (!plan) return { ok: false }
+    await applyAlbumEdit(plan)
+    // The edit dialog open on this album shows the new saved cover; its unsaved form is left alone.
+    if (live(editWin) && editDir === plan.dir) editWin.webContents.send(IPC.albumEditCover, { dir: plan.dir, cover: customCover(plan.dir) })
+    return { ok: true }
+  } catch (err) {
+    console.warn('[main] cover not changed:', err)
+    if (live(parent)) void dialog.showMessageBox(parent, { type: 'error', message: 'The cover was not changed.', detail: err instanceof Error ? err.message : String(err) })
+    return { ok: false }
+  } finally {
+    settingCover = false
+  }
+}
+// Stores a checked save (planSave or planCoverOnly) and updates the rack, spines and live artwork in every window.
+async function applyAlbumEdit(plan: SavePlan, revalidate?: () => SavePlan): Promise<void> {
   const album = existsSync(plan.dir) ? await previewScans.request(plan.dir).catch(() => null) : null
   if (!album) throw new Error('The album folder could not be read.')
+  // Scanning yields to other editors: validate the target again and use current cover/customization at commit time.
+  if (revalidate) plan = revalidate()
   if (plan.write) {
     mkdirSync(coversDir(), { recursive: true })
     writeFileSync(join(coversDir(), plan.write.name), plan.write.jpeg)
-    pendingCover = null
   }
-  if (!rackFile.entries.some((e) => e.dir === plan.dir)) throw new Error('The album was removed from the rack.')
-  const cover = readCover(plan.custom.cover)
-  setRack(editAlbum(rackFile, plan.dir, makeSpine(album, plan.custom, cover ?? undefined), plan.design, plan.custom))
-  // The playing album's new cover goes to the windows now, and into the cached artwork for windows that load later.
-  if (cover && nowPlaying === plan.dir) {
-    if (lastArt) lastArt.cover = cover
-    if (sessionAlbum?.dir === plan.dir) sessionAlbum.cover = cover
-    for (const w of allWindows()) w.webContents.send(IPC.event, { v: 1, type: 'artwork', cover })
+  const entry = rackFile.entries.find((e) => e.dir === plan.dir)
+  if (!entry) throw new Error('The album was removed from the rack.')
+  // A cover-only save merges into the entry as it is now (no await from here to setRack), so an Edit save made
+  // during the scan above keeps its design, text and colours.
+  const { design, custom } = plan.coverOnly ? mergeCover(entry, plan.write!.name) : plan
+  const cover = readCover(custom.cover)
+  setRack(editAlbum(rackFile, plan.dir, makeSpine(album, custom, cover ?? undefined), design, custom))
+  // Update live and cached artwork, including a return to the folder cover after Reset.
+  const art = albumArtwork.edited(plan.dir, album.cover)
+  if (art) {
+    if (sessionAlbum?.dir === plan.dir) sessionAlbum.cover = art.cover
+    pushArtwork(art)
   }
 }
 
@@ -374,7 +586,8 @@ function initialBounds(): { x?: number; y?: number; width: number; height: numbe
 // A side window reopens at its saved bounds (if still on screen); the first time it takes the player's height.
 // A docked window is placed by its dock when it is shown, so its start position does not matter much.
 function satelliteBounds(s: Satellite): { x?: number; y?: number; width: number; height: number } {
-  const fitted = fitSaved(loadSettings()[s.key], s.aspect, s.designH, s.free, s.extraH, s.freeMin)
+  if (s === jflap && live(album.win)) return flapBounds(flapAnchor ?? album.win.getBounds(), screen.getDisplayMatching(flapAnchor ?? album.win.getBounds()).workArea) ?? { width: 100, height: 134 }
+  const fitted = fitSaved(s.key ? loadSettings()[s.key] : undefined, s.aspect, s.designH, s.free, s.extraH, s.freeMin)
   if (fitted) return fitted
   const p = live(win) ? win.getBounds() : undefined
   const l = limitsFor(s, areaOf(p))
@@ -387,13 +600,14 @@ function restoreDocks(): void {
   const st = loadSettings()
   if (!st.window) return
   const saved: Record<string, Rect> = { player: st.window }
-  for (const s of satellites) if (st[s.key]) saved[s.hash] = st[s.key]!
+  for (const s of ordinarySatellites) if (s.key && st[s.key]) saved[s.hash] = st[s.key]!
   const found = inferDocks(saved, ['player', ...satellites.map((s) => s.hash)])
-  for (const s of satellites) if (saved[s.hash]) docks[s.hash] = found[s.hash]
+  for (const s of ordinarySatellites) if (saved[s.hash]) docks[s.hash] = found[s.hash]
 }
 
 // Shared by the debounced save and the immediate save before the player destroys the window.
 function persistSatellite(s: Satellite): void {
+  if (!s.key) return
   const w = s.win
   if (!live(w) || w.isMinimized()) return
   const nb = w.getNormalBounds()
@@ -457,7 +671,7 @@ function setRect(w: BrowserWindow, r: Rect): void {
 function rectsNow(over: Record<string, Rect> = {}, extra?: Satellite): Record<string, Rect> {
   const out: Record<string, Rect> = {}
   if (live(win)) out.player = win.getBounds()
-  for (const s of satellites) if (live(s.win) && (s.win.isVisible() || s === extra)) out[s.hash] = s.win.getBounds()
+  for (const s of ordinarySatellites) if (live(s.win) && (s.win.isVisible() || s === extra)) out[s.hash] = s.win.getBounds()
   for (const [id, r] of Object.entries(over)) if (out[id]) out[id] = r
   return out
 }
@@ -468,6 +682,7 @@ function sync(over: Record<string, Rect> = {}, extra?: Satellite): Record<string
   if (!live(win) || win.isMinimized()) return {} // a minimized player's bounds can be bogus
   const out = layout(rectsNow(over, extra), docks)
   for (const s of satellites) if (live(s.win) && out[s.hash]) setRect(s.win, out[s.hash])
+  deriveFlap(out.album)
   parentDocked()
   return out
 }
@@ -479,7 +694,7 @@ function parentDocked(): void {
   const group = subtree(docks, 'player')
   for (const s of satellites) {
     if (!live(s.win)) continue
-    const want = group.has(s.hash) ? win : null
+    const want = s === jflap ? (s.win.isVisible() ? album.win : null) : group.has(s.hash) ? win : null
     if (s.win.getParentWindow() !== want) s.win.setParentWindow(want)
   }
 }
@@ -515,7 +730,7 @@ let resizedSinceSettle = false
 // window's left or top edge. During the resize the other windows simply stay put (sync is skipped while locked).
 function sizeRules(): Record<string, SizeRule> {
   const rules: Record<string, SizeRule> = { player: { aspect: ASPECT, extraH: 0, limits: PLAYER } }
-  for (const s of satellites) rules[s.hash] = { aspect: s.free ? null : s.aspect, extraH: s.extraH, limits: s }
+  for (const s of ordinarySatellites) rules[s.hash] = { aspect: s.free ? null : s.aspect, extraH: s.extraH, limits: s }
   return rules
 }
 function settleLocked(id: string): void {
@@ -535,6 +750,7 @@ function settleLocked(id: string): void {
     const s = satellites.find((x) => x.hash === k)
     if (s && !s.shaded) lockAspect(ww, s, r.height) // the native aspect lock follows the new height
   }
+  deriveFlap(laid.album)
   parentDocked()
   saveRects(laid)
   fitPlayerGroup(laid) // the group may now reach past the screen edge: move it, never pull windows apart
@@ -601,16 +817,21 @@ function settleSoon(id: string): void {
 // Hide a side window. macOS drops a hidden child window from its parent while Electron still reports the parent, so
 // parentDocked would never attach it again and activating the app would leave it behind: detach it first.
 function hideSatellite(w: BrowserWindow): void {
+  if (w === album.win && !groupMinimized) foldFlap()
   if (process.platform === 'darwin') w.setParentWindow(null)
   w.hide()
 }
 
 function showSatellite(s: Satellite): void {
   if (!live(s.win)) return
-  if (s.win.isVisible()) return
+  if (s.win.isVisible()) { if (s === jflap) deriveFlap(undefined, true); return }
   if (s.win.isMinimized()) s.win.restore()
-  dockOnShow(s)
+  const flapAt = s === jflap ? deriveFlap(flapAnchor) : null
+  if (s === jflap && !flapAt) return
+  if (s !== jflap) dockOnShow(s)
+  if (flapAt && !flapReducedMotion) resizeFixed(s.win, { ...flapAt, width: 1 }, [1, 1], false)
   s.win.showInactive()
+  if (flapAt) sizeFlap(flapAt, true)
   parentDocked() // macOS attaches child windows only once they are visible
 }
 
@@ -629,7 +850,11 @@ function fitPlayerGroup(rects: Record<string, Rect>, extra?: Satellite): boolean
   const p = rects.player
   if (!p || !live(win)) return false
   const group = subtree(docks, 'player')
-  const { dx, dy } = fitGroup([...group].filter((id) => rects[id]).map((id) => rects[id]), screen.getDisplayMatching(p).workArea)
+  const members = [...group].filter((id) => rects[id]).map((id) => rects[id])
+  const area = screen.getDisplayMatching(p).workArea
+  const { dx, dy } = flap.state().open && rects.album && group.has('album')
+    ? flapGroupNudge(members, rects.album, area)
+    : fitGroup(members, area)
   if (!dx && !dy) return false
   const moved = { ...p, x: p.x + dx, y: p.y + dy }
   // Never nudge the player onto a detached window.
@@ -670,7 +895,7 @@ function lastOpenDir(): string | undefined {
 // (Linux applies them asynchronously). A shaded side window keeps its bar; its new limits apply on unshade.
 const lastDisplay = new Map<string, number>()
 function applyLimits(over: Record<string, Rect> = {}): boolean {
-  const all = [{ id: 'player', w: win, aspect: ASPECT, designH: WINDOW.height, free: false, extraH: 0, freeMin: undefined, l: PLAYER, shaded: false }, ...satellites.map((s) => ({ id: s.hash, w: s.win, aspect: s.aspect, designH: s.designH, free: s.free, extraH: s.extraH, freeMin: s.freeMin, l: s as Limits, shaded: s.shaded }))]
+  const all = [{ id: 'player', w: win, aspect: ASPECT, designH: WINDOW.height, free: false, extraH: 0, freeMin: undefined, l: PLAYER, shaded: false }, ...ordinarySatellites.map((s) => ({ id: s.hash, w: s.win, aspect: s.aspect, designH: s.designH, free: s.free, extraH: s.extraH, freeMin: s.freeMin, l: s as Limits, shaded: s.shaded }))]
   const resized: Record<string, Rect> = {}
   const groupOut: string[] = [] // locked: windows now outside their limits, fixed together below instead of one by one
   for (const { id, w, aspect, designH, free, extraH, freeMin, l, shaded } of all) {
@@ -713,6 +938,7 @@ function applyLimits(over: Record<string, Rect> = {}): boolean {
     return true
   }
   if (Object.keys(resized).length) sync({ ...over, ...resized })
+  deriveFlap(over.album)
   return false
 }
 
@@ -749,17 +975,18 @@ function createWindow(): void {
     restoreDocks()
     // A saved lock stays only if the restored arrangement is still one group (a changed display can break it).
     const hiddenAtStart = loadSettings().hiddenWindows ?? []
-    const openAtStart = ['player', ...satellites.filter((s) => !hiddenAtStart.includes(s.hash)).map((s) => s.hash)]
+    const openAtStart = ['player', ...ordinarySatellites.filter((s) => !hiddenAtStart.includes(s.hash)).map((s) => s.hash)]
     locked = restoreLocked(loadSettings().windowsLocked, openAtStart, docks)
     if (!locked && loadSettings().windowsLocked) saveSettings({ windowsLocked: false })
     // Satellites open with the player, after it exists so they can dock beside it.
     const hidden = loadSettings().hiddenWindows ?? []
-    for (const s of satellites) if (!hidden.includes(s.hash)) openSatellite(s)
+    for (const s of ordinarySatellites) if (!hidden.includes(s.hash)) openSatellite(s)
   })
 
   // Minimizing the player hides the satellites too; restoring it shows the ones that were visible.
   const hiddenByMinimize = new Set<Satellite>()
   w.on('minimize', () => {
+    groupMinimized = true
     for (const s of satellites) {
       if (live(s.win) && s.win.isVisible()) {
         hiddenByMinimize.add(s)
@@ -769,7 +996,9 @@ function createWindow(): void {
   })
   w.on('restore', () => {
     sync() // resync heights and docks after the minimize
-    for (const s of [...hiddenByMinimize]) if (s.wanted) showSatellite(s)
+    for (const s of [...hiddenByMinimize]) if (s !== jflap && s.wanted) showSatellite(s)
+    groupMinimized = false
+    if (hiddenByMinimize.has(jflap) && jflap.wanted) showSatellite(jflap)
     hiddenByMinimize.clear()
   })
 
@@ -829,6 +1058,7 @@ function createWindow(): void {
       s.win.destroy()
     }
   })
+  w.on('system-context-menu', (e) => e.preventDefault())
   w.on('maximize', () => w.unmaximize()) // Linux ignores maximizable:false; nothing may maximize
   w.on('closed', () => {
     win = null
@@ -840,20 +1070,22 @@ function createWindow(): void {
   w.webContents.on('did-start-loading', stopMotor)
   w.webContents.on('did-finish-load', () => {
     sidecar.resendState(w)
+    if (albumArtwork.event) w.webContents.send(IPC.event, albumArtwork.event)
     w.webContents.send(IPC.windowLocked, locked)
   })
   // Right-click anywhere on the player: native menu to show or hide the other windows (a closed one only hides).
   w.webContents.on('context-menu', () => {
-    const items = satellites.map((s) => ({ label: s.title.replace('Cassette Player: ', ''), visible: live(s.win) && s.win.isVisible() }))
+    const menuSatellites = ordinarySatellites
+    const items = menuSatellites.map((s) => ({ label: s.title.replace('Cassette Player: ', ''), visible: live(s.win) && s.win.isVisible() }))
     const toggle = (i: number, show: boolean): void => {
-      const s = satellites[i]
+      const s = menuSatellites[i]
       if (show) openSatellite(s)
       else s.win?.close()
     }
     const boost = { db: loadSettings().options?.boostDb ?? 0, set: (boostDb: number) => sidecar.send({ v: 1, type: 'setBoost', boostDb }) }
     const playing = nowPlaying
     const editAction = playing && rackFile.entries.some((x) => x.dir === playing) ? () => openAlbumEdit(playing) : undefined
-    Menu.buildFromTemplate(contextMenu(items, toggle, { reset: () => void resetWindows(), fillGaps: fillGapsAction, toggleLock: () => setLocked(!locked), editAlbum: editAction }, boost, locked, canLock(openIds(), docks))).popup({ window: w })
+    Menu.buildFromTemplate(contextMenu(items, toggle, { reset: () => void resetWindows(), fillGaps: fillGapsAction, toggleLock: () => setLocked(!locked), editAlbum: editAction, editCassetteFace: editAction ? () => openAlbumEdit(playing!, 'cassette') : undefined }, boost, locked, canLock(openIds(), docks))).popup({ window: w })
   })
   // A right-click on a drag region also fires 'system-context-menu' (Windows, Linux) first, on the button press: only
   // suppress the OS window menu there. A menu shown from it is closed by the release, and two menus left none open on Windows.
@@ -868,6 +1100,14 @@ function createWindow(): void {
 
 // Winamp-style shade: roll the window up to its top bar (still docked) or restore it.
 function toggleShade(s: Satellite, from?: Rect): void {
+  if (s === album) foldFlap()
+  if (s === jflap) {
+    if (!live(s.win)) return
+    s.shaded = !s.shaded
+    deriveFlap()
+    s.win.webContents.send(IPC.shaded, s.shaded)
+    return
+  }
   const w = s.win
   if (!live(w)) return
   const cur = from ?? w.getBounds()
@@ -897,7 +1137,7 @@ function toggleShade(s: Satellite, from?: Rect): void {
 
 function createSatellite(s: Satellite): BrowserWindow {
   const b = satelliteBounds(s)
-  Object.assign(s, limitsFor(s, areaOf(b)))
+  if (s !== jflap) Object.assign(s, limitsFor(s, areaOf(b)))
   const w = new BrowserWindow({
     ...(b.x !== undefined && b.y !== undefined ? { x: b.x, y: b.y } : { center: true }),
     width: b.width,
@@ -908,7 +1148,7 @@ function createSatellite(s: Satellite): BrowserWindow {
     maxHeight: s.maxHeight,
     useContentSize: true,
     frame: false,
-    resizable: true, // each window is resized on its own, keeping its design aspect unless it is free
+    resizable: s !== jflap, // each window is resized on its own, keeping its design aspect unless it is free
     maximizable: false,
     fullscreenable: false,
     skipTaskbar: true,
@@ -933,6 +1173,7 @@ function createSatellite(s: Satellite): BrowserWindow {
   w.once('ready-to-show', () => {
     if (s.wanted) showSatellite(s)
   })
+  w.on('system-context-menu', (e) => e.preventDefault())
   w.on('maximize', () => w.unmaximize()) // Linux ignores maximizable:false; nothing may maximize
   // Satellites have no taskbar entry, so an OS-minimized one would be lost: restore and shade instead.
   w.on('minimize', () => {
@@ -1003,6 +1244,19 @@ function createSatellite(s: Satellite): BrowserWindow {
   let resizedAt = 0
   const changed = (): void => {
     const now = w.getBounds()
+    if (s === jflap) {
+      const prev = last
+      last = now
+      if (isOwn(w) || !w.isVisible() || !live(album.win)) return
+      // Delegate the native strip drag to the album; pages never join the drag region.
+      const old = album.win.getBounds()
+      const next = { ...old, x: old.x + now.x - prev.x, y: old.y + now.y - prev.y }
+      programmatic(album.win, next)
+      if (locked) lockedDrag('album', old)
+      else { docks.album = undefined; sync({ album: next }); settleSoon('album') }
+      deriveFlap(next)
+      return
+    }
     const prev = last
     last = now
     const resized = now.width !== prev.width || now.height !== prev.height
@@ -1022,6 +1276,7 @@ function createSatellite(s: Satellite): BrowserWindow {
   // and keeps its state. Quitting must still close it.
   w.on('close', (e) => {
     clearTimeout(s.timer)
+    if (s === jflap && !quitting) { e.preventDefault(); foldFlap(true); return }
     persistSatellite(s)
     if (!quitting) {
       e.preventDefault()
@@ -1036,7 +1291,9 @@ function createSatellite(s: Satellite): BrowserWindow {
   })
   w.webContents.on('did-finish-load', () => {
     sidecar.resendState(w)
+    if (albumArtwork.event) w.webContents.send(IPC.event, albumArtwork.event)
     w.webContents.send(IPC.shaded, s.shaded)
+    pushFlap()
     w.webContents.send(IPC.windowLocked, locked)
   })
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -1051,7 +1308,7 @@ function createSatellite(s: Satellite): BrowserWindow {
 // Create the satellite on first use (it shows itself on ready-to-show), or show it if it already exists.
 function openSatellite(s: Satellite): void {
   s.wanted = true
-  saveSettings({ hiddenWindows: setHidden(loadSettings().hiddenWindows, s.hash, false) })
+  if (s !== jflap) saveSettings({ hiddenWindows: setHidden(loadSettings().hiddenWindows, s.hash, false) })
   if (!live(s.win)) createSatellite(s)
   else showSatellite(s)
 }
@@ -1060,7 +1317,7 @@ function openSatellite(s: Satellite): void {
 function saveRects(rects: Record<string, Rect>): void {
   const st: Record<string, Rect> = {}
   if (rects.player) st.window = rects.player
-  for (const s of satellites) if (rects[s.hash]) st[s.key] = rects[s.hash]
+  for (const s of ordinarySatellites) if (s.key && rects[s.hash]) st[s.key] = rects[s.hash]
   saveSettings(st)
 }
 
@@ -1068,17 +1325,18 @@ function saveRects(rects: Record<string, Rect>): void {
 // player's height (its design shape), the player takes the default size on its display, and the default docks are laid out.
 async function resetWindows(): Promise<void> {
   if (!live(win) || win.isMinimized()) return
+  foldFlap()
   docks = { ...DEFAULT_DOCKS } // before anything is shown or unshaded, so none of it lays out against the old docks
-  for (const s of satellites) if (s.shaded) toggleShade(s)
-  for (const s of satellites) openSatellite(s)
+  for (const s of ordinarySatellites) if (s.shaded) toggleShade(s)
+  for (const s of ordinarySatellites) openSatellite(s)
   // A window never created before is built now and shown on its ready-to-show (which docks it): lay out once all are up.
-  for (let i = 0; i < 100 && satellites.some((s) => !live(s.win) || !s.win.isVisible()); i++) await new Promise((r) => setTimeout(r, 50))
+  for (let i = 0; i < 100 && ordinarySatellites.some((s) => !live(s.win) || !s.win.isVisible()); i++) await new Promise((r) => setTimeout(r, 50))
   if (!live(win) || win.isMinimized()) return
   const p = win.getBounds()
   const area = screen.getDisplayMatching(p).workArea
   const height = defaultPlayerHeight(area, AL_ASPECT + ASPECT + PL_ASPECT + PD_ASPECT, 2)
   const rects: Record<string, Rect> = { player: { x: p.x, y: p.y, width: Math.round(height * ASPECT), height } }
-  for (const s of satellites) {
+  for (const s of ordinarySatellites) {
     const l = limitsFor(s, area)
     rects[s.hash] = { x: 0, y: 0, ...sizeAt(s, Math.min(l.maxHeight, Math.max(l.minHeight, height)), l.minWidth) }
   }
@@ -1136,7 +1394,7 @@ if (relaunch) {
   })
 
   ipcMain.on(IPC.command, (e, cmd: unknown) => {
-    if (!fromAppWindow(e)) return
+    if (!fromAppWindow(e) || isFrom(jflap.win, e)) return
     if (!isValidCommand(cmd)) {
       console.warn('[main] dropped invalid command', cmd)
       return
@@ -1180,15 +1438,16 @@ if (relaunch) {
     setRack(remove(rackFile, dir))
     return null
   })
-  ipcMain.on(IPC.rackPlay, async (e, arg: unknown) => {
+  ipcMain.on(IPC.rackPlay, async (e, arg: unknown, trackIndex: unknown) => {
     const dir = dirArg(arg)
+    const index = indexArg(trackIndex)
     const entry = rackFile.entries.find((x) => x.dir === dir)
     if (!fromAppWindow(e) || !dir || !entry) return
     if (!existsSync(dir)) return setRack(remove(rackFile, dir))
-    // A scan timeout or failure gives no plan: the album then starts at track 1 (its playlist event re-records it, Recent order).
-    const album = entry.resume ? await previewScans.request(dir).catch(() => null) : null
+    // Scan to clamp an explicit track or find the saved resume path; a failed scan leaves the engine to scan again.
+    const album = index !== undefined || entry.resume ? await previewScans.request(dir).catch(() => null) : null
     if (!rackFile.entries.some((x) => x.dir === dir)) return // cleared or removed during the scan
-    const cmds = rackPlayCommands(dir, resumePlan(entry.resume, album?.tracks.map((t) => t.path) ?? []))
+    const cmds = rackPlayCommands(dir, index ?? resumePlan(entry.resume, album?.tracks.map((t) => t.path) ?? []), album?.tracks.length)
     restoreLeft = cmds.length > 1 ? cmds.length - 1 : 0 // the paused load's (and seek's) states, as in a session restore
     for (const c of cmds) sidecar.send(c)
   })
@@ -1251,8 +1510,117 @@ if (relaunch) {
       throw err // the dialog shows why
     }
   })
+  ipcMain.handle(IPC.setAlbumCover, (e) => (fromAppWindow(e) ? setAlbumCover(BrowserWindow.fromWebContents(e.sender)!) : { ok: false }))
   ipcMain.on(IPC.closeAlbumEdit, (e) => {
     if (fromEditWindow(e)) editWin?.close()
+  })
+  ipcMain.handle(IPC.jFlapEditImage, (e, arg: unknown) => images.pick(arg, isFrom(jflap.win, e), async () => {
+    const page = flapState().pages[(arg as { index: number }).index]
+    if (page?.type !== 'image' || !FLAP_IMAGE_NAME.test(page.source)) throw Error('This image is missing. Choose another image.')
+    const source = readFileSync(join(flapImageDir(), page.source))
+    const image = nativeImage.createFromBuffer(source)
+    if (image.isEmpty()) throw Error('This image is missing. Choose another image.')
+    validateFlapImage('source.jpg', source.length, image.getSize())
+    return { source, size: image.getSize(), crop: page.crop, jpeg: image.crop(page.crop).toJPEG(90) }
+  }))
+  ipcMain.handle(IPC.jFlapPickImage, (e, arg: unknown) => images.pick(arg, isFrom(jflap.win, e), async () => {
+    if (!live(jflap.win)) return null
+    const r = await dialog.showOpenDialog(jflap.win, { properties: ['openFile'], filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'webp'] }] })
+    const file = r.canceled ? null : r.filePaths[0]
+    if (!file) return null
+    const stat = statSync(file, { throwIfNoEntry: false })
+    if (!stat?.isFile()) throw new Error('That image file could not be read. Choose another image.')
+    validateFlapImage(file, stat.size)
+    const image = nativeImage.createFromPath(file)
+    if (image.isEmpty() && /\.webp$/i.test(file)) {
+      const webp = readFileSync(file)
+      validateFlapImage(file, webp.length)
+      return { webp }
+    }
+    if (image.isEmpty()) throw new Error('That image could not be read. Choose a JPG, PNG or WebP image.')
+    return processFlapImage(image)
+  }))
+  ipcMain.handle(IPC.jFlapDecodeImage, (e, arg: unknown) => images.decoded(arg, isFrom(jflap.win, e), bytes => {
+    const image = nativeImage.createFromBuffer(Buffer.from(bytes))
+    if (image.isEmpty()) throw new Error('That image could not be read. Choose another image.')
+    return processFlapImage(image)
+  }))
+  ipcMain.handle(IPC.jFlapSaveImage, (e, arg: unknown) => {
+    const plan = images.plan(arg, isFrom(jflap.win, e), (source, crop) => {
+      let image = nativeImage.createFromBuffer(Buffer.from(source)).crop(crop)
+      if (crop.width > 1000) image = image.resize({ width: 1000, height: 1000, quality: 'best' })
+      return image.toJPEG(90)
+    })
+    const next = saveFlapImage(rackFile, flap.state(), (arg as { index: number }).index, plan.page, (file) => {
+      mkdirSync(flapImageDir(), { recursive: true })
+      for (const write of plan.writes) writeFileSync(join(flapImageDir(), write.name), write.bytes)
+      // Unlike background rack saves, editor saves must reject on disk failure before publishing state.
+      const path = join(app.getPath('userData'), 'rack.json')
+      writeFileSync(path + '.tmp', JSON.stringify(file))
+      renameSync(path + '.tmp', path)
+    })
+    images.discard()
+    flap.saved()
+    setRack(next)
+    deriveFlap(undefined, true)
+    pushFlap()
+  })
+  ipcMain.handle(IPC.jFlapSaveText, (e, arg: unknown) => {
+    const next = saveFlapText(rackFile, flap.state(), isFrom(jflap.win, e), arg)
+    images.discard()
+    flap.saved()
+    setRack(next)
+    deriveFlap(undefined, true)
+    pushFlap()
+  })
+  ipcMain.handle(IPC.jFlapSaveAccent, (e, arg: unknown) => {
+    const next = saveFlapAccent(rackFile, flap.state(), isFrom(jflap.win, e), arg)
+    const path = join(app.getPath('userData'), 'rack.json')
+    writeFileSync(path + '.tmp', JSON.stringify(next))
+    renameSync(path + '.tmp', path)
+    setRack(next)
+    pushFlap()
+  })
+  ipcMain.handle(IPC.jFlapGet, (e) => (isFrom(album.win, e) || isFrom(jflap.win, e) ? flapState() : null))
+  ipcMain.on(IPC.jFlapToggle, (e) => {
+    if (!isFrom(album.win, e) || !live(album.win) || !album.win.isVisible() || album.shaded) return
+    targetFlap()
+    if (flap.state().open) { foldFlap(true); return }
+    clearTimeout(flapHideTimer)
+    cancelFlapResize()
+    flap.toggle()
+    if (flap.state().open) {
+      const ordinary = layout(rectsNow(), docks)
+      flapAnchor = ordinary.album
+      fitPlayerGroup(ordinary)
+      openSatellite(jflap)
+    }
+    pushFlap()
+  })
+  ipcMain.on(IPC.jFlapFold, (e) => {
+    if (isFrom(album.win, e) || isFrom(jflap.win, e)) foldFlap(true)
+  })
+  ipcMain.on(IPC.jFlapMotion, (e, reduced: unknown) => {
+    if (!isFrom(jflap.win, e) || typeof reduced !== 'boolean') return
+    flapReducedMotion = reduced
+    if (reduced) {
+      clearTimeout(flapHideTimer)
+      cancelFlapResize()
+      if (flap.state().open) deriveFlap()
+      else if (live(jflap.win)) hideSatellite(jflap.win)
+    }
+  })
+  ipcMain.on(IPC.jFlapReveal, (e, reveal: unknown, revision: unknown) => {
+    if (!isFrom(jflap.win, e) || typeof reveal !== 'boolean' || typeof revision !== 'number') return
+    const count = flapState().pages.length
+    if (count === 0 || count >= 3 || !flap.reveal(reveal, revision)) return
+    images.discard()
+    deriveFlap(undefined, true)
+    pushFlap()
+  })
+  ipcMain.on(IPC.jFlapEntry, (e, kind: unknown, revision: unknown) => {
+    if (!isFrom(jflap.win, e) || (kind !== null && kind !== 'image' && kind !== 'text') || typeof revision !== 'number') return
+    if (flap.begin(kind, revision)) { images.discard(); pushFlap() }
   })
   ipcMain.on(IPC.showPlaylist, (e) => {
     if (!fromAppWindow(e)) return

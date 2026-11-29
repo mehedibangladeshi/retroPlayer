@@ -4,6 +4,10 @@ import type { SortMode } from '@shared/rack'
 
 const MAX_DIRS = 500
 
+export function indexArg(v: unknown): number | undefined {
+  return typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : undefined
+}
+
 export function dirArg(v: unknown): string | null {
   return typeof v === 'string' && v ? v : null
 }

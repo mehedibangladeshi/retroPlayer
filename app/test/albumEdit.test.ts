@@ -21,6 +21,15 @@ test('planSave: a renderer-supplied custom.cover is ignored; the entry keeps its
   assert.deepEqual(p, { dir: '/m/a', design: 'red', custom: { cover: 'aaaaaaaa.jpg', text: 'Hi' } })
 })
 
+test('planSave: clearCover removes a saved cover, while an omitted flag preserves it', () => {
+  const entries = [entry({ custom: { cover: 'aaaaaaaa.jpg' } })]
+  const base = { dir: '/m/a', design: 'red', custom: { text: 'Hi' } }
+  assert.deepEqual(planSave({ ...base, clearCover: true }, entries, null, parseAlbumCustom, '/m/a').custom, { text: 'Hi' })
+  assert.deepEqual(planSave(base, entries, null, parseAlbumCustom, '/m/a').custom, { text: 'Hi', cover: 'aaaaaaaa.jpg' })
+  assert.deepEqual(planSave({ ...base, clearCover: true, coverToken: 'tok' }, entries, { token: 'tok', jpeg: bytes }, parseAlbumCustom, '/m/a').custom,
+    { text: 'Hi', cover: coverName(bytes) })
+})
+
 test('planSave: no cover anywhere stays without one, even if the renderer names a file', () => {
   const p = planSave({ dir: '/m/a', design: 'red', custom: { cover: '../../etc/passwd', spineOffset: 0.2 } }, [entry()], null, parseAlbumCustom, '/m/a')
   assert.deepEqual(p, { dir: '/m/a', design: 'red', custom: { spineOffset: 0.2 } })
@@ -50,15 +59,31 @@ test('planSave: invalid custom fields are dropped, a missing custom is empty', (
   assert.deepEqual(planSave({ dir: '/m/a', design: 'red' }, [entry()], null, parseAlbumCustom, '/m/a').custom, {})
 })
 
+test('planSave: preserves valid spine style and drops unsafe CSS', () => {
+  const save = (spineStyle: unknown) => planSave({ dir: '/m/a', design: 'red', custom: { spineStyle } }, [entry()], null, parseAlbumCustom, '/m/a').custom
+  assert.deepEqual(save({ bold: true, size: 'large', css: 'letter-spacing: 2px' }), { spineStyle: { bold: true, size: 'large', css: 'letter-spacing: 2px' } })
+  assert.deepEqual(save({ italic: true, css: 'background: url(https://bad)' }), { spineStyle: { italic: true } })
+  assert.deepEqual(save({ css: 'color: expression(alert(1))' }), {})
+})
+
 test('editState: custom cover wins over the folder cover; default text ignores the override', () => {
   const album = { dir: '/m/a', title: 'T', artist: 'X', year: '2020', cover: 'data:folder', tracks: [] }
   const e = entry({ design: 'red', custom: { text: 'Mine', cover: 'aaaaaaaa.jpg' } })
-  assert.deepEqual(editState(e, album, 'data:custom', spineText), { dir: '/m/a', defaultText: 'X - T (2020)', cover: 'data:custom', design: 'red', custom: { text: 'Mine', cover: 'aaaaaaaa.jpg' } })
+  assert.deepEqual(editState(e, album, 'data:custom', spineText), { dir: '/m/a', defaultText: 'X - T (2020)', cover: 'data:custom', defaultCover: 'data:folder', design: 'red', custom: { text: 'Mine', cover: 'aaaaaaaa.jpg' } })
   assert.equal(editState(e, album, null, spineText).cover, 'data:folder')
 })
 
 test('editState: an unreadable folder falls back to its name and no cover', () => {
-  assert.deepEqual(editState(entry({ dir: '/m/Some Album' }), null, null, spineText), { dir: '/m/Some Album', defaultText: 'Some Album', cover: null, design: null, custom: {} })
+  assert.deepEqual(editState(entry({ dir: '/m/Some Album' }), null, null, spineText), { dir: '/m/Some Album', defaultText: 'Some Album', cover: null, defaultCover: null, design: null, custom: {} })
+})
+
+test('editState: carries a requested edit section and drops invalid sections', () => {
+  for (const section of ['cover', 'colours', 'title', 'cassette']) {
+    assert.equal(editState(entry(), null, null, spineText, section).section, section)
+  }
+  for (const section of [undefined, null, '', 'other', 1, {}, ['cassette']]) {
+    assert.equal(Object.hasOwn(editState(entry(), null, null, spineText, section), 'section'), false)
+  }
 })
 
 test('editBounds: centred over the parent, kept on the work area', () => {
@@ -99,4 +124,20 @@ test('coverTooLarge: either side over 10000 px', () => {
   assert.equal(coverTooLarge({ width: 10000, height: 10000 }), false)
   assert.equal(coverTooLarge({ width: 10001, height: 10 }), true)
   assert.equal(coverTooLarge({ width: 10, height: 10001 }), true)
+})
+
+test('planSave scopes even a broader customization parser to Album Edit fields', () => {
+  const parse = () => ({ text: 'New', independentEditor: { revision: 1 } })
+  const plan = planSave({ dir: '/m/a', design: 'red', custom: {} }, [entry()], null, parse, '/m/a')
+  assert.deepEqual(plan.custom, { text: 'New' })
+})
+
+test('planSave revalidation uses the current cover and rejects removal or retargeting during a save', () => {
+  const save = { dir: '/m/a', design: 'red', custom: { text: 'New' } }
+  const before = [entry({ custom: { cover: 'aaaaaaaa.jpg' } })]
+  assert.equal(planSave(save, before, null, parseAlbumCustom, '/m/a').custom.cover, 'aaaaaaaa.jpg')
+  const current = [entry({ custom: { cover: 'bbbbbbbb.jpg' } })]
+  assert.equal(planSave(save, current, null, parseAlbumCustom, '/m/a').custom.cover, 'bbbbbbbb.jpg')
+  assert.throws(() => planSave(save, [], null, parseAlbumCustom, '/m/a'), /album not in the rack/)
+  assert.throws(() => planSave(save, current, null, parseAlbumCustom, '/m/b'), /not the album being edited/)
 })

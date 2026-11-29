@@ -13,7 +13,7 @@ body { background: transparent; overflow: hidden; }
 .rk .rk-chrome.shaded, .rk .rk-chrome.shaded:hover { background-color: #2f3138; }
 .rk .rk-chrome.shaded::after { content: ''; position: absolute; left: 8px; top: 8px; width: 12px; height: 12px; box-sizing: border-box; border: 2px solid #ddd; border-top-width: 4px; }
 /* The shelf: one row of spines, scrolled sideways (the wheel's vertical delta scrolls it too, see RackView.tsx). */
-.rk-shelf { position: absolute; box-sizing: border-box; display: flex; align-items: stretch; overflow-x: auto; overflow-y: hidden; }
+.rk-shelf { position: absolute; box-sizing: border-box; display: flex; align-items: stretch; min-width: 0; max-width: 100%; overflow-x: auto; overflow-y: hidden; overscroll-behavior: contain; }
 /* Shelf scrollbar: white thumb on a grey track, thick enough to grab. */
 .rk-shelf::-webkit-scrollbar { height: 12px; }
 .rk-shelf::-webkit-scrollbar-track { background: #4e4e54; }
@@ -27,7 +27,8 @@ body { background: transparent; overflow: hidden; }
 .rk .rk-spine::after, .rk .rk-add::after { content: ''; position: absolute; inset: calc(var(--sw) * 0.063) calc(var(--sw) * 0.038); border: max(1px, calc(var(--sw) * 0.019)) solid #e0e0e0; border-radius: calc(var(--sw) * 0.06); pointer-events: none; }
 .rk .rk-spine:focus-visible, .rk .rk-add:focus-visible { outline: 3px solid rgba(255, 255, 255, 0.6); outline-offset: 2px; }
 /* Hover lifts a spine inside the shelf's top padding (24 px: lift and shadow stay within it); pressing pushes it back in; the previewed one stays lifted. */
-.rk .rk-spine, .rk .rk-add { transition: transform 150ms ease-out, box-shadow 150ms ease-out; }
+.rk .rk-spine, .rk .rk-add { transition: filter 80ms ease-out, transform 80ms ease-out, box-shadow 80ms ease-out; }
+.rk .rk-spine { box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35); }
 .rk:not(.dragging) .rk-spine-wrap:hover .rk-spine, .rk:not(.dragging) .rk-add:hover, .rk .rk-spine.previewing { transform: translateY(max(calc(var(--sw) * -0.06), -12px)); box-shadow: 0 4px 8px rgba(0, 0, 0, 0.4); z-index: 1; }
 .rk:not(.dragging) .rk-spine-wrap:hover .rk-spine:active, .rk:not(.dragging) .rk-add:hover:active { transform: translateY(max(calc(var(--sw) * -0.03), -6px)); }
 @media (prefers-reduced-motion: reduce) {
@@ -35,11 +36,14 @@ body { background: transparent; overflow: hidden; }
   .rk:not(.dragging) .rk-spine-wrap:hover .rk-spine, .rk:not(.dragging) .rk-add:hover, .rk .rk-spine.previewing { transform: translateY(max(calc(var(--sw) * -0.02), -4px)); }
 }
 .rk .rk-add { background: transparent; color: #e0e0e0; font-weight: 300; font-size: calc(var(--sw) * 0.5); line-height: 1; }
-.rk .rk-spine.playing { box-shadow: inset 0 0 0 2px rgba(255, 226, 170, 0.75), inset 0 0 10px rgba(255, 210, 140, 0.45); filter: brightness(1.08); }
-.rk .rk-spine-wrap { position: relative; display: flex; flex: none; }
-/* Hover glow rides on box-shadow; the playing light (inset) is re-stated so both show. */
-.rk:not(.dragging) .rk-spine-wrap:hover .rk-spine { box-shadow: 0 4px 8px rgba(0, 0, 0, 0.4), 0 0 12px rgba(255, 190, 110, 0.4); }
-.rk:not(.dragging) .rk-spine-wrap:hover .rk-spine.playing { box-shadow: inset 0 0 0 2px rgba(255, 226, 170, 0.75), inset 0 0 10px rgba(255, 210, 140, 0.45), 0 4px 8px rgba(0, 0, 0, 0.4), 0 0 12px rgba(255, 190, 110, 0.4); }
+.rk .rk-spine.playing { box-shadow: inset 0 0 0 2px rgba(255, 226, 170, 0.75), inset 0 0 10px rgba(255, 210, 140, 0.45), 0 2px 5px rgba(0, 0, 0, 0.35); filter: brightness(1.08); }
+.rk .rk-spine-wrap { position: relative; display: flex; flex: none; contain: layout style; }
+/* Lift the containing stacking context too, so the shadow clears adjacent spines. */
+.rk:not(.dragging) .rk-spine-wrap:hover, .rk .rk-spine-wrap:has(.rk-spine.previewing, .rk-spine.playing) { z-index: 2; }
+.rk-spacer { flex: none; pointer-events: none; }
+/* Keep the playing light alongside the lifted shadow. */
+.rk:not(.dragging) .rk-spine-wrap:hover .rk-spine { filter: brightness(1.12); }
+.rk:not(.dragging) .rk-spine-wrap:hover .rk-spine.playing { box-shadow: inset 0 0 0 2px rgba(255, 226, 170, 0.75), inset 0 0 10px rgba(255, 210, 140, 0.45), 0 4px 8px rgba(0, 0, 0, 0.4); }
 .rk .rk-edit { position: absolute; z-index: 2; top: calc(var(--sw) * 0.1); left: 50%; width: calc(var(--sw) * 0.5); height: calc(var(--sw) * 0.5); transform: translateX(-50%); display: grid; place-items: center; padding: 0; border: 1px solid rgba(255, 255, 255, 0.5); border-radius: 50%; background: rgba(20, 16, 12, 0.7); color: #f1e3c8; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity 150ms ease-out, transform 150ms ease-out; }
 .rk:not(.dragging) .rk-spine-wrap:hover .rk-edit { transform: translate(-50%, max(calc(var(--sw) * -0.06), -12px)); }
 .rk .rk-edit svg { width: 62%; height: 62%; }
@@ -48,8 +52,8 @@ body { background: transparent; overflow: hidden; }
 .rk .rk-edit:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.7); }
 .rk .rk-spine.drop-before { box-shadow: -6px 0 0 #e8e8e8; }
 .rk .rk-spine.drop-after { box-shadow: 6px 0 0 #e8e8e8; }
-/* Reads top to bottom, centred across the spine, starting 20.7% down, glyph box 66 px wide of 211 (4 name reff.png). */
-.rk-spine-text { position: absolute; left: 50%; top: 20.7%; transform: translateX(-50%); max-height: 73%; writing-mode: vertical-rl; font-family: 'Montserrat', sans-serif; font-weight: 300; font-size: calc(var(--sw) * 0.34); line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+/* Start just below the edit icon (0.1 + 0.5 widths), with a 0.1-width gap. Top/bottom fix the inline extent so text-align moves short vertical titles. */
+.rk-spine-text { position: absolute; left: 50%; top: calc(var(--sw) * 0.7); bottom: 6.3%; transform: translateX(-50%); writing-mode: vertical-rl; font-family: 'Montserrat', sans-serif; font-size: calc(var(--sw) * 0.34 * var(--spine-scale, 1)); line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 /* The tracklist preview: a light paper panel in the playlist's colours that slides out of the previewed spine's side. */
 .rk-preview { position: absolute; z-index: 2; overflow: hidden; font-family: 'Montserrat', sans-serif; color: #111; }
 .rk-preview-paper { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; padding: 16px 18px; border-radius: calc(var(--sw) * 0.06); background: #f2efe8; transform: translateX(var(--from)); transition: transform 200ms ease-out; }

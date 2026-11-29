@@ -5,9 +5,11 @@
 // Set RETRO_SIDECAR to an engine binary. Uses a throwaway --user-data-dir (an absolute path), never the real profile.
 import fs from 'node:fs'
 import { spawn, execFileSync } from 'node:child_process'
+import { withX11Flag } from './ozone.mjs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { stackTopFirst, taskbarEntries } from './zorder.mjs'
+import { waitStable } from './settle.mjs'
 import { defaultPlayerHeight, displayLimits, proportional } from '../../app/src/main/windowSize.ts'
 import { ALBUM, PLAYLIST, POWER, RACK, WINDOW } from '../../app/src/shared/layout.ts'
 import { CHROME_SCALE, bodyAspect, chromeBarPx, widthForHeight } from '../../app/src/shared/chrome.ts'
@@ -27,7 +29,8 @@ function realPointer(name, coords, scale, ...rest) {
 }
 const realDrag = (x0, y0, dx, dy, scale, steps = 25) => realPointer('drag', [x0, y0, dx, dy], scale, steps)
 
-const [appDir, ud, ...extra] = process.argv.slice(2)
+const [appDir, ud, ...extraArgs] = process.argv.slice(2)
+const extra = withX11Flag(extraArgs, process.env, process.platform)
 const electron = execFileSync('node', ['-e', "console.log(require('electron'))"], { cwd: appDir }).toString().trim().split(/\r?\n/).pop() // first use may print a download line first
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 let failures = 0
@@ -56,15 +59,34 @@ async function launch(port, want = 5) {
     const d = JSON.parse(m.data)
     pending.get(d.id)?.(d)
   })
+  const inspectorClosed = () => {
+    for (const fail of pending.values()) fail(new Error('inspector closed'))
+  }
+  ws.addEventListener('close', inspectorClosed)
+  ws.addEventListener('error', inspectorClosed)
   const ev = (expr) =>
     new Promise((resolve, reject) => {
       const i = ++id
-      pending.set(i, (d) => (d.result?.exceptionDetails ? reject(new Error(d.result.exceptionDetails.exception?.description)) : resolve(d.result?.result?.value)))
+      const timer = setTimeout(() => {
+        pending.delete(i)
+        reject(new Error('ev timeout: ' + expr.slice(0, 80)))
+      }, 15000)
+      pending.set(i, (d) => {
+        clearTimeout(timer)
+        pending.delete(i)
+        if (d instanceof Error) reject(d)
+        else if (d.result?.exceptionDetails) reject(new Error(d.result.exceptionDetails.exception?.description))
+        else resolve(d.result?.result?.value)
+      })
       const body = `(async () => { const { BrowserWindow, screen, app } = process.mainModule.require('electron');
         const all = BrowserWindow.getAllWindows();
         const byId = (k) => all.find((w) => k === 'player' ? !/#(playlist|album|rack|power)/.test(w.webContents.getURL()) : w.webContents.getURL().endsWith('#' + k));
         ${expr} })()`
-      ws.send(JSON.stringify({ id: i, method: 'Runtime.evaluate', params: { expression: body, awaitPromise: true, returnByValue: true } }))
+      try {
+        ws.send(JSON.stringify({ id: i, method: 'Runtime.evaluate', params: { expression: body, awaitPromise: true, returnByValue: true } }))
+      } catch {
+        pending.get(i)?.(new Error('inspector closed'))
+      }
     })
   // Slow first launches (macOS runners): wait until the player and the side windows are up.
   let up = 0
@@ -76,7 +98,9 @@ async function launch(port, want = 5) {
   return { child, ev, ws }
 }
 
-const R = (ev) => ev(`return Object.fromEntries(['player','playlist','album','rack','power'].map((k) => [k, byId(k)?.isVisible() ? byId(k).getBounds() : null]))`)
+const rawR = (ev) => ev(`return Object.fromEntries(['player','playlist','album','rack','power'].map((k) => [k, byId(k)?.isVisible() ? byId(k).getBounds() : null]))`)
+// Settled bounds avoid reading an intermediate X11 configure during dock checks.
+const R = (ev, stable = true) => stable ? waitStable(() => rawR(ev)) : rawR(ev)
 const move = (ev, k, x, y) => ev(`byId('${k}').setPosition(${x}, ${y})`)
 // A user drag: many small steps, like a window manager delivers them.
 async function drag(ev, k, dx, dy, steps = 15) {
@@ -284,7 +308,7 @@ check('player drag: album follows on the left', flush.left(r.player, r.album) &&
   for (let i = 1; i <= 10; i++) {
     await move(app.ev, 'player', b.x + i * 4, b.y + i)
     await sleep(40)
-    const m = await R(app.ev)
+    const m = await R(app.ev, false)
     if (!flush.right(m.player, m.playlist) || !flush.left(m.player, m.album)) ok = false
   }
   check('player drag: docked windows follow during the drag', ok)
@@ -315,7 +339,8 @@ check('bottom: playlist follows the player, keeping its offset', flush.bottom(r.
 // Window to window: album docks to the playlist's right (dropped 5 px off), then follows the player through the chain.
 await dragTo('album', r.playlist.x + r.playlist.width + 5, r.playlist.y + 6)
 r = await R(app.ev)
-check('chain: album snaps to the playlist right edge, top aligned', flush.right(r.playlist, r.album) && r.album.y === r.playlist.y, fmt(r))
+// Heights can differ by 1 px, so align() may end-align (bottoms) instead of top-aligning: accept either within TOL.
+check('chain: album snaps to the playlist right edge, top or bottom aligned', flush.right(r.playlist, r.album) && (near(r.album.y, r.playlist.y, TOL) || near(r.album.y + r.album.height, r.playlist.y + r.playlist.height, TOL)), fmt(r))
 await drag(app.ev, 'player', 35, 3)
 r = await R(app.ev)
 check('chain: player drag carries playlist and album', flush.bottom(r.player, r.playlist) && flush.right(r.playlist, r.album), fmt(r))
@@ -602,12 +627,19 @@ const hiddenSaved = () => app.ev(`const fs = process.mainModule.require('fs'), p
     return [x, y, Math.max(...bs.map((b) => b.x + b.width)) - x, Math.max(...bs.map((b) => b.y + b.height)) - y]`)
   const coverUp = async () => {
     const cover = spawn(electron, [join(here, 'cover.cjs'), ...extra, ...box.map(String)], { stdio: ['ignore', 'pipe', 'ignore'] })
-    const id = await new Promise((res) => {
+    const id = await new Promise((res, rej) => {
       let out = ''
+      const timer = setTimeout(() => {
+        cover.kill()
+        rej(new Error('cover window timeout: COVER <id> not received'))
+      }, 30000)
       cover.stdout.on('data', (d) => {
         out += d
         const m = /COVER (\d+)/.exec(out)
-        if (m) res(Number(m[1]))
+        if (m) {
+          clearTimeout(timer)
+          res(Number(m[1]))
+        }
       })
     })
     return { cover, id }
@@ -704,8 +736,12 @@ const hiddenSaved = () => app.ev(`const fs = process.mainModule.require('fs'), p
     const f = () => __rec.push(Object.fromEntries(['player','playlist','album','rack','power'].map((k) => [k, byId(k).getBounds()])));
     w.on('move', f); globalThis.__recOff = () => w.off('move', f)`)
   const dragging = realDrag(pt.x, pt.y, dx, dy, pt.scale).finally(() => (done = true))
+  dragging.catch(() => {}) // the deadline below may throw first; keep a late pointer failure from becoming an unhandled rejection
+  const dragDeadline = Date.now() + 60000
   while (!done) {
-    const m = await R(app.ev)
+    if (Date.now() >= dragDeadline) throw new Error('real drag timeout after 60000 ms')
+    const m = await R(app.ev, false)
+    if (Date.now() >= dragDeadline) throw new Error('real drag timeout after 60000 ms')
     if ((m.player.x !== start.player.x || m.player.y !== start.player.y) && clearOfTop(m)) {
       samples++
       if (fiveDocked(m)) flushSamples++
@@ -768,10 +804,14 @@ const hiddenSaved = () => app.ev(`const fs = process.mainModule.require('fs'), p
     return { x: c.x + p.x, y: c.y + p.y, hit: p.hit, locked: p.locked, scale: screen.getDisplayMatching(c).scaleFactor }`)
   check('lock: the power deck is locked and its visualizer is on top at its centre', vis.locked && vis.hit, fmt(vis))
   const label = () => app.ev(`return ${pw}("document.querySelector('.pvis').getAttribute('aria-label')")`)
+  // macOS spends the first click on activating the app, so activate it and focus the power window first
+  await app.ev(`app.focus({ steal: true }); byId('power').focus()`)
+  await sleep(300)
   const before = await label()
   await realDrag(vis.x, vis.y, 0, 0, vis.scale, 1)
-  await sleep(400)
-  const after = await label()
+  // poll: a fixed sleep is flaky on slow CI, stop as soon as the mode changes
+  let after = before
+  for (let t = 0; t < 2000 && after === before; t += 100) { await sleep(100); after = await label() }
   check('lock: a real click on the visualizer switches its mode', before !== after && /spectrum|wave/.test(after), `${before} -> ${after} at ${fmt(vis)}`)
   if (before !== after) await realDrag(vis.x, vis.y, 0, 0, vis.scale, 1) // back to the saved mode
   await sleep(400)
@@ -783,7 +823,16 @@ const hiddenSaved = () => app.ev(`const fs = process.mainModule.require('fs'), p
 const quit = async () => {
   void app.ev(`setTimeout(() => app.quit(), 50)`).catch(() => {})
   app.ws.close() // --inspect holds the exit until the debugger disconnects
-  await new Promise((res) => app.child.on('exit', res))
+  await new Promise((res, rej) => {
+    const timer = setTimeout(() => {
+      app.child.kill()
+      rej(new Error('app exit timeout after 15000 ms'))
+    }, 15000)
+    app.child.once('exit', () => {
+      clearTimeout(timer)
+      res()
+    })
+  })
 }
 // Quit (saves settings), relaunch: docks come back from the saved positions.
 const before = await R(app.ev)

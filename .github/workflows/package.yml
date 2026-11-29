@@ -1,12 +1,14 @@
 # Builds unsigned test bundles for Linux, Windows and macOS (Apple Silicon + Intel).
 # Run it by hand from the Actions tab, or push a tag like v0.1.0 to also attach the
 # bundles to a draft GitHub release.
+# Staging pushes run only the check job; bundles and the release need a v* tag or a manual run.
 name: package
 
 on:
   workflow_dispatch:
   push:
     tags: ['v*']
+    branches: [staging]
 
 # Least privilege by default. Only the release job below gets write access.
 permissions:
@@ -53,6 +55,7 @@ jobs:
 
   bundle:
     needs: check
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:

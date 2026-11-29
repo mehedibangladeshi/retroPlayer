@@ -107,8 +107,25 @@ pub enum WireErrorCode {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum WireLyrics {
+    None,
+    Plain { text: String },
+    Timed { cues: Vec<WireLyricCue> },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WireLyricCue {
+    pub position_ms: u64,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Event {
+    #[serde(rename_all = "camelCase")]
+    Lyrics { path: String, load_id: u64, lyrics: WireLyrics },
     #[serde(rename_all = "camelCase")]
     State {
         status: WireStatus,
@@ -117,7 +134,7 @@ pub enum Event {
         track_info: Option<WireTrackInfo>,
     },
     #[serde(rename_all = "camelCase")]
-    Position { position_ms: u64 },
+    Position { position_ms: u64, underruns: u64 },
     Ended,
     Error { code: WireErrorCode, message: String },
     Playlist { album: Option<WireAlbum> },
@@ -304,7 +321,7 @@ impl From<PlayerEvent> for Event {
     fn from(e: PlayerEvent) -> Self {
         match e {
             PlayerEvent::State(s) => s.into(),
-            PlayerEvent::Position { position_ms } => Event::Position { position_ms },
+            PlayerEvent::Position { position_ms, underruns } => Event::Position { position_ms, underruns },
             PlayerEvent::Ended { .. } => Event::Ended,
             PlayerEvent::Error(e) => e.into(),
         }
@@ -352,6 +369,12 @@ mod tests {
             };
             assert_eq!(original, again, "round trip mismatch for {block}");
         }
+    }
+
+    #[test]
+    fn lyrics_ignores_unknown_fields() {
+        let event = parse_event(r#"{"v":1,"type":"lyrics","path":"/a.wav","loadId":7,"future":true,"lyrics":{"kind":"none","future":1}}"#).unwrap();
+        assert_eq!(serde_json::from_str::<Value>(&event.to_line()).unwrap(), serde_json::json!({"v":1,"type":"lyrics","path":"/a.wav","loadId":7,"lyrics":{"kind":"none"}}));
     }
 
     #[test]

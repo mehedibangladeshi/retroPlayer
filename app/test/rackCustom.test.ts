@@ -29,6 +29,36 @@ test('parseAlbumCustom rejects path-like cover names and caps text', () => {
   assert.equal(parseAlbumCustom(null), undefined)
 })
 
+test('parseAlbumCustom drops markup-only title and caps the raw title text', () => {
+  assert.equal(parseAlbumCustom({ text: ' <b></b> ' }), undefined)
+  const raw = '<b>' + 'x'.repeat(205) + '</b>'
+  assert.equal(parseAlbumCustom({ text: raw })?.text, raw.trim().slice(0, 200))
+})
+
+test('parseAlbumCustom keeps valid spine style fields and drops invalid or unsafe ones', () => {
+  assert.deepEqual(parseAlbumCustom({ spineStyle: { bold: true, italic: 'yes', align: 'end', size: 'huge', css: ' COLOR: #ABCDEF; letter-spacing: 2px ' } }), {
+    spineStyle: { bold: true, align: 'end', css: 'color: #abcdef; letter-spacing: 2px' }
+  })
+  assert.deepEqual(parseAlbumCustom({ spineStyle: { underline: false, css: 'background: url(https://bad)' } }), { spineStyle: { underline: false } })
+  assert.equal(parseAlbumCustom({ spineStyle: { css: 'color: expression(alert(1))', size: 'huge' } }), undefined)
+  assert.equal(parseAlbumCustom({ spineStyle: { unknown: true } }), undefined)
+})
+
+test('parseRack round-trips a spine style and leaves legacy entries unchanged', () => {
+  const styled = { ...old, custom: { spineStyle: { bold: true, css: 'color: #ABCDEF' } } }
+  const parsed = parseRack(JSON.parse(JSON.stringify({ sort: 'recent', entries: [styled, { ...old, dir: '/legacy' }] })))
+  assert.deepEqual(parsed.entries[0].custom, { spineStyle: { bold: true, css: 'color: #abcdef' } })
+  assert.equal(parsed.entries[1].custom, undefined)
+  assert.deepEqual(parseRack(JSON.parse(JSON.stringify(parsed))), parsed)
+})
+
+test('view sends an album style only when present', () => {
+  const f: RackFile = { sort: 'recent', entries: [{ ...old, custom: { spineStyle: { italic: true } } }, { ...old, dir: '/legacy' }] }
+  const spines = view(f).spines
+  assert.deepEqual(spines[0].style, { italic: true })
+  assert.equal(Object.hasOwn(spines[1], 'style'), false)
+})
+
 test('record keeps design, custom and resume; assigns a design only when none', () => {
   const resume = { index: 1, path: '/a/1.flac', positionMs: 5 }
   const f: RackFile = { sort: 'recent', entries: [{ ...old, design: 'red', custom: { ink: '#000000' }, resume }] }
@@ -61,4 +91,18 @@ test('spineCrop offset 0 / 0.5 / 1 and clamping', () => {
   assert.equal(spineCrop(w, h, -3).x, 0)
   assert.equal(spineCrop(w, h, 9).x, w - cw)
   assert.equal(spineCrop(200, 2000, 1).y, 2000 - spineCrop(200, 2000, 1).height)
+})
+
+test('stale Album Edit saves replace only owned fields, including Reset, against current customization', () => {
+  // A future independent editor owns this field; no J-Flap schema is needed for this prefactor.
+  const unrelated = { independentEditor: { revision: 2 } }
+  const currentCustom = { ...unrelated, cover: 'aaaaaaaa.jpg', text: 'Old', spineColor: '#123456', ink: '#000000', spineOffset: 0.8, spineStyle: { bold: true } }
+  const f: RackFile = { sort: 'custom', entries: [{ ...old, custom: currentCustom, resume: { index: 0, path: '/a/1.wav', positionMs: 123 } }] }
+  const staleSave = { text: 'Edited', independentEditor: { revision: 1 } }
+  const saved = editAlbum(f, '/a', base, 'blue', staleSave)
+  assert.deepEqual(saved.entries[0].custom, { ...unrelated, text: 'Edited' })
+  assert.deepEqual(saved.entries[0].resume, f.entries[0].resume)
+  const reset = editAlbum(saved, '/a', base, 'blue', {})
+  assert.deepEqual(reset.entries[0].custom, unrelated)
+  assert.deepEqual(f.entries[0].custom, currentCustom)
 })

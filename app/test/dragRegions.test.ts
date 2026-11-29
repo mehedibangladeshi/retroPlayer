@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 // inherits -webkit-app-region: drag swallows clicks, so the strip must be the
 // only drag region and must be an empty self-closing element.
 const views = [
+  { name: 'J-Flap', css: 'JFlapView.css', tsx: 'JFlapView.tsx', strip: 'jf-titlebar', lockedDrag: false },
   { name: 'Playlist', css: 'PlaylistView.css', tsx: 'PlaylistView.tsx', strip: 'pl-titlebar', lockedDrag: false },
   { name: 'Album', css: 'AlbumView.css', tsx: 'AlbumView.tsx', strip: 'al-titlebar', lockedDrag: true },
   { name: 'Rack', css: 'RackView.css', tsx: 'RackView.tsx', strip: 'rk-titlebar', lockedDrag: false },

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { POWER } from '@shared/layout'
 import { useLevels } from '../../engine/useLevels'
 import { powerKeyAction } from '../../input/powerKeys'
-import { smoothBands, wavePoints } from './smoothing'
+import { settled, smoothBands, wavePoints } from './smoothing'
 import './PowerVisualizer.css'
 
 const { VIS } = POWER
@@ -16,9 +16,7 @@ export default function PowerVisualizer(): React.JSX.Element {
   const levels = useLevels()
   const [mode, setMode] = useState<'bars' | 'wave'>('bars')
   const latest = useRef(levels)
-  useEffect(() => {
-    latest.current = levels
-  })
+  const wake = useRef<() => void>(() => {})
   const barRefs = useRef<(SVGRectElement | null)[]>([])
   const capRefs = useRef<(SVGRectElement | null)[]>([])
   const touched = useRef(false) // a toggle before the saved mode loads wins over it
@@ -34,12 +32,14 @@ export default function PowerVisualizer(): React.JSX.Element {
     })
 
   // Heights are written straight to the DOM from rAF, so React does not re-render at 60 fps.
+  // The loop sleeps once bars and caps have settled and is woken by the next levels event.
   useEffect(() => {
     let raf = 0
     let last = performance.now()
     let heights: number[] = []
     let caps: number[] = []
     const frame = (now: number): void => {
+      raf = 0
       const dt = Math.min(now - last, 100)
       last = now
       heights = smoothBands(heights, latest.current.bands, dt, FALL, BARS)
@@ -50,11 +50,20 @@ export default function PowerVisualizer(): React.JSX.Element {
         barRefs.current[i]?.setAttribute('height', String(bh))
         capRefs.current[i]?.setAttribute('y', String(VIS.h - 4 - caps[i] * (VIS.h - 8) - 2))
       })
+      if (!settled(heights, latest.current.bands) || !settled(caps, heights)) raf = requestAnimationFrame(frame)
+    }
+    wake.current = () => {
+      if (raf) return
+      last = performance.now() // no huge first dt after a sleep
       raf = requestAnimationFrame(frame)
     }
-    raf = requestAnimationFrame(frame)
+    wake.current()
     return () => cancelAnimationFrame(raf)
   }, [])
+  useEffect(() => {
+    latest.current = levels
+    wake.current()
+  }, [levels])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
