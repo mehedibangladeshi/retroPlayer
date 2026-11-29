@@ -91,6 +91,7 @@ async function launch() {
 
 const ui = (player) => player(`({ title: document.querySelector('.cp-title').textContent, time: document.querySelector('.cp-time')?.textContent ?? null, latched: [...document.querySelectorAll('.cp-btn.latched')].map((b) => b.ariaLabel), error: document.querySelector('.cp-toast')?.textContent ?? null })`)
 const current = (list) => list(`[...document.querySelectorAll('.pl-row')].findIndex((r) => r.classList.contains('current'))`)
+const currentPlayable = (list) => list(`[...document.querySelectorAll('.pl-row:not(.missing)')].findIndex((r) => r.classList.contains('current'))`) // greyed missing rows are listed but never play
 const secs = (t) => {
   const [m, s] = (t ?? '0:00').split(' / ')[0].split(':').map(Number)
   return m * 60 + s
@@ -155,7 +156,7 @@ try {
   await app.player(`window.retro.send({ v: 1, type: 'seek', positionMs: 30000 })`)
   await sleep(1200)
   u = await ui(app.player)
-  check('Mixtape plays track 2 despite missing first input row', (await current(app.list)) === 1 && secs(u.time) >= 30 && u.latched.includes('play'), u)
+  check('Mixtape plays track 2 despite missing first input row', (await currentPlayable(app.list)) === 1 && secs(u.time) >= 30 && u.latched.includes('play'), u)
   const mixQuitAt = secs(u.time)
   await app.quit()
   check('Mixtape session saves stable id, track and time', savedSession()?.album === mix.id && savedSession()?.path === mix.paths[2] && savedSession()?.positionMs >= mixQuitAt * 1000, savedSession())
@@ -166,7 +167,7 @@ try {
     app = await launch()
     u = await restored(app.player)
   } finally { clearInterval(mixWatch) }
-  check('Mixtape restores same track/time stopped', (await current(app.list)) === 1 && secs(u.time) >= mixQuitAt && !u.latched.includes('play'), u)
+  check('Mixtape restores same track/time stopped', (await currentPlayable(app.list)) === 1 && secs(u.time) >= mixQuitAt && !u.latched.includes('play'), u)
   check('Mixtape restore never saves 0:00', !mixSeen.includes(0), [...new Set(mixSeen)])
   check('Mixtape identity is restored to the rack', (await app.player('window.retro.getRack()')).nowPlaying === mix.id)
   await app.player(`window.retro.send({ v: 1, type: 'play' })`)
@@ -183,13 +184,13 @@ try {
   await app.player(`window.retro.rackPlay(${JSON.stringify(mix.id)})`)
   await sleep(1000)
   u = await ui(app.player)
-  check('Mixtape rack playback resumes its own track/time', (await current(app.list)) === 1 && secs(u.time) >= rackResumeAt && u.latched.includes('play'), u)
+  check('Mixtape rack playback resumes its own track/time', (await currentPlayable(app.list)) === 1 && secs(u.time) >= rackResumeAt && u.latched.includes('play'), u)
   await app.player(`window.retro.send({ v: 1, type: 'seek', positionMs: 59500 })`)
   await sleep(1800)
   await app.player(`window.retro.rackPlay(${JSON.stringify(mix.id)})`)
   await sleep(1000)
   u = await ui(app.player)
-  check('finished Mixtape starts at first playable track', (await current(app.list)) === 0 && secs(u.time) < 5 && u.latched.includes('play'), u)
+  check('finished Mixtape starts at first playable track', (await currentPlayable(app.list)) === 0 && secs(u.time) < 5 && u.latched.includes('play'), u)
   await app.quit()
 
   // A deleted Mixtape must be forgotten rather than repeatedly producing a load error.
