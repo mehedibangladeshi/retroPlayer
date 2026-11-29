@@ -1,5 +1,5 @@
 # Plan: post-0.6.0 follow-ups (lock fix, picker dir, paste lyrics, audit, research tickets)
-Status: Executing (wave 1)
+Status: Complete
 Host: claude · Planner: claude · Providers: claude+codex
 Allowed providers: claude+codex
 ## Goal / Done when / Non-goals
