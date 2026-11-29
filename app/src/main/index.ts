@@ -1,4 +1,5 @@
 import { saveFlapAccent } from './jFlapAccent'
+import { imagePickOptions, pickerDir } from './pickerDir'
 import { albumAccent, coverColours } from '@shared/jFlapAccent'
 import { centreCrop, flapImages, saveFlapImage, validateFlapImage } from './jFlapImage'
 import { FLAP_IMAGE_NAME } from '@shared/jFlapImage'
@@ -477,8 +478,8 @@ function openAlbumEdit(dir: string, section?: EditSection): void {
 const MAX_COVER_BYTES = 50 * 1024 * 1024
 // The native image dialog; the picked file is decoded and scaled to at most 1000 px on its longest side, as JPEG
 // bytes (null when cancelled). Only main ever sees the path. Throws a readable message on an unusable file.
-async function pickCoverImage(parent: BrowserWindow): Promise<Buffer | null> {
-  const r = await dialog.showOpenDialog(parent, { properties: ['openFile'], filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'webp'] }] })
+async function pickCoverImage(parent: BrowserWindow, albumDir: string | null): Promise<Buffer | null> {
+  const r = await dialog.showOpenDialog(parent, imagePickOptions({ albumDir, lastOpenDir: lastOpenDir(), exists: existsSync }))
   const file = r.canceled ? null : (r.filePaths[0] ?? null)
   if (!file) return null
   const st = statSync(file, { throwIfNoEntry: false })
@@ -493,7 +494,7 @@ async function pickCoverImage(parent: BrowserWindow): Promise<Buffer | null> {
 // The edit dialog's pick: kept in memory under a random token until a save names it.
 async function pickAlbumCover(parent: BrowserWindow): Promise<{ token: string; dataUrl: string } | null> {
   const dir = editDir
-  const jpeg = await pickCoverImage(parent)
+  const jpeg = await pickCoverImage(parent, dir)
   // Retargeted or closed while the dialog was open: this pick belongs to no edit.
   if (!jpeg || editWin !== parent || editDir !== dir) return null
   pendingCover = { token: randomBytes(16).toString('hex'), jpeg }
@@ -512,7 +513,7 @@ async function setAlbumCover(parent: BrowserWindow): Promise<{ ok: boolean }> {
   if (settingCover || !rackFile.entries.some((e) => e.dir === dir)) return { ok: false }
   settingCover = true
   try {
-    const jpeg = await pickCoverImage(parent)
+    const jpeg = await pickCoverImage(parent, dir)
     const plan = jpeg && planCoverOnly(rackFile.entries, dir, jpeg) // re-read: the rack may have changed meanwhile
     if (!plan) return { ok: false }
     await applyAlbumEdit(plan)
@@ -1525,7 +1526,7 @@ if (relaunch) {
   }))
   ipcMain.handle(IPC.jFlapPickImage, (e, arg: unknown) => images.pick(arg, isFrom(jflap.win, e), async () => {
     if (!live(jflap.win)) return null
-    const r = await dialog.showOpenDialog(jflap.win, { properties: ['openFile'], filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'webp'] }] })
+    const r = await dialog.showOpenDialog(jflap.win, imagePickOptions({ albumDir: nowPlaying, lastOpenDir: lastOpenDir(), exists: existsSync }))
     const file = r.canceled ? null : r.filePaths[0]
     if (!file) return null
     const stat = statSync(file, { throwIfNoEntry: false })

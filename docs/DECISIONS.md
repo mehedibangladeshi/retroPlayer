@@ -843,3 +843,10 @@ Decision: Publish optional tagged lyrics after every audio load attempt before p
 Regression coverage: Both existing plain/timed stdio tests reproduced failure without output hardware before the fix, then all stdio tests passed with `ALSA_CONFIG_PATH=/dev/null`. A direct headless protocol check confirmed none → timed lyrics → `no_output_device`, followed by `invalid_state` on play. Drain each plain-load error before testing the next command. A red-first filename regression rejects a competing case-insensitive pager module; existing slot behavior tests cover the renamed helper.
 
 Validation: The requested `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build`, workspace `cargo test`, and all-target `cargo clippy -- -D warnings` all passed on Linux. Existing six device-dependent tests remain ignored. Native Windows execution was not available; the regression checks case-insensitive competing module names. No commit or push was made.
+
+## 2026-11-29 — Start image pickers in the target album directory
+
+Decision: J-Flap and album-cover image dialogs share pure `pickerDir` and `imagePickOptions` helpers. Prefer the existing target album directory, then the existing last-open folder, then leave `defaultPath` undefined for the OS default. Edit Album uses its captured edit target; Cover Art and J-Flap use the playing album. Keep directory selection independent of image filters so a later lyrics-file picker can reuse it. No dependencies or window rules changed.
+
+Regression coverage: Red-first node tests cover album preference, missing/absent album fallback, missing candidates and exact image-dialog options including `defaultPath`. Both main-process image dialog sites pass the tested options directly to `dialog.showOpenDialog`; native dialog interaction is not inspected over CDP.
+
