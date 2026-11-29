@@ -1,6 +1,19 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { dirArg, dirsArg, indexArg, rackMenuTemplate } from '../src/main/rackIpc.ts'
+import { dirArg, dirsArg, indexArg, rackMenuTemplate, queueAlbumScans } from '../src/main/rackIpc.ts'
+
+test('rack import sends at most 50 scans per tick and queues the remaining folders in order', () => {
+  const sent: string[] = [], turns: (() => void)[] = []
+  const dirs = Array.from({ length: 121 }, (_, i) => `/album-${i}`)
+  queueAlbumScans(dirs, dir => sent.push(dir), next => { turns.push(next) })
+  assert.deepEqual(sent, dirs.slice(0, 50))
+  assert.equal(turns.length, 1)
+  turns.shift()!()
+  assert.deepEqual(sent, dirs.slice(0, 100))
+  turns.shift()!()
+  assert.deepEqual(sent, dirs)
+  assert.equal(turns.length, 0)
+})
 
 test('indexArg: only non-negative safe integers', () => {
   for (const v of [0, 1, 42, Number.MAX_SAFE_INTEGER]) assert.equal(indexArg(v), v)

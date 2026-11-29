@@ -11,7 +11,7 @@ export function noBackslide(prevShown: number, next: number, toleranceMs = 250):
   return next < prevShown && prevShown - next < toleranceMs ? prevShown : next
 }
 
-export const HOLD_CLOSE_MS = 500
+const HOLD_CLOSE_MS = 500
 export const HOLD_TIMEOUT_MS = 1500
 
 /** After a seek drop: the target to keep showing until the engine reports near it (or timeout), else null. */

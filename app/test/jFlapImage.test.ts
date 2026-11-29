@@ -1,13 +1,25 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { validateFlapImage, centreCrop } from '../src/main/jFlapImage.ts'
+import { storedImageCrop } from '../src/shared/jFlapImage.ts'
 
-test('image picker accepts only jpg/jpeg/png/webp files up to 50 MiB and the cover dimension guard', () => {
-  for (const ext of ['jpg', 'JPEG', 'png', 'webp']) assert.doesNotThrow(() => validateFlapImage(`picture.${ext}`, 50 * 1024 * 1024, { width: 10000, height: 1 }))
+test('stored crops must fit the real decoded source, not just the 2000 pixel storage bound', () => {
+  const size = { width: 600, height: 400 }
+  const valid = { x: 100, y: 0, width: 400, height: 400 }
+  assert.deepEqual(storedImageCrop(size, valid), valid)
+  for (const crop of [
+    { x: 300, y: 0, width: 400, height: 400 },
+    { x: 0, y: 100, width: 400, height: 400 },
+    { x: 0, y: 0, width: 800, height: 800 }
+  ]) assert.throws(() => storedImageCrop(size, crop), /crop/i)
+})
+
+test('image picker rejects files over 10 MiB before decoding and retains the dimension guard', () => {
+  for (const ext of ['jpg', 'JPEG', 'png', 'webp']) assert.doesNotThrow(() => validateFlapImage(`picture.${ext}`, 10 * 1024 * 1024, { width: 10000, height: 1 }))
   for (const [file, bytes, size] of [
-    ['x.gif', 1, { width: 2, height: 2 }], ['x.png', 50 * 1024 * 1024 + 1, { width: 2, height: 2 }],
+    ['x.gif', 1, { width: 2, height: 2 }], ['x.png', 10 * 1024 * 1024 + 1, { width: 2, height: 2 }],
     ['x.png', 1, { width: 10001, height: 2 }], ['x.png', 1, { width: 0, height: 0 }]
-  ] as const) assert.throws(() => validateFlapImage(file, bytes, size), /image|large|50/i)
+  ] as const) assert.throws(() => validateFlapImage(file, bytes, size), /image|large|10/i)
   assert.deepEqual(centreCrop({ width: 1600, height: 900 }), { x: 350, y: 0, width: 900, height: 900 })
 })
 

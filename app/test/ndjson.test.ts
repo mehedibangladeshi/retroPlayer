@@ -1,13 +1,25 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { isValidCommand, LineSplitter, parseEvent } from '../src/main/ndjson.ts'
+import { isAbsolute } from 'node:path'
+import { isValidCommand, LineSplitter, parseEvent, receiveEventLine } from '../src/main/ndjson.ts'
 
 const v = 1
+
+test('a rejected event handler is logged and later stdout lines still arrive', t => {
+  t.mock.method(console, 'error', () => {})
+  const received: string[] = []
+  for (const line of ['{"v":1,"type":"ended"}', '{"v":1,"type":"position","positionMs":5}']) {
+    assert.doesNotThrow(() => receiveEventLine(line, event => {
+      if (event.type === 'ended') throw Error('malformed downstream data')
+      received.push(event.type)
+    }))
+  }
+  assert.deepEqual(received, ['position'])
+})
 
 test('isValidCommand accepts every renderer command', () => {
   for (const c of [
     { v, type: 'load', path: '/music/a.flac' },
-    { v, type: 'load', path: 'C:\\Music\\B.MP3' },
     { v, type: 'play' },
     { v, type: 'pause' },
     { v, type: 'stop' },
@@ -48,6 +60,16 @@ test('isValidCommand rejects bad load paths', () => {
   }
 })
 
+test('file and folder commands require host-absolute paths', () => {
+  for (const type of ['load', 'loadAlbum', 'scanAlbum']) {
+    for (const path of ['', 'song.flac', './song.flac', '../album', 'album/song.mp3']) {
+      assert.equal(isValidCommand({ v, type, path }), false, `${type}: ${path}`)
+    }
+    const path = 'C:\\Music\\B.MP3'
+    assert.equal(isValidCommand({ v, type, path }), isAbsolute(path))
+  }
+})
+
 test('isValidCommand rejects bad seek values and sound names', () => {
   assert.equal(isValidCommand({ v, type: 'seek', positionMs: Infinity }), false)
   assert.equal(isValidCommand({ v, type: 'seekRelative', deltaMs: '5' }), false)
@@ -81,6 +103,18 @@ test('LineSplitter splits across chunk boundaries and ignores empty lines', () =
   assert.deepEqual(s.push(''), [])
 })
 
+test('LineSplitter drops lines over 16 MiB, including fragmented lines, and recovers at the next newline', () => {
+  const s = new LineSplitter()
+  const cap = 16 * 1024 * 1024
+  assert.deepEqual(s.push('a'.repeat(cap)), [])
+  assert.deepEqual(s.push('b'), [])
+  assert.deepEqual(s.push('discard this remainder'), [])
+  assert.deepEqual(s.push('\nok\n'), ['ok'])
+  assert.deepEqual(s.push('x'.repeat(cap + 1) + '\ngood\n'), ['good'])
+  assert.deepEqual(s.push('é'.repeat(cap / 2 + 1) + '\nafter unicode\n'), ['after unicode'])
+  assert.deepEqual(s.push('z'.repeat(cap) + '\n').map(line => line.length), [cap])
+})
+
 test('loadAlbum needs a non-empty string path', () => {
   assert.equal(isValidCommand({ v, type: 'loadAlbum', path: '/music/album' }), true)
   assert.equal(isValidCommand({ v, type: 'loadAlbum', path: '' }), false)
@@ -90,6 +124,21 @@ test('loadAlbum needs a non-empty string path', () => {
 test('playIndex needs a non-negative integer', () => {
   for (const index of [0, 3]) assert.equal(isValidCommand({ v, type: 'playIndex', index }), true)
   for (const index of [-1, 1.5, '2', NaN]) assert.equal(isValidCommand({ v, type: 'playIndex', index }), false)
+})
+
+test('track indexes and seeks reject unsafe and excessive integers', () => {
+  for (const index of [Number.MAX_SAFE_INTEGER, 2 ** 53, 1_000_000, Infinity]) {
+    assert.equal(isValidCommand({ v, type: 'playIndex', index }), false)
+    assert.equal(isValidCommand({ v, type: 'loadAlbum', path: '/music', index }), false)
+  }
+  for (const value of [2 ** 53, 1.5, 86_400_001, -86_400_001]) {
+    assert.equal(isValidCommand({ v, type: 'seek', positionMs: value }), false)
+    assert.equal(isValidCommand({ v, type: 'seekRelative', deltaMs: value }), false)
+  }
+  assert.equal(isValidCommand({ v, type: 'loadAlbum', path: '/music', index: 0 }), true)
+  assert.equal(isValidCommand({ v, type: 'seek', positionMs: -1 }), false)
+  assert.equal(isValidCommand({ v, type: 'seek', positionMs: 86_400_000 }), true)
+  assert.equal(isValidCommand({ v, type: 'seekRelative', deltaMs: -10000 }), true)
 })
 
 test('parseEvent accepts playlist events', () => {

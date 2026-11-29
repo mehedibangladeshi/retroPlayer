@@ -70,8 +70,11 @@ const WORDS = [
 ]
 
 export function ordinal(n) {
-  if (!Number.isInteger(n) || n < 1 || n > 20) throw new Error(`ordinal: ${n} is outside 1..20`)
-  return WORDS[n - 1]
+  if (!Number.isSafeInteger(n) || n < 1) throw new Error(`ordinal: ${n} must be a positive safe integer (1 or greater)`)
+  if (n <= WORDS.length) return WORDS[n - 1]
+  const teen = n % 100 >= 11 && n % 100 <= 13
+  const suffix = teen ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] ?? 'th')
+  return `${n}${suffix}`
 }
 
 if (import.meta.main) {

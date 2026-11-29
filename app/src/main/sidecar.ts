@@ -4,7 +4,7 @@ import { app, type BrowserWindow } from 'electron'
 import { IPC } from '@shared/api'
 import { PROTOCOL_VERSION, type Command, type EngineEvent } from '@shared/protocol'
 import { SOUNDS } from '@shared/sounds'
-import { LineSplitter, parseEvent } from './ndjson'
+import { LineSplitter, receiveEventLine } from './ndjson'
 import { lyricsCache } from '@shared/lyrics'
 import { wantsEvent } from './eventFanout'
 import { readLyricsSidecars, saveLyricsSidecar } from './lyricsSidecar'
@@ -90,18 +90,16 @@ export class Sidecar {
     const splitter = new LineSplitter()
     child.stdout.setEncoding('utf8')
     child.stdout.on('data', (chunk: string) => {
-      for (const line of splitter.push(chunk)) {
-        const evt = parseEvent(line)
-        if (!evt) continue
+      for (const line of splitter.push(chunk)) receiveEventLine(line, evt => {
         if (evt.type === 'lyrics') {
           this.receiveLyrics(evt)
-          continue
+          return
         }
         if (evt.type === 'state') this.lastState = evt
         if (evt.type === 'playlist') this.lastPlaylist = evt
         if (evt.type === 'artwork') this.lastArtwork = evt
         this.emit(evt)
-      }
+      })
     })
     child.stderr.setEncoding('utf8')
     child.stderr.on('data', (chunk: string) => {

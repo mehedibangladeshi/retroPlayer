@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { isValidCommand } from '../src/main/ndjson.ts'
 import {
   knobRotation, pointerAngle, turnVolume, stepVolume, seekAt, needleAngle, decay, angleVolume,
 } from '../src/renderer/src/views/powerMath.ts'
@@ -38,6 +39,12 @@ test('stepVolume steps 0.05, clamps, and does not drift', () => {
   assert.equal(v, 1)
   for (let i = 0; i < 7; i++) v = stepVolume(v, -1)
   assert.equal(v, 0.65)
+})
+
+test('seekAt produces integer milliseconds accepted by the renderer command boundary', () => {
+  const positionMs = seekAt(21, { x: 20, w: 400 }, 1001)
+  assert.equal(isValidCommand({ v: 1, type: 'seek', positionMs }), true)
+  assert.equal(positionMs, 3)
 })
 
 test('seekAt maps x to ms, clamps, and returns null without a duration', () => {

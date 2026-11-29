@@ -1,16 +1,34 @@
 import { PROTOCOL_VERSION, SUPPORTED_EXTENSIONS, type EngineEvent } from '@shared/protocol'
 import { SOUNDS } from '@shared/sounds'
+import { isAbsolute } from 'node:path'
+import { isLyricsEvent } from '@shared/lyrics'
 
 const EVENT_TYPES = new Set(['state', 'position', 'ended', 'error', 'playlist', 'albumInfo', 'artwork', 'options', 'levels', 'lyrics'])
 
 /** Splits a byte/text stream into lines, buffering partial chunks. Empty lines are ignored. */
 export class LineSplitter {
   private buf = ''
+  private bytes = 0
+  private dropping = false
   push(chunk: string): string[] {
-    this.buf += chunk
-    const parts = this.buf.split('\n')
-    this.buf = parts.pop() ?? ''
-    return parts.map((l) => l.trim()).filter((l) => l.length > 0)
+    const lines: string[] = []
+    let start = 0
+    while (start < chunk.length) {
+      const end = chunk.indexOf('\n', start)
+      if (!this.dropping) {
+        const part = chunk.slice(start, end < 0 ? undefined : end)
+        this.bytes += Buffer.byteLength(part, 'utf8')
+        if (this.bytes > 16 * 1024 * 1024) { this.buf = ''; this.dropping = true }
+        else this.buf += part
+      }
+      if (end < 0) break
+      if (!this.dropping && this.buf.trim()) lines.push(this.buf.trim())
+      this.buf = ''
+      this.bytes = 0
+      this.dropping = false
+      start = end + 1
+    }
+    return lines
   }
 }
 
@@ -20,7 +38,7 @@ export function parseEvent(line: string): EngineEvent | null {
     const obj: unknown = JSON.parse(line)
     if (typeof obj === 'object' && obj !== null) {
       const o = obj as { v?: unknown; type?: unknown }
-      if (o.v === PROTOCOL_VERSION && typeof o.type === 'string' && EVENT_TYPES.has(o.type)) {
+      if (o.v === PROTOCOL_VERSION && typeof o.type === 'string' && EVENT_TYPES.has(o.type) && (o.type !== 'lyrics' || isLyricsEvent(obj))) {
         return obj as EngineEvent
       }
     }
@@ -31,8 +49,19 @@ export function parseEvent(line: string): EngineEvent | null {
   return null
 }
 
+/** A bad payload or receiver must not escape EventEmitter's stdout data handler. */
+export function receiveEventLine(line: string, receive: (event: EngineEvent) => void): void {
+  try {
+    const event = parseEvent(line)
+    if (event) receive(event)
+  } catch (error) { console.error('[engine] dropped event:', error) }
+}
+
 // Commands the renderer may send. `loadSound` is main-process only, so it is not listed.
 const COMMAND_TYPES = new Set(['load', 'play', 'pause', 'stop', 'seek', 'seekRelative', 'playSound', 'stopSound', 'scanAlbum', 'loadAlbum', 'playIndex', 'setVolume', 'setLoop', 'setShuffle', 'setBoost', 'next', 'previous'])
+const validIndex = (index: unknown): boolean => Number.isSafeInteger(index) && (index as number) >= 0 && (index as number) < 1_000_000
+// Bound renderer requests to one day; the engine still clamps to the actual track duration.
+const validSeek = (ms: unknown): ms is number => Number.isSafeInteger(ms) && Math.abs(ms as number) <= 86_400_000
 
 /** True if the path ends in a supported audio extension (case-insensitive). */
 function hasSupportedExtension(path: string): boolean {
@@ -46,15 +75,14 @@ export function isValidCommand(x: unknown): boolean {
   if (typeof x !== 'object' || x === null) return false
   const c = x as Record<string, unknown>
   if (c.v !== PROTOCOL_VERSION || typeof c.type !== 'string' || !COMMAND_TYPES.has(c.type)) return false
-  if (c.type === 'load') return typeof c.path === 'string' && hasSupportedExtension(c.path)
-  if (c.type === 'scanAlbum') return typeof c.path === 'string'
-  if (c.type === 'loadAlbum') return typeof c.path === 'string' && c.path.length > 0
-  if (c.type === 'playIndex') return Number.isInteger(c.index) && (c.index as number) >= 0
+  if (c.type === 'load') return typeof c.path === 'string' && isAbsolute(c.path) && hasSupportedExtension(c.path)
+  if (c.type === 'scanAlbum' || c.type === 'loadAlbum') return typeof c.path === 'string' && isAbsolute(c.path) && (c.type !== 'loadAlbum' || c.index === undefined || validIndex(c.index))
+  if (c.type === 'playIndex') return validIndex(c.index)
   if (c.type === 'setVolume') return typeof c.volume === 'number' && Number.isFinite(c.volume)
   if (c.type === 'setBoost') return typeof c.boostDb === 'number' && Number.isFinite(c.boostDb)
   if (c.type === 'setLoop' || c.type === 'setShuffle') return typeof c.on === 'boolean'
-  if (c.type === 'seek') return typeof c.positionMs === 'number' && Number.isFinite(c.positionMs)
-  if (c.type === 'seekRelative') return typeof c.deltaMs === 'number' && Number.isFinite(c.deltaMs)
+  if (c.type === 'seek') return validSeek(c.positionMs) && c.positionMs >= 0
+  if (c.type === 'seekRelative') return validSeek(c.deltaMs)
   if (c.type === 'playSound' || c.type === 'stopSound') {
     if (c.type === 'playSound' && c.loop !== undefined && typeof c.loop !== 'boolean') return false
     return typeof c.name === 'string' && Object.hasOwn(SOUNDS, c.name)

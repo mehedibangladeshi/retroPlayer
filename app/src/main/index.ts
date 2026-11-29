@@ -1,13 +1,17 @@
 import { saveFlapAccent } from './jFlapAccent'
+import { imageDataCache } from './imageDataCache'
+import { sweepImages } from './sweepImages'
+import { writeRack } from './writeRack'
+import { atomicFile } from './atomicFile'
 import { imagePickOptions, pickerDir } from './pickerDir'
 import { readLyricsFile } from './lyricsSidecar'
 import { LYRICS_IPC } from '@shared/lyricsFile'
 import { albumAccent, coverColours } from '@shared/jFlapAccent'
 import { centreCrop, flapImages, saveFlapImage, validateFlapImage } from './jFlapImage'
-import { FLAP_IMAGE_NAME } from '@shared/jFlapImage'
+import { FLAP_IMAGE_NAME, MAX_IMAGE_BYTES, storedImageCrop } from '@shared/jFlapImage'
 import { flapVisiblePages, flapWidthAt } from '@shared/jFlap'
 import { flapBounds, flapGroupNudge, flapSession, saveFlapText } from './jFlap'
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { lockHeightAfterResize } from './resizeEnd'
 import { dirname, join } from 'node:path'
@@ -34,7 +38,7 @@ import { clear, editAlbum, parseAlbumCustom, spineText, rackPlayCommands, record
 import { coverTooLarge, editBounds, editState, mergeCover, planCoverOnly, planSave, type PendingCover, type SavePlan } from './albumEdit'
 import { AlbumArtwork } from './albumArtwork'
 import { loadRack, makeSpine, saveRack } from './rackStore'
-import { dirArg, dirsArg, indexArg, rackMenuTemplate } from './rackIpc'
+import { dirArg, dirsArg, indexArg, rackMenuTemplate, queueAlbumScans } from './rackIpc'
 import { scanWaiter } from './rackTracks'
 import { DOUBLE_CLICK_FALLBACK_MS, readDoubleClickMs } from './dblclick'
 // Bundled into out/ by electron-vite; packaged builds also get it as the .icns/.ico via electron-builder.
@@ -132,6 +136,7 @@ function sizeFlap(at: Rect, animate = false): void {
   }, 16)
 }
 const flapImageDir = (): string => join(app.getPath('userData'), 'jflap')
+const imageData = imageDataCache()
 const images = flapImages(() => flapState())
 // Only main decodes the effective cover. Cache the bounded sample across position/UI events.
 let accentCover: string | null = null
@@ -167,8 +172,7 @@ function flapState() {
   const swatches = sampleAccent(state.dir !== null && state.dir === nowPlaying ? customCover(state.dir) ?? accentCover : null)
   return { ...state, accent: albumAccent(explicit, swatches), coverSwatches: swatches, accentAutomatic: !explicit, pages: rackFile.entries.find((e) => e.dir === state.dir)?.custom?.pages?.map(page => {
     if (page.type !== 'image') return page
-    let dataUrl: string | null = null
-    try { if (FLAP_IMAGE_NAME.test(page.image)) dataUrl = 'data:image/jpeg;base64,' + readFileSync(join(flapImageDir(), page.image)).toString('base64') } catch { /* Recoverable missing image: renderer offers Replace/Clear. */ }
+    const dataUrl = imageData(flapImageDir(), page.image)
     return { ...page, dataUrl }
   }) ?? [] }
 }
@@ -307,10 +311,12 @@ function saveSession(): void {
 }
 // Cassette rack: every album loaded or scanned gets a spine (rack.json, read at whenReady: userData is set further down).
 let rackFile: RackFile = { sort: 'recent', entries: [] }
-function setRack(f: RackFile): void {
+function setRack(f: RackFile, durable = false): void {
+  const sweep = (): void => sweepImages(f, coversDir(), flapImageDir())
+  if (durable) { writeRack(join(app.getPath('userData'), 'rack.json'), f); sweep() }
+  else saveRack(f, sweep)
   rackFile = f
   targetFlap()
-  saveRack(f)
   pushRack()
 }
 let rackSavedAt = 0
@@ -324,13 +330,7 @@ function pushRack(): void {
 const coversDir = (): string => join(app.getPath('userData'), 'covers')
 const customCover = (dir: string | null): string | null => readCover(rackFile.entries.find((e) => e.dir === dir)?.custom?.cover)
 function readCover(name: string | undefined): string | null {
-  if (!name) return null
-  try {
-    return 'data:image/jpeg;base64,' + readFileSync(join(coversDir(), name)).toString('base64')
-  } catch (err) {
-    console.warn('[main] custom cover unreadable', name, err)
-    return null
-  }
+  return imageData(coversDir(), name)
 }
 // The spine of an album as loaded, with its saved customisation (record keeps custom, but the image is rebuilt here).
 const spineOf = (a: Album): ReturnType<typeof makeSpine> => makeSpine(a, rackFile.entries.find((e) => e.dir === a.dir)?.custom, customCover(a.dir) ?? undefined)
@@ -477,7 +477,7 @@ function openAlbumEdit(dir: string, section?: EditSection): void {
   if (devUrl) void w.loadURL(`${devUrl}#edit`)
   else void w.loadFile(join(__dirname, '../renderer/index.html'), { hash: 'edit' })
 }
-const MAX_COVER_BYTES = 50 * 1024 * 1024
+const MAX_COVER_BYTES = MAX_IMAGE_BYTES
 // The native image dialog; the picked file is decoded and scaled to at most 1000 px on its longest side, as JPEG
 // bytes (null when cancelled). Only main ever sees the path. Throws a readable message on an unusable file.
 async function pickCoverImage(parent: BrowserWindow, albumDir: string | null): Promise<Buffer | null> {
@@ -485,7 +485,7 @@ async function pickCoverImage(parent: BrowserWindow, albumDir: string | null): P
   const file = r.canceled ? null : (r.filePaths[0] ?? null)
   if (!file) return null
   const st = statSync(file, { throwIfNoEntry: false })
-  if (!st?.isFile() || st.size > MAX_COVER_BYTES) throw new Error('That file is not a usable image (over 50 MB or not a file).')
+  if (!st?.isFile() || st.size > MAX_COVER_BYTES) throw new Error('That file is not a usable image (over 10 MB or not a file).')
   let img = nativeImage.createFromPath(file)
   if (img.isEmpty()) throw new Error('That image could not be read. Use a JPEG or PNG file.')
   const { width, height } = img.getSize()
@@ -538,7 +538,7 @@ async function applyAlbumEdit(plan: SavePlan, revalidate?: () => SavePlan): Prom
   if (revalidate) plan = revalidate()
   if (plan.write) {
     mkdirSync(coversDir(), { recursive: true })
-    writeFileSync(join(coversDir(), plan.write.name), plan.write.jpeg)
+    atomicFile(join(coversDir(), plan.write.name), plan.write.jpeg)
   }
   const entry = rackFile.entries.find((e) => e.dir === plan.dir)
   if (!entry) throw new Error('The album was removed from the rack.')
@@ -546,7 +546,7 @@ async function applyAlbumEdit(plan: SavePlan, revalidate?: () => SavePlan): Prom
   // during the scan above keeps its design, text and colours.
   const { design, custom } = plan.coverOnly ? mergeCover(entry, plan.write!.name) : plan
   const cover = readCover(custom.cover)
-  setRack(editAlbum(rackFile, plan.dir, makeSpine(album, custom, cover ?? undefined), design, custom))
+  setRack(editAlbum(rackFile, plan.dir, makeSpine(album, custom, cover ?? undefined), design, custom), true)
   // Update live and cached artwork, including a return to the folder cover after Reset.
   const art = albumArtwork.edited(plan.dir, album.cover)
   if (art) {
@@ -1476,9 +1476,9 @@ if (relaunch) {
     if (!fromAppWindow(e) || !dirs) return
     // Folders only: a single song never gets a spine. Each scan answers albumInfo, which records it.
     // throwIfNoEntry:false + try: an unreadable or vanished folder is skipped, not fatal to the rest.
-    for (const d of dirs) {
+    queueAlbumScans(dirs, d => {
       try { if (statSync(d, { throwIfNoEntry: false })?.isDirectory()) sidecar.send({ v: 1, type: 'scanAlbum', path: d }) } catch { /* skip */ }
-    }
+    })
   })
   ipcMain.on(IPC.rackReorder, (e, arg: unknown) => {
     const dirs = dirsArg(arg)
@@ -1541,7 +1541,8 @@ if (relaunch) {
     const image = nativeImage.createFromBuffer(source)
     if (image.isEmpty()) throw Error('This image is missing. Choose another image.')
     validateFlapImage('source.jpg', source.length, image.getSize())
-    return { source, size: image.getSize(), crop: page.crop, jpeg: image.crop(page.crop).toJPEG(90) }
+    const crop = storedImageCrop(image.getSize(), page.crop)
+    return { source, size: image.getSize(), crop, jpeg: image.crop(crop).toJPEG(90) }
   }))
   ipcMain.handle(IPC.jFlapPickImage, (e, arg: unknown) => images.pick(arg, isFrom(jflap.win, e), async () => {
     if (!live(jflap.win)) return null
@@ -1571,34 +1572,28 @@ if (relaunch) {
       if (crop.width > 1000) image = image.resize({ width: 1000, height: 1000, quality: 'best' })
       return image.toJPEG(90)
     })
-    const next = saveFlapImage(rackFile, flap.state(), (arg as { index: number }).index, plan.page, (file) => {
+    saveFlapImage(rackFile, flap.state(), (arg as { index: number }).index, plan.page, (file) => {
       mkdirSync(flapImageDir(), { recursive: true })
-      for (const write of plan.writes) writeFileSync(join(flapImageDir(), write.name), write.bytes)
-      // Unlike background rack saves, editor saves must reject on disk failure before publishing state.
-      const path = join(app.getPath('userData'), 'rack.json')
-      writeFileSync(path + '.tmp', JSON.stringify(file))
-      renameSync(path + '.tmp', path)
+      for (const write of plan.writes) atomicFile(join(flapImageDir(), write.name), write.bytes)
+      // Persist exactly once, before publishing or discarding the pending image.
+      setRack(file, true)
     })
     images.discard()
     flap.saved()
-    setRack(next)
     deriveFlap(undefined, true)
     pushFlap()
   })
   ipcMain.handle(IPC.jFlapSaveText, (e, arg: unknown) => {
     const next = saveFlapText(rackFile, flap.state(), isFrom(jflap.win, e), arg)
+    setRack(next, true)
     images.discard()
     flap.saved()
-    setRack(next)
     deriveFlap(undefined, true)
     pushFlap()
   })
   ipcMain.handle(IPC.jFlapSaveAccent, (e, arg: unknown) => {
     const next = saveFlapAccent(rackFile, flap.state(), isFrom(jflap.win, e), arg)
-    const path = join(app.getPath('userData'), 'rack.json')
-    writeFileSync(path + '.tmp', JSON.stringify(next))
-    renameSync(path + '.tmp', path)
-    setRack(next)
+    setRack(next, true)
     pushFlap()
   })
   ipcMain.handle(IPC.jFlapGet, (e) => (isFrom(album.win, e) || isFrom(jflap.win, e) ? flapState() : null))
