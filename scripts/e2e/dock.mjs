@@ -201,7 +201,8 @@ const atPlayerHeight = (k) => Math.abs(r0[k].height - r0.player.height) <= TOL |
 const work0 = await app.ev(`return screen.getDisplayMatching(byId('player').getBounds()).workArea`)
 const [aAsp, aBar] = [SHAPE.album[0], SHAPE.album[3]]
 const [pAsp, pBar] = [SHAPE.power[0], SHAPE.power[3]] // the power deck sits right of the playlist in the same row
-const HW = Math.floor((work0.width - 3 * GAP - 6 + aBar * aAsp + pBar * pAsp) / (aAsp + SHAPE.player[0] + SHAPE.playlist[0] + pAsp))
+// 60 px spare: the scenarios widen the free playlist, and the group must stay inside the work area (macOS 1024 px wide).
+const HW = Math.floor((work0.width - 3 * GAP - 60 + aBar * aAsp + pBar * pAsp) / (aAsp + SHAPE.player[0] + SHAPE.playlist[0] + pAsp))
 const H = await app.ev(`const w = byId('player'); const b = w.getBounds(); const a = screen.getDisplayMatching(b).workArea;
   const h = Math.max(${MIN_H}, Math.min(330, ${HW}, Math.floor((a.height - 20) / 2))); w.setSize(Math.round(h * b.width / b.height), h); return h`)
 await sleep(600)
@@ -312,7 +313,8 @@ check('side resize: both side windows take the new height, still docked', near(r
   check('power tear-off: a loose power deck does not follow', r.power.x === torn.x && r.power.y === torn.y, fmt(r))
   await drag(app.ev, 'power', r.playlist.x + r.playlist.width + 6 - r.power.x, r.playlist.y + 4 - r.power.y)
   r = await R(app.ev)
-  check('power snap: dropped 6 px right of the playlist, snaps flush and aligns', flush.right(r.playlist, r.power) && r.power.y === r.playlist.y, fmt(r))
+  // macOS rounds the power deck's height a pixel off the playlist's: it may align by its bottom edge instead.
+  check('power snap: dropped 6 px right of the playlist, snaps flush and aligns', flush.right(r.playlist, r.power) && Math.abs(r.power.y - r.playlist.y) <= 1, fmt(r))
   const pd = r.power
   // Grow by at most what the docked group has left on screen, or the window manager shifts the whole group off its left edge.
   const dw = Math.max(4, Math.min(40, work.x + work.width - (r.power.x + r.power.width) + (r.album ? r.album.x - work.x : 0) - 2))
