@@ -72,9 +72,18 @@ function Reel({ circle, reelRef, design }: { design: CassetteDesign | null; circ
   )
 }
 
+/** Keep the current popover when editing succeeds; otherwise retain its original toggle behavior. */
+export function cassetteClickMenuOpen(editOpened: boolean, menuOpen: boolean): boolean {
+  return editOpened ? menuOpen : !menuOpen
+}
+
 export default function CassettePlayer() {
   const [menuOpen, setMenuOpen] = useState(false)
   const openBtn = useRef<HTMLButtonElement>(null)
+  const clickCassette = async (): Promise<void> => {
+    const opened = await window.retro.editPlayingAlbum()
+    if (!opened) setMenuOpen((open) => cassetteClickMenuOpen(opened, open))
+  }
   // Ctrl/Cmd+O also closes the menu. Stable so useKeyboard's listener is not re-attached on every render.
   const requestOpen = useCallback((): void => {
     setMenuOpen(false)
@@ -190,7 +199,7 @@ export default function CassettePlayer() {
         </div>
       )}
 
-      <button ref={openBtn} type="button" className={`cp-open${dragging ? ' dragging' : ''}`} aria-label="Open audio file" aria-haspopup="menu" aria-expanded={menuOpen} style={rectStyle(CASSETTE)} onClick={() => setMenuOpen((o) => !o)}>
+      <button ref={openBtn} type="button" className={`cp-open${dragging ? ' dragging' : ''}`} aria-label="Open audio file" aria-haspopup="menu" aria-expanded={menuOpen} style={rectStyle(CASSETTE)} onClick={() => void clickCassette()}>
         <span className="cp-hint">Click to open</span>
       </button>
       {menuOpen && (
