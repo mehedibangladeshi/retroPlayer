@@ -54,6 +54,10 @@ export default function PowerKnob({ scale }: { scale: number }) {
         style={{ left: cx - HIT_R, top: cy - HIT_R, width: HIT_R * 2, height: HIT_R * 2 }}
         onPointerDown={(e) => {
           if (e.button !== 0 || (!optionsKnown && !pending)) return
+          // Pointer focus can become :focus-visible when the global Space shortcut is pressed.
+          // Keep pointer use unfocused, including when the knob was previously tab-focused.
+          e.preventDefault()
+          e.currentTarget.blur()
           e.currentTarget.setPointerCapture(e.pointerId)
           const box = e.currentTarget.getBoundingClientRect()
           drag.current = { x: e.clientX, y: e.clientY, v: shown, deg: pointerAngle((e.clientX - box.left - box.width / 2) / scale, (e.clientY - box.top - box.height / 2) / scale), moved: false }

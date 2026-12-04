@@ -39,7 +39,11 @@ export const LABEL_COLOURS: Record<CassetteDesign, string> = {
 
 export function titleInk(design: CassetteDesign | null): string {
   const colour = design === null ? undefined : LABEL_COLOURS[design]
-  return colour ? inkFor(hexRgb(colour)) : '#7f2a3c'
+  if (!colour) return '#7f2a3c'
+  const label = hexRgb(colour)
+  const ink = hexRgb(inkFor(label))
+  // Let the label tint the ink, like a slightly translucent print on the cassette.
+  return '#' + ink.map((channel, i) => Math.round(channel * 0.82 + label[i] * 0.18).toString(16).padStart(2, '0')).join('')
 }
 
 export const isCassetteDesign = (v: unknown): v is CassetteDesign => (CASSETTE_DESIGNS as readonly unknown[]).includes(v)
