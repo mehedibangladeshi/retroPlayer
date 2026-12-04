@@ -5,6 +5,10 @@ import type { MixtapeRowEdit } from '@shared/api'
 import { formatDuration, keyboardMoveIndex, trackRowName } from './trackRowName'
 import './TrackRows.css'
 
+export function mixtapeMenuItems(mixtapes: readonly { id: string; name: string }[]): { id: string | null; label: string }[] {
+  return [...mixtapes.map(m => ({ id: m.id, label: m.name })), { id: null, label: 'New mixtape…' }]
+}
+
 // The album's track rows (styles: TrackRows.css). Without onRowClick they are inert.
 export default function TrackRows({ album, currentPath, selected = -1, pitch, rowFont, padLeft, onRowClick, onEdit, allowAdd = false, missingPaths = [] }: {
   album: Album
@@ -47,7 +51,8 @@ export default function TrackRows({ album, currentPath, selected = -1, pitch, ro
   }, [album, moved])
   const missing = new Set(missingPaths)
   const menuId = useId()
-  const [menu, setMenu] = useState<{ path: string; index: number; x: number; y: number; trigger: HTMLButtonElement } | null>(null)
+  const [menu, setMenu] = useState<{ path: string; index: number; x: number; y: number; trigger: HTMLElement } | null>(null)
+  const [submenu, setSubmenu] = useState(false)
   const [choices, setChoices] = useState<{ id: string; name: string }[]>([])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -61,8 +66,13 @@ export default function TrackRows({ album, currentPath, selected = -1, pitch, ro
     const rect = el.getBoundingClientRect()
     el.style.left = `${Math.max(4, Math.min(menu.x, window.innerWidth - rect.width - 4))}px`
     el.style.top = `${Math.max(4, Math.min(menu.y, window.innerHeight - rect.height - 4))}px`
-    el.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus()
-  }, [menu, choices])
+  }, [menu, choices, submenu])
+  useLayoutEffect(() => {
+    if (menu) menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus()
+  }, [menu])
+  useLayoutEffect(() => {
+    if (submenu) menuRef.current?.querySelector<HTMLButtonElement>('.pl-mixtape-submenu [role="menuitem"]')?.focus()
+  }, [submenu])
   useEffect(() => {
     if (!menu) return
     let live = true
@@ -83,9 +93,16 @@ export default function TrackRows({ album, currentPath, selected = -1, pitch, ro
   }
   const menuKeys = (e: React.KeyboardEvent): void => {
     e.stopPropagation() // playlist navigation and rack Escape must not consume menu keys
-    const items = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])
+    const scope = (e.target as HTMLElement).closest('[role="menu"]')
+    const items = Array.from(scope?.querySelectorAll<HTMLButtonElement>(':scope > [role="menuitem"]') ?? [])
     const index = items.indexOf(document.activeElement as HTMLButtonElement)
-    if (e.key === 'Escape' || e.key === 'Tab') { if (e.key === 'Escape') e.preventDefault(); close() }
+    if (e.key === 'ArrowRight' && !submenu) { e.preventDefault(); setSubmenu(true) }
+    else if (e.key === 'ArrowLeft' && submenu) {
+      e.preventDefault()
+      setSubmenu(false)
+      menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus()
+    }
+    else if (e.key === 'Escape' || e.key === 'Tab') { if (e.key === 'Escape') e.preventDefault(); close() }
     else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
       e.preventDefault()
       const next = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : (index + (e.key === 'ArrowUp' ? -1 : 1) + items.length) % items.length
@@ -114,6 +131,16 @@ export default function TrackRows({ album, currentPath, selected = -1, pitch, ro
         )
         // Inert rows are plain divs: not focusable, no hover highlight (CSS .pl-row.inert).
         return <div className={`pl-row-wrap${mixtape ? ' mixtape' : ''}${onEdit ? ' editable' : ''}`} key={`${i}:${t.path}`}
+          onContextMenu={e => {
+            if (!allowAdd) return
+            e.preventDefault()
+            e.stopPropagation()
+            const trigger = rowRefs.current[i] ?? e.currentTarget
+            setChoices([])
+            setError(null)
+            setSubmenu(false)
+            setMenu({ path: t.path, index: i, x: e.clientX, y: e.clientY, trigger })
+          }}
           draggable={!!onEdit}
           onDragStart={e => {
             if (!onEdit) return
@@ -138,6 +165,9 @@ export default function TrackRows({ album, currentPath, selected = -1, pitch, ro
             aria-disabled={isMissing}
             className={className}
             style={style}
+            aria-haspopup={allowAdd ? 'menu' : undefined}
+            aria-expanded={allowAdd ? menu?.index === i : undefined}
+            aria-controls={menu?.index === i ? menuId : undefined}
             onKeyDown={e => {
               if (!onEdit || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !['ArrowUp', 'ArrowDown'].includes(e.key)) return
               e.preventDefault()
@@ -157,33 +187,17 @@ export default function TrackRows({ album, currentPath, selected = -1, pitch, ro
           {onEdit && <button type="button" className="pl-mixtape-remove" title="Remove from Mixtape"
             aria-label={`Remove from Mixtape: ${name}`} onKeyDown={e => e.stopPropagation()}
             onClick={e => { e.stopPropagation(); void onEdit({ type: 'remove', index: i }) }}>×</button>}
-          {allowAdd && <button
-            type="button"
-            className="pl-mixtape-add"
-            aria-label={`Add to Mixtape: ${name}`}
-            title="Add to Mixtape"
-            aria-haspopup="menu"
-            aria-expanded={menu?.index === i}
-            aria-controls={menu ? menuId : undefined}
-            onKeyDown={e => e.stopPropagation()}
-            onClick={e => {
-              e.stopPropagation()
-              const trigger = e.currentTarget
-              const rect = trigger.getBoundingClientRect()
-              setChoices([])
-              setError(null)
-              setMenu({ path: t.path, index: i, x: rect.left, y: rect.bottom, trigger })
-            }}
-          >+</button>}
         </div>
       })}
       {menu && createPortal(
-        <div ref={menuRef} id={menuId} className="pl-mixtape-menu" role="menu" aria-label="Add to Mixtape"
+        <div ref={menuRef} id={menuId} className="pl-mixtape-menu" role="menu" aria-label="Track actions"
           style={{ left: menu.x, top: menu.y }} onKeyDown={menuKeys} onPointerDown={e => e.stopPropagation()}
           onWheel={e => e.stopPropagation()} onContextMenu={e => { e.preventDefault(); e.stopPropagation() }}>
-          <div className="pl-mixtape-heading">Add to Mixtape</div>
-          {choices.map(m => <button type="button" role="menuitem" key={m.id} aria-disabled={busy} onClick={() => void add(m.id)}>{m.name}</button>)}
-          <button type="button" role="menuitem" aria-disabled={busy} onClick={() => void add(null)}>New mixtape…</button>
+          <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={submenu}
+            aria-controls={`${menuId}-submenu`} onMouseEnter={() => setSubmenu(true)} onClick={() => setSubmenu(true)}>Add to Mixtape ▸</button>
+          {submenu && <div id={`${menuId}-submenu`} className="pl-mixtape-submenu" role="menu" aria-label="Add to Mixtape">
+            {mixtapeMenuItems(choices).map(m => <button type="button" role="menuitem" key={m.id ?? 'new'} aria-disabled={busy} onClick={() => void add(m.id)}>{m.label}</button>)}
+          </div>}
           {error && <div role="alert" className="pl-mixtape-error">{error}</div>}
         </div>, document.body
       )}
