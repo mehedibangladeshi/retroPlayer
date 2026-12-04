@@ -1,5 +1,7 @@
 # 11: Read and display plain tagged lyrics
 
+Status: done (verified in code 2026-11-29)
+
 **What to build:** Extract supported unsynced lyrics tags in Rust for single-file and album playback, then show scrollable lyrics with the approved fade edges in LYRIC. Follow `.scratch/j-flap/mockups/v2/option-a-final.html` (#state=lyrics-plain).
 
 **Blocked by:** 10 Deliver the versioned lyrics contract and empty view

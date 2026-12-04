@@ -18,6 +18,13 @@ test('parseRack: garbage gives an empty recent rack', () => {
   }
 })
 
+test('parseRack preserves up to five J-Flap pages on reload', () => {
+  const f = file('/a')
+  const pages = Array.from({ length: 6 }, (_, index) => ({ type: 'text' as const, title: String(index) }))
+  f.entries[0].custom = { pages }
+  assert.deepEqual(parseRack(f).entries[0].custom?.pages, pages.slice(0, 5))
+})
+
 test('parseRack: keeps good entries, drops bad ones and duplicates, bad sort -> recent', () => {
   const good = { ...sp('/a'), lastUsed: 5 }
   const f = parseRack({
@@ -62,6 +69,7 @@ test('makeSpine: fallback colour ignores title markup and preserves the raw titl
       if (context.parentURL === new URL('../src/main/rackStore.ts', import.meta.url).href) {
         if (specifier === 'electron') return { url: 'data:text/javascript,export const app = {}; export const nativeImage = {}', shortCircuit: true }
         if (specifier === './rack') return nextResolve(new URL('../src/main/rack.ts', import.meta.url).href, context)
+        if (specifier === './writeRack') return nextResolve(new URL('../src/main/writeRack.ts', import.meta.url).href, context)
       }
       return nextResolve(specifier, context)
     }

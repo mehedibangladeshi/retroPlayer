@@ -1,5 +1,7 @@
 # 02: Preserve customization across independent editors
 
+Status: done (verified in code 2026-11-29)
+
 **What to build:** Establish field-scoped saves so Album Edit and future J-Flap saves cannot overwrite each other's customization, while existing editing remains demoable. The behavior is covered by node:test and the existing Album Edit flow is checked in the app with CDP.
 
 **Blocked by:** None (can start immediately)

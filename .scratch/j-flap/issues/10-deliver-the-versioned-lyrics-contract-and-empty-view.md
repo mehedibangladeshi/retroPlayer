@@ -1,5 +1,7 @@
 # 10: Deliver the versioned lyrics contract and empty view
 
+Status: done (verified in code 2026-11-29)
+
 **What to build:** Define and deliver a track-identified plain/timed/none lyrics contract to the album view. Tracks without lyrics show the approved title/artist header and empty message; use `.scratch/j-flap/mockups/v2/option-a-final.html` (#state=lyrics-none) for the empty view.
 
 **Blocked by:** 03 Establish lyrics support and fixture strategy; 04 Replace tabs and open one empty J-Flap

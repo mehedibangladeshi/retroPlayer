@@ -1,8 +1,11 @@
 import { cropPixels } from '@shared/jFlapCrop'
+import { FLAP_MAX_PAGES } from '@shared/jFlap'
+import { MAX_IMAGE_BYTES, validateImageBytes } from '@shared/jFlapImage'
 import { extname } from 'node:path'
 
 export function validateFlapImage(file: string, bytes: number, size?: { width: number; height: number }): void {
-  if (!/\.(jpg|jpeg|png|webp)$/i.test(extname(file)) || bytes > 50 * 1024 * 1024 || bytes < 1) throw new Error('Choose a JPG, PNG or WebP image up to 50 MB.')
+  if (!/\.(jpg|jpeg|png|webp)$/i.test(extname(file))) throw new Error('Choose a JPG, PNG or WebP image.')
+  validateImageBytes(bytes)
   if (size && (size.width < 1 || size.height < 1 || size.width > 10000 || size.height > 10000)) throw new Error('That image is invalid or too large (maximum 10000 pixels per side).')
 }
 export function centreCrop({ width, height }: { width: number; height: number }) {
@@ -25,7 +28,7 @@ export function flapImages(current: () => FlapState) {
     if (!value || typeof value !== 'object') throw new Error('Invalid image request')
     const arg = value as FlapImageScope
     if (arg.dir !== s.dir || arg.revision !== s.revision) throw new Error('Album changed; choose the image again')
-    if (!Number.isInteger(arg.index) || arg.index < 0 || arg.index > s.pages.length || arg.index >= 3) throw new Error('Invalid page')
+    if (!Number.isInteger(arg.index) || arg.index < 0 || arg.index > s.pages.length || arg.index >= FLAP_MAX_PAGES) throw new Error('Invalid page')
     return { dir: arg.dir, revision: arg.revision, index: arg.index }
   }
   return {
@@ -50,7 +53,7 @@ export function flapImages(current: () => FlapState) {
       if (Object.keys(arg).some(k => !['dir', 'revision', 'index', 'token', 'jpeg'].includes(k))) throw new Error('Invalid image decode')
       if (!decode || arg.token !== decode.token || at.dir !== decode.dir || at.revision !== decode.revision || at.index !== decode.index) throw new Error('Image or page changed; choose the image again')
       const bytes = arg.jpeg
-      if (!(bytes instanceof Uint8Array) || bytes.length < 4 || bytes.length > 50 * 1024 * 1024 || bytes[0] !== 255 || bytes[1] !== 216 || bytes[2] !== 255) throw new Error('Invalid JPEG image reply')
+      if (!(bytes instanceof Uint8Array) || bytes.length < 4 || bytes.length > MAX_IMAGE_BYTES || bytes[0] !== 255 || bytes[1] !== 216 || bytes[2] !== 255) throw new Error('Invalid JPEG image reply')
       const image = process(bytes) // Main must decode and validate before accepting renderer bytes.
       pending = { ...image, ...at, token: randomBytes(16).toString('hex') }
       decode = null

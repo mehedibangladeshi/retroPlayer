@@ -233,3 +233,18 @@ fn volume_defaults_to_one_and_levels_need_an_output() {
     p.set_volume(3.0);
     assert_eq!(p.volume(), 1.0);
 }
+
+/// A decoder opened (and checked) once is handed over as is, so the file cannot be swapped
+/// or removed between the check and the load.
+#[test]
+fn load_decoder_uses_the_already_opened_file() {
+    let path = std::env::temp_dir().join(format!("load_decoder_{}.wav", std::process::id()));
+    std::fs::copy(fixture(), &path).unwrap();
+    let decoder = player_core::Decoder::open(&path).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    let (mut p, _rx) = Player::new();
+    match p.load_decoder(decoder) {
+        Ok(()) => assert!((249..=251).contains(&p.snapshot().duration_ms.unwrap())),
+        Err(e) => assert_eq!(e.code, ErrorCode::NoOutputDevice),
+    }
+}

@@ -25,7 +25,7 @@ use std::sync::mpsc::{self, Sender};
 use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use player_core::{Cover, ErrorCode, Playlist, Player, PlayerError, PlayerEvent, Status, scan_album, track_cover};
+use player_core::{Cover, Decoder, ErrorCode, Playlist, Player, PlayerError, PlayerEvent, Status, scan_album, scan_paths, track_cover};
 use protocol::{Command, Event, WireAlbum, WireErrorCode, cover_url, parse_command};
 
 const MAX_LINE_BYTES: usize = 1024 * 1024;
@@ -163,32 +163,48 @@ fn load_track(
     art: &mut Option<Cover>,
     send: &dyn Fn(Event),
     play: bool,
+    opened: Option<Decoder>,
 ) -> Result<(), PlayerError> {
     // All track-loading paths (single file, album navigation and repeat) share this reset.
     // Separate from Player's audio generation: failed loads also invalidate lyric work.
     static LOAD_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let load_id = LOAD_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
     send(Event::Lyrics { path: path.to_string_lossy().into_owned(), load_id, lyrics: protocol::WireLyrics::None });
-    let r = player.load(path);
+    let r = match opened {
+        Some(d) => player.load_decoder(d),
+        None => player.load(path),
+    };
     let cover = if r.is_ok() { track_cover(path).or_else(|| album_cover.cloned()) } else { None };
     publish_art(art, cover, send);
-    // Optional probing runs here, never on the decoder/output callback. A metadata
-    // failure leaves the load's none event in place and cannot stop successful audio.
-    // Tags do not require output hardware; publish them before propagating load errors.
-    let lyrics = catch_unwind(AssertUnwindSafe(|| player_core::lyrics::read_lyrics(path)));
-    match lyrics {
-        Ok(Some(lyrics)) => {
-            let lyrics = match lyrics {
-                player_core::lyrics::Lyrics::Plain(text) => protocol::WireLyrics::Plain { text },
-                player_core::lyrics::Lyrics::Timed(cues) => protocol::WireLyrics::Timed { cues: cues.into_iter().map(|c| protocol::WireLyricCue { position_ms: c.position_ms, text: c.text }).collect() },
-            };
-            send(Event::Lyrics { path: path.to_string_lossy().into_owned(), load_id, lyrics });
+    start_and_probe(
+        || {
+            r?;
+            if play { player.play() } else { Ok(()) }
         },
-        Err(_) => eprintln!("engine-sidecar: optional lyrics metadata failed"),
-        Ok(None) => {}
-    }
-    r?;
-    if play { player.play() } else { Ok(()) }
+        || {
+            // Optional probing runs after starting audio, never on the decoder/output callback.
+            // Tags do not require output hardware; publish them before propagating load errors.
+            let lyrics = catch_unwind(AssertUnwindSafe(|| player_core::lyrics::read_lyrics(path)));
+            match lyrics {
+                Ok(Some(lyrics)) => {
+                    let lyrics = match lyrics {
+                        player_core::lyrics::Lyrics::Plain(text) => protocol::WireLyrics::Plain { text },
+                        player_core::lyrics::Lyrics::Timed(cues) => protocol::WireLyrics::Timed { cues: cues.into_iter().map(|c| protocol::WireLyricCue { position_ms: c.position_ms, text: c.text }).collect() },
+                    };
+                    send(Event::Lyrics { path: path.to_string_lossy().into_owned(), load_id, lyrics });
+                },
+                Err(_) => eprintln!("engine-sidecar: optional lyrics metadata failed"),
+                Ok(None) => {}
+            }
+        },
+    )
+}
+
+/// Even failed loads/starts can have readable tags, but optional probing must never delay play.
+fn start_and_probe(start: impl FnOnce() -> Result<(), PlayerError>, probe: impl FnOnce()) -> Result<(), PlayerError> {
+    let result = start();
+    probe();
+    result
 }
 
 fn invalid_state(msg: &str) -> PlayerError {
@@ -265,7 +281,7 @@ fn on_ended(
         playlist.as_mut().and_then(|pl| pl.advance().map(Path::to_path_buf))
     };
     match end_action(opts.looped, track, playlist_next) {
-        EndAction::Load(p) => load_track(player, &p, cover.as_ref(), art, send, true),
+        EndAction::Load(p) => load_track(player, &p, cover.as_ref(), art, send, true, None),
         EndAction::StopWithSound => {
             // The clip may not be loaded (tests, missing asset): that is not an error.
             if let Err(e) = player.play_sound("stop") {
@@ -281,6 +297,48 @@ fn panic_message(p: &(dyn std::any::Any + Send)) -> String {
         .map(|s| s.to_string())
         .or_else(|| p.downcast_ref::<String>().cloned())
         .unwrap_or_else(|| "unknown".into())
+}
+
+/// Install a scanned playlist (album or path list), announce it, then load track `index`
+/// (out of range: track 0), reshuffling from it when Shuffle is on.
+#[allow(clippy::too_many_arguments)]
+fn start_playlist(
+    player: &mut Player,
+    playlist: &mut Option<Playlist>,
+    opts: &Opts,
+    art: &mut Option<Cover>,
+    send: &dyn Fn(Event),
+    mut pl: Playlist,
+    index: usize,
+    play: bool,
+    skipped: Vec<String>,
+    keep_playing: bool,
+) -> Result<(), PlayerError> {
+    let index = if index < pl.album().tracks.len() { index } else { 0 };
+    let first = if opts.shuffle {
+        pl.reshuffle_from(index, seed());
+        pl.current().map(|i| pl.album().tracks[i].path.clone())
+    } else {
+        pl.select(index).map(Path::to_path_buf)
+    };
+    // An edit can change the cursor without changing the loaded track. Do not open a
+    // decoder or call load_track here: even reloading the same path interrupts audio.
+    if keep_playing && first.as_deref().is_some_and(|p| player.snapshot().track.as_ref().is_some_and(|t| t.path == p)) {
+        send(Event::Playlist { album: Some(WireAlbum::from(pl.album())), skipped });
+        *playlist = Some(pl);
+        return Ok(());
+    }
+    // A first track whose decoder cannot start must not replace the old playlist, so it is
+    // opened before anything is announced and that same decoder is loaded: a second open
+    // could meet a swapped file (output and play errors can still follow).
+    let opened = first.as_deref().map(Decoder::open).transpose()?;
+    send(Event::Playlist { album: Some(WireAlbum::from(pl.album())), skipped });
+    let cover = pl.album().cover.clone();
+    *playlist = Some(pl);
+    match first {
+        Some(p) => load_track(player, &p, cover.as_ref(), art, send, play, opened),
+        None => Ok(()),
+    }
 }
 
 /// `sounds` remembers every key sound loaded successfully (name -> path) so the
@@ -303,38 +361,49 @@ fn dispatch(
     match cmd {
         Command::Load { path } => {
             if playlist.take().is_some() {
-                send(Event::Playlist { album: None });
+                send(Event::Playlist { album: None, skipped: vec![] });
             }
-            load_track(player, Path::new(&path), None, art, send, false)
+            load_track(player, Path::new(&path), None, art, send, false, None)
         }
         // Scanning blocks this thread briefly (tags, durations); acceptable for one album.
         Command::LoadAlbum { path, index, play } => {
-            let mut pl = Playlist::new(scan_album(Path::new(&path))?);
-            send(Event::Playlist { album: Some(WireAlbum::from(pl.album())) });
-            let index = if index < pl.album().tracks.len() { index } else { 0 };
-            let first = if opts.shuffle {
-                pl.reshuffle_from(index, seed());
-                pl.current().map(|i| pl.album().tracks[i].path.clone())
-            } else {
-                pl.select(index).map(Path::to_path_buf)
-            };
-            let cover = pl.album().cover.clone();
-            *playlist = Some(pl);
-            match first {
-                Some(p) => load_track(player, &p, cover.as_ref(), art, send, play),
-                None => Ok(()),
-            }
+            let pl = Playlist::new(scan_album(Path::new(&path))?);
+            start_playlist(player, playlist, opts, art, send, pl, index, play, vec![], false)
+        }
+        // Scanning happens before anything changes, so a failure leaves the player as it was.
+        Command::LoadPaths { paths, index, play, keep_playing } => {
+            let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+            let list = scan_paths(&paths, index)?;
+            // Only the explicitly selected input entry can opt in, never a fallback
+            // chosen after skipping an unreadable entry or an out-of-range index.
+            let keep_playing = keep_playing && paths.get(index) == list.album.tracks.get(list.start).map(|t| &t.path);
+            let skipped = list.skipped.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+            start_playlist(player, playlist, opts, art, send, Playlist::new(list.album), list.start, play, skipped, keep_playing)
         }
         Command::ScanAlbum { path } => {
             let album = scan_album(Path::new(&path)).ok().map(|a| WireAlbum::from(&a));
             send(Event::AlbumInfo { path, album });
             Ok(())
         }
+        Command::ScanPaths { paths } => {
+            let input: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
+            let (tracks, skipped) = match scan_paths(&input, 0) {
+                Ok(list) => (
+                    WireAlbum::from(&list.album).tracks,
+                    list.skipped.iter().map(|p| p.to_string_lossy().into_owned()).collect(),
+                ),
+                // An empty/all-skipped scan still has a successful read-only reply.
+                Err(e) if e.code == ErrorCode::UnsupportedFormat => (vec![], paths.clone()),
+                Err(e) => return Err(e),
+            };
+            send(Event::PathsInfo { paths, tracks, skipped });
+            Ok(())
+        }
         Command::PlayIndex { index } => {
             let pl = playlist.as_mut().ok_or_else(|| invalid_state("no album loaded"))?;
             let path = pl.select(index).map(Path::to_path_buf).ok_or_else(|| invalid_state("track index out of range"))?;
             let cover = pl.album().cover.clone();
-            load_track(player, &path, cover.as_ref(), art, send, true)
+            load_track(player, &path, cover.as_ref(), art, send, true, None)
         }
         // `previous` on the first track returns that track; reloading it restarts from 0.
         Command::Next | Command::Previous => {
@@ -342,7 +411,7 @@ fn dispatch(
             let to = if matches!(cmd, Command::Next) { pl.next() } else { pl.previous() };
             let Some(path) = to.map(Path::to_path_buf) else { return Ok(()) };
             let cover = pl.album().cover.clone();
-            load_track(player, &path, cover.as_ref(), art, send, true)
+            load_track(player, &path, cover.as_ref(), art, send, true, None)
         }
         Command::SetVolume { volume } => {
             player.set_volume(volume as f32);
@@ -475,7 +544,7 @@ fn main() {
                     message: format!("engine panic: {}", panic_message(&*p)),
                 });
                 if playlist.take().is_some() {
-                    send(Event::Playlist { album: None });
+                    send(Event::Playlist { album: None, skipped: vec![] });
                 }
                 publish_art(&mut art, None, &send);
                 // The player may be left half-updated (locks, streams), so discard it
@@ -514,6 +583,26 @@ fn main() {
 mod tests {
     use super::*;
     use std::io::Cursor;
+
+    #[test]
+    fn playback_starts_before_optional_lyrics_probe() {
+        let started = std::cell::Cell::new(false);
+        start_and_probe(
+            || { started.set(true); Ok(()) },
+            || assert!(started.get(), "lyrics probing must not delay play"),
+        ).unwrap();
+    }
+
+    #[test]
+    fn failed_play_still_probes_metadata_and_preserves_the_error() {
+        let probed = std::cell::Cell::new(false);
+        let result = start_and_probe(
+            || Err(invalid_state("play failed")),
+            || probed.set(true),
+        );
+        assert!(probed.get());
+        assert_eq!(result.unwrap_err().message, "play failed");
+    }
 
     #[test]
     fn should_advance_only_for_current_generation_and_track() {

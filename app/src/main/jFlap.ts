@@ -1,4 +1,5 @@
-import { flapSpreadWidth } from '@shared/jFlap'
+import { FLAP_MAX_PAGES, flapSpreadWidth } from '@shared/jFlap'
+import { FLAP_BAR, FLAP_BORDER } from '@shared/flapGeometry'
 import { textPage } from '@shared/jFlapText'
 import type { RackFile } from './rack'
 import type { AlbumCustom } from '@shared/rack'
@@ -33,14 +34,14 @@ export function flapSession() {
 
 /** Reserve scale for the maximum three-page spread, never native space for hidden pages. */
 export function flapBounds(album: { x: number; y: number; width: number; height: number }, area: { x: number; y: number; width: number; height: number }, visible = 1) {
-  const bar = 34 // round(62 * CHROME_SCALE), fixed chrome
+  const frame = 2 * FLAP_BORDER // thick border on both sides, outside the page area
   const scale = album.width / 937
   const x = album.x + album.width
-  const y = Math.round(album.y + bar + (71.5 - 62) * scale - bar)
+  const y = Math.round(album.y + (71.5 - 62) * scale)
   const available = area.x + area.width - x
-  const page = Math.floor(Math.min(794 * scale, available * 794 / (794 * 3 - 4), area.y + area.height - y - bar))
+  const page = Math.floor(Math.min(794 * scale, (available - frame) * 794 / (794 * 3 - 4), area.y + area.height - y - FLAP_BAR - frame))
   if (available < 60 || page < 1 || y < area.y) return null
-  return { x, y, width: flapSpreadWidth(page, visible), height: page + bar }
+  return { x, y, width: flapSpreadWidth(page, visible) + frame, height: page + FLAP_BAR + frame }
 }
 
 /** Try the ordinary group nudge with the preferred full spread before capping page scale.
@@ -50,7 +51,7 @@ export function flapGroupNudge(group: Rect[], album: Rect, area: Rect): { dx: nu
   const scale = album.width / 937
   const spread = {
     x: album.x + album.width, y: Math.round(album.y + 9.5 * scale),
-    width: Math.round((794 * 3 - 4) * scale), height: Math.round(794 * scale) + 34
+    width: Math.round((794 * 3 - 4) * scale) + 2 * FLAP_BORDER, height: Math.round(794 * scale) + FLAP_BAR + 2 * FLAP_BORDER
   }
   return fitGroup([...group, spread], area)
 }
@@ -62,11 +63,23 @@ export function saveFlapText(file: RackFile, state: FlapState, authorized: boole
   const entry = file.entries.find((e) => e.dir === state.dir)
   if (!entry || arg.dir !== state.dir || arg.revision !== state.revision) throw new Error('Album changed; reopen the text editor')
   const pages = [...(entry.custom?.pages ?? [])]
-  if (!Number.isInteger(arg.index) || (arg.index as number) < 0 || (arg.index as number) > pages.length || (arg.index as number) >= 3) throw new Error('Invalid page')
+  if (!Number.isInteger(arg.index) || (arg.index as number) < 0 || (arg.index as number) > pages.length || (arg.index as number) >= FLAP_MAX_PAGES) throw new Error('Invalid page')
   const page = textPage(arg.page)
   if (page === undefined) throw new Error('Title must be at most 60 characters and description at most 600')
   pages.splice(arg.index as number, 1, ...(page ? [page] : []))
   const custom: AlbumCustom = { ...entry.custom, pages }
   if (!pages.length) delete custom.pages
   return { ...file, entries: file.entries.map((e) => e === entry ? { ...e, custom } : e) }
+}
+
+/** Request target/revision is checked by IPC; hashed image references travel with their page. */
+export function moveFlapPage(file: RackFile, state: FlapState, authorized: boolean, index: number, delta: -1 | 1): RackFile {
+  if (!authorized || !state.open || !state.eligible) throw new Error('J-Flap is no longer available')
+  const entry = file.entries.find(e => e.dir === state.dir)
+  if (!entry) throw new Error('Album changed; reopen the text editor')
+  const pages = [...(entry.custom?.pages ?? [])]
+  const target = index + delta
+  if (!Number.isInteger(index) || (delta !== -1 && delta !== 1) || index < 0 || index >= pages.length || target < 0 || target >= pages.length) return file
+  ;[pages[index], pages[target]] = [pages[target], pages[index]]
+  return { ...file, entries: file.entries.map(e => e === entry ? { ...e, custom: { ...e.custom, pages } } : e) }
 }

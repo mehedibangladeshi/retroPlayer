@@ -1,24 +1,30 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { currentLyric, lyricsFollow, type Cue } from '@shared/syncedLyrics'
+import { lyricScroll } from './lyricScroll'
 
 /** Mounted per lyric load identity. Playback position comes only from engine events. */
 export default function SyncedLyrics({ cues, positionMs }: { cues: Cue[]; positionMs: number }) {
   const scroller = useRef<HTMLDivElement>(null)
+  const scroll = useRef<ReturnType<typeof lyricScroll> | null>(null)
   const [following, setFollowing] = useState(true)
   const current = currentLyric(cues, positionMs)
   const manual = (): void => setFollowing(f => lyricsFollow(f, 'manual'))
   useLayoutEffect(() => {
     const box = scroller.current
-    if (!box || !following) return
-    const centre = (): void => {
+    if (!box) return
+    scroll.current = lyricScroll(current => {
       const line = box.querySelector<HTMLElement>(`[data-cue="${current}"]`)
       const top = line ? line.offsetTop - box.clientHeight / 2 + line.offsetHeight / 2 : 0
       box.scrollTo({ top, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
-    }
-    centre()
-    const observer = new ResizeObserver(centre)
-    observer.observe(box)
-    return () => observer.disconnect()
+    }, resize => {
+      const observer = new ResizeObserver(resize)
+      observer.observe(box)
+      return () => observer.disconnect()
+    })
+    return () => { scroll.current?.dispose(); scroll.current = null }
+  }, [])
+  useLayoutEffect(() => {
+    scroll.current?.update(current, following)
   }, [current, following, cues])
   return <>
     <div className="al-lyrics-sync" ref={scroller} tabIndex={0} role="region" aria-label="Synchronized lyrics"

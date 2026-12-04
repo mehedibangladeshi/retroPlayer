@@ -2,6 +2,17 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { AlbumArtwork } from '../src/main/albumArtwork.ts'
 
+test('Mixtape artwork never inherits another album or a playing track cover, including after clear', () => {
+  let cover: string | null = 'data:mix'
+  const art = new AlbumArtwork(() => cover)
+  art.playlist('/folder')
+  art.artwork('data:track')
+  assert.equal(art.playlist('mixtape:mix').cover, 'data:mix')
+  cover = null
+  assert.equal(art.edited('mixtape:mix', null)?.cover, null)
+  assert.equal(art.artwork('data:track').cover, null)
+})
+
 test('restore before playback: custom cover is published even when the engine emits no artwork', () => {
   const art = new AlbumArtwork((dir) => dir === '/a' ? 'data:custom-a' : null)
   assert.deepEqual(art.playlist('/a'), { v: 1, type: 'artwork', cover: 'data:custom-a' })

@@ -1,6 +1,6 @@
 // Pure maths for the power deck controls (no DOM), unit tested in app/test/powerMath.test.ts.
-export const KNOB_SWEEP = 270 // degrees from 0 to 10
-export const VOLUME_STEP = 0.05
+const KNOB_SWEEP = 270 // degrees from 0 to 10
+const VOLUME_STEP = 0.05
 
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v))
 
@@ -41,7 +41,7 @@ export function stepVolume(volume: number, dir: -1 | 1): number {
 /** x in design px to a position in ms within the duration, clamped; no duration gives null. */
 export function seekAt(x: number, seek: { x: number; w: number }, durationMs: number | null): number | null {
   if (durationMs === null) return null
-  return clamp01((x - seek.x) / seek.w) * durationMs
+  return Math.round(clamp01((x - seek.x) / seek.w) * durationMs)
 }
 
 /** VU needle angle for an rms 0..1, mapped in dB (-40..0) from minDeg to maxDeg, clamped. */

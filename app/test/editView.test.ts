@@ -7,6 +7,15 @@ const css = readFileSync(new URL('../src/renderer/src/views/EditView.css', impor
 const preview = readFileSync(new URL('../src/renderer/src/views/EditPreview.tsx', import.meta.url), 'utf8')
 const previewCss = readFileSync(new URL('../src/renderer/src/views/EditPreview.css', import.meta.url), 'utf8')
 
+test('edit dialog uses kind-driven sections for tabs, keyboard navigation and cassette fields', () => {
+  assert.match(view, /sectionsFor\(state\)/)
+  assert.match(view, /sections\.map\(\(item\)/)
+  assert.match(view, /sections\.indexOf\(item\)/)
+  assert.match(view, /sections\.includes\('cassette'\) && <section/)
+  assert.match(view, /kind === 'mixtape' \? 'Name' : 'Title'/)
+  assert.match(view, /className="ed-error" role="alert"/)
+})
+
 test('edit dialog uses shared dropdowns, design paging and title markup', () => {
   assert.doesNotMatch(view, /<select\b|\bcssError\b|\bCSS_MAX\b|styleError|type="checkbox"|form\.solid\b/)
   assert.doesNotMatch(view, /setStyle\(\{\s*css:|>CSS<|letter-spacing: 2px/)

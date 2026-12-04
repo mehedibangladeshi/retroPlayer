@@ -81,7 +81,7 @@ for (const title of ['Second','Third']) {
  await wait(()=>jf.ev("!document.querySelector('#jf-title')"))
 }
 assert.deepEqual(await jf.ev('(await window.retro.getJFlap()).pages.map(p=>p.title??p.description)'),['Description only','Second','Third'])
-assert.equal(await jf.ev("[...document.querySelectorAll('button')].some(b=>b.textContent==='Add text')"),false)
+assert.equal(await jf.ev("!!document.querySelector('[aria-label=\"Unfold another page\"]')"),true) // up to 5 pages: a third page still has room for more
 await jf.ev("document.querySelector('[aria-label=\"Clear page 2\"]').click()")
 await wait(()=>jf.ev("!!document.querySelector('[role=alertdialog]')"))
 await jf.ev("document.querySelector('[role=alertdialog] button').click()")

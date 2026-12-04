@@ -35,7 +35,7 @@ const view = () => al.ev(`({title:document.querySelector('.al-lyrics-head h2')?.
 await wait(()=>al.ev(`document.querySelectorAll('.al-tab').length===3`))
 await tab('Lyric')
 await wait(async()=> (await view()).title==='Copper spool')
-assert.deepEqual(await view(), {title:'Copper spool',artist:'Tape tester',message:'No lyrics for this track',hint:'Lyrics are read from the track’s tags',kind:'none'})
+assert.deepEqual(await view(), {title:'Copper spool',artist:'Tape tester',message:'No lyrics for this track',hint:'Paste lyrics or import a .lrc / .txt file',kind:'none'})
 await tab('J-Flap')
 const jf = await connect(await wait(async()=> (await pages()).find(p=>p.url.endsWith('#jflap'))))
 await wait(()=>jf.ev('window.retro.getJFlap().then(s=>s.open)'))
@@ -47,7 +47,7 @@ await al.call('Page.reload');await wait(()=>al.ev(`!!document.querySelector('.al
 await wait(async()=> (await view()).title==='Copper spool')
 assert.equal((await view()).message,'No lyrics for this track')
 // Observe actual sidecar reset delivery to the album after a same-path reload.
-await al.ev(`(()=>{globalThis.lyricEvents=[];window.retro.onEvent(e=>{if(e.type==='lyrics')lyricEvents.push(e)});return true})()`)
+await al.ev(`(()=>{globalThis.lyricEvents=[];window.retro.onEvent(e=>{if(e.type==='lyrics'&&e.loadId!==lyricEvents.at(-1)?.loadId)lyricEvents.push(e)});return true})()`)
 for(let i=0;i<2;i++) {
  await pl.ev(`window.retro.send({v:1,type:'loadAlbum',path:${JSON.stringify(dirs[0])},play:false})`)
  await wait(()=>al.ev(`lyricEvents.length===${i+1}`))

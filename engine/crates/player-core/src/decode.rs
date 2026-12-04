@@ -1,6 +1,5 @@
 //! Symphonia-based decoder: opens a file, yields interleaved f32 blocks, seeks.
 
-use std::fs::File;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
@@ -43,15 +42,16 @@ fn time_to_ms(t: Time) -> u64 {
 
 impl Decoder {
     pub fn open(path: &Path) -> Result<Self, PlayerError> {
-        let file = File::open(path).map_err(|e| match e.kind() {
+        // Non-blocking open + type check on the handle: a FIFO must not hang the engine.
+        let file = crate::album::open_regular(path).map_err(|e| match e.kind() {
             ErrorKind::NotFound => {
                 err(ErrorCode::FileNotFound, format!("{}: not found", path.display()))
             }
+            ErrorKind::InvalidInput => {
+                err(ErrorCode::UnsupportedFormat, format!("{}: not a regular file", path.display()))
+            }
             _ => err(ErrorCode::Internal, format!("{}: {e}", path.display())),
         })?;
-        if file.metadata().map(|m| m.is_dir()).unwrap_or(false) {
-            return Err(err(ErrorCode::UnsupportedFormat, "path is a directory"));
-        }
 
         let mss = MediaSourceStream::new(Box::new(file), Default::default());
         let mut hint = Hint::new();

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { coverName, coverTooLarge, editBounds, editState, planSave, EDIT_SIZE } from '../src/main/albumEdit.ts'
+import { coverName, coverTooLarge, editBounds, editState, planSave, planClearCover, EDIT_SIZE } from '../src/main/albumEdit.ts'
 import { contextMenu } from '../src/main/contextMenu.ts'
 import { rackMenuTemplate } from '../src/main/rackIpc.ts'
 import { parseAlbumCustom, spineText, type RackEntry } from '../src/main/rack.ts'
@@ -9,10 +9,41 @@ import { parseAlbumCustom, spineText, type RackEntry } from '../src/main/rack.ts
 const entry = (over: Partial<RackEntry> = {}): RackEntry => ({ dir: '/m/a', text: 'A', image: null, bg: '#112233', ink: '#ffffff', lastUsed: 1, ...over })
 const bytes = Buffer.from([1, 2, 3, 4])
 
+test('Mixtape edit plans rename visible text and retain spine formatting without a folder', () => {
+  const e = entry({ dir: 'mixtape:mix', kind: 'mixtape' })
+  const p = planSave({ dir: e.dir, design: 'red', custom: { text: '<b>Road trip</b>', spineStyle: { italic: true } } }, [e], null, parseAlbumCustom, e.dir)
+  assert.equal(p.name, 'Road trip')
+  assert.deepEqual(p.custom, { text: '<b>Road trip</b>', spineStyle: { italic: true } })
+  const state = editState(e, { dir: e.dir, title: 'Road trip', artist: null, year: null, cover: 'data:cover', tracks: [] }, 'data:cover', spineText)
+  assert.equal(state.kind, 'mixtape')
+  assert.equal(state.defaultText, 'Road trip')
+  assert.equal(state.defaultCover, null)
+})
+
+test('cover clear plan preserves current style and design, and targets only the playing rack entry', () => {
+  const e = entry({ dir: 'mixtape:mix', kind: 'mixtape', design: 'red', custom: { cover: 'aaaaaaaa.jpg', text: 'Mix', spineStyle: { bold: true } } })
+  const p = planClearCover([e], e.dir)!
+  assert.equal(p.coverOnly, true)
+  assert.deepEqual(p.custom, { text: 'Mix', spineStyle: { bold: true } })
+  assert.equal(p.design, 'red')
+  assert.equal(planClearCover([e], null), null)
+  assert.equal(planClearCover([e], '/other'), null)
+})
+
 test('coverName: first 32 hex of the sha256 of the bytes, .jpg', () => {
   const name = coverName(bytes)
   assert.equal(name, createHash('sha256').update(bytes).digest('hex').slice(0, 32) + '.jpg')
   assert.match(name, /^[a-f0-9]{32}\.jpg$/)
+})
+
+test('planSave rejects explicit blank titles before parsing for folders and Mixtapes', () => {
+  for (const kind of [undefined, 'mixtape'] as const) {
+    const target = entry({ ...(kind ? { kind } : {}), custom: { text: 'Old' } })
+    for (const text of ['', ' \t ', '<b></b>', ' <i> </i><br> ']) {
+      assert.throws(() => planSave({ dir: target.dir, design: 'red', custom: { text } }, [target], null, parseAlbumCustom, target.dir), { message: 'Title cannot be blank.' })
+      assert.equal(target.custom?.text, 'Old')
+    }
+  }
 })
 
 test('planSave: a renderer-supplied custom.cover is ignored; the entry keeps its own cover when no token is sent', () => {

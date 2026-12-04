@@ -1,6 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { clampInto, expandedAt, shadedBounds } from '../src/main/shade.ts'
+import { SHADE } from '../src/shared/shade.ts'
+
+test('J-Flap cannot shade; ordinary satellites retain their shade geometry', () => {
+  assert.equal('jflap' in SHADE, false)
+  assert.deepEqual(Object.keys(SHADE).sort(), ['album', 'playlist', 'power', 'rack'])
+})
 
 test('shadedBounds keeps x, y, width and sets the bar height at the fixed chrome scale', () => {
   assert.deepEqual(shadedBounds({ x: 10, y: 20, width: 937, height: 700 }, 937, 80), { x: 10, y: 20, width: 937, height: Math.round(80 * 0.55) })

@@ -1,5 +1,7 @@
 # 09: Choose and persist the album accent
 
+Status: done (verified in code 2026-11-29)
+
 **What to build:** Sample the effective cover deterministically and offer cover swatches, the eight exact mockup presets and a custom colour per album. Accent selection updates page borders and lit-tab underlines; use `.scratch/j-flap/mockups/v2/option-a-final.html` (#state=palette) as the palette reference.
 
 **Blocked by:** 05 Create, edit and clear persistent text pages

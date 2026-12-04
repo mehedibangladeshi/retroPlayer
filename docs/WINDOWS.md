@@ -67,7 +67,8 @@ override only the named rules; all other window and OS safeguards still apply.
    view sets `-webkit-app-region`, except the empty body of the album and power windows while the windows are locked
    (see Window lock). `app/test/dragRegions.test.ts` enforces this, so add the new view to that test.
 6. Minimize does not minimize. It rolls the window up into its top bar (the window shade) and back. It needs a `SHADE`
-   entry (design width and top-bar height) in `app/src/shared/shade.ts`. If the OS minimizes it anyway, main brings it back and shades it. If the window manager minimizes the player
+   entry (design width and top-bar height) in `app/src/shared/shade.ts`. If the OS minimizes it anyway, main brings it back and shades it.
+   Exception: the J-Flap has no minimize/shade control and never shades (J-Flap window rule 6, approved 2026-12-04). If the window manager minimizes the player
    with it (openbox minimizes a transient window's whole group), that is a minimize of the app, and restoring the player brings it back.
 7. Minimizing the player hides the visible side windows, and restoring the player shows them again.
 8. Closing the player saves every window's bounds, then closes them all.
@@ -108,6 +109,10 @@ override only the named rules; all other window and OS safeguards still apply.
 6. The J-Flap always has its explicit album-right attachment (J-Flap window rule 4), not an inferred dock.
    Other docks are not saved. They are rebuilt from the window positions (`inferDocks`) after every drop and at startup, so
    a layout survives a restart. A new window needs an entry in `DEFAULT_DOCKS` to set where it docks by default.
+6a. Default layout (first launch and `Windows → Reset Windows`; `DEFAULT_DOCKS` and `resetRects` in `dock.ts`): bottom row power deck | player |
+   playlist, docked edge to edge (2 px gaps). Top row: the album directly above the power deck (left edges aligned), the rack to its right, top-aligned
+   with the album and ending at the playlist's right edge (its width is computed to fill; the height is kept just under the maximum so the rack's
+   width limit allows it). Both rows are the same height. Existing users' saved layouts are untouched (`LAYOUT_VERSION` is not bumped).
 7. A shaded window stays docked, and windows docked below it move up.
 8. When a side window is shown, and after a user resize, the player's group is nudged onto the screen, unless
    that would push the player onto a loose window. A window manager ignores the nudge while the user still holds the
@@ -134,7 +139,7 @@ drew its whole design composition, title bar included, inside one `scale(fit)` t
    misaligned frames or new art.
 3. A shaded window's bar is `round(barH · 0.55)` tall at any size.
 4. The player is unchanged, because its bezel is product art, not chrome.
-5. J-Flap chrome and its shaded bar keep the fixed chrome scale. Only square page content scales down to fit
+5. J-Flap chrome keeps the fixed chrome scale (the J-Flap never shades, so there is no shaded bar). Only square page content scales down to fit
    (J-Flap window rule 3); page borders are part of that composition, not the shared docking gap.
 
 Limitation: the power window's side and bottom border is baked into its body art, so it still scales. Only its title bar
@@ -164,6 +169,8 @@ through `useLocked()`.
    locked returns to its dock spot.
 8. The empty areas of the album and power windows become drag surfaces only while locked: the body gets the `.locked`
    class and `-webkit-app-region: drag`, and every button is `no-drag`. Rack and playlist content never drags.
+   Album implements its body surface with a childless `::before` layer, before the controls. Putting `drag` on the body
+   itself lets later artwork and edges inherit it and overwrite the controls' `no-drag` regions in Chromium.
    `app/test/dragRegions.test.ts` enforces this.
 
 Limitation: on macOS no move events arrive during a drag, so the group follows at the drop. Group resize applies at
@@ -227,9 +234,9 @@ clarifications below. No other window's size, gap, drag, security or OS rules ch
    Page reveal/fold may resize this window alone while locked; it never scales the rest of the group. It never
    re-anchors to a visible ancestor when the album hides: it folds instead. Reopening while locked returns only
    to the album-right hinge and recalculates fit.
-6. Its own minimize/shade control retains normal side-window shade behavior: roll up to the fixed-scale bar,
-   retain the page/reveal count, disallow user resizing, and recalculate fit on unshade. OS minimization is handled
-   by the shared restore/shade safeguards. An album hide/close/shade overrides this state and fully folds it;
+6. The J-Flap has no minimize/shade control and never shades. This is an approved exception to Side windows rule 6
+   (tester feedback, 2026-12-04: drop minimize to give the flap room); other side windows keep their shade behaviour.
+   If the OS minimizes the J-Flap anyway, main restores it unshaded. An album hide/close/shade overrides this state and fully folds it;
    reopening starts unshaded. The shared macOS detach-before-hide, Linux resize helper, Windows fractional-scale
    move handling and programmatic-move suppression remain mandatory.
 

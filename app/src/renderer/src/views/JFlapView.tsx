@@ -1,10 +1,13 @@
 import { ACCENT_FALLBACK, ACCENT_PRESETS } from '@shared/jFlapAccent'
 import { clampCrop, cropPixels, panCrop, zoomCrop, type Crop } from '@shared/jFlapCrop'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { flapHinges, flapVisiblePages } from '@shared/jFlap'
+import { flapClamp, flapGeometry, flapMoveTarget, flapPageKey, flapScrollLeft, flapSelect, flapSettle, flapShownPages, FLAP_BAR, FLAP_BORDER } from '@shared/flapGeometry'
+import { FLAP_MAX_PAGES, flapHinges } from '@shared/jFlap'
+import type { FlapPendingMove } from '@shared/flapGeometry'
 import type { FlapImagePick, FlapState, TextPage } from '@shared/jFlap'
 import { useJFlap } from '../useJFlap'
 import { pickFlapImage } from '../jFlapImage'
+import { latestSave } from '../latestSave'
 import fontUrl from '../../../../../assets/font/Montserrat/Montserrat-VariableFont_wght.ttf?url'
 import './JFlapView.css'
 
@@ -27,13 +30,13 @@ function AccentPalette({ state }: { state: FlapState }) {
     document.addEventListener('keydown', escape, true)
     return () => { window.removeEventListener('blur', blur); document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape, true) }
   }, [open])
-  const save = async (colour: string | null): Promise<void> => {
-    if (!state.dir || saving) return
+  const [save] = useState(() => latestSave(async (colour: string | null): Promise<void> => {
+    if (!state.dir) return
     setSaving(true)
     try { await window.retro.saveJFlapAccent({ dir: state.dir, revision: state.revision, colour }); setError('') }
     catch (err) { setError(String(err)) }
     finally { setSaving(false) }
-  }
+  }))
   const swatches = (label: string, colours: readonly string[]): React.ReactNode => <>
     <h5>{label}</h5><div className="jf-swatches" role="group" aria-label={label}>{colours.map(colour => <button key={colour} className="jf-swatch" aria-label={`Accent ${colour}`} aria-pressed={accent === colour} style={{ background: colour }} disabled={saving} onClick={() => void save(colour)} />)}</div>
   </>
@@ -43,7 +46,7 @@ function AccentPalette({ state }: { state: FlapState }) {
       {swatches('From cover', state.coverSwatches ?? [])}
       <button className="jf-auto" aria-label="Use automatic cover accent" aria-pressed={!!state.accentAutomatic} disabled={saving} onClick={() => void save(null)}>Automatic from cover</button>
       {swatches('Presets', ACCENT_PRESETS)}
-      <h5>Custom</h5><div className="jf-custom"><input type="color" aria-label="Custom accent colour" value={accent} disabled={saving} onChange={e => void save(e.target.value)} /><span>{accent}</span></div>
+      <h5>Custom</h5><div className="jf-custom"><input type="color" aria-label="Custom accent colour" value={accent} onChange={e => void save(e.target.value)} /><span>{accent}</span></div>
       <p className="jf-palette-note">Saved for this album.</p>
       {error && <p role="alert">{error}</p>}
     </div>}
@@ -165,9 +168,10 @@ function PageContent({ state, index }: { state: FlapState; index: number }) {
   </>
 }
 
-function Spread({ state, scale, reduced }: { state: FlapState; scale: number; reduced: boolean }) {
-  const visible = flapVisiblePages(state.open, state.pages.length, state.reveal)
+function Spread({ state, scale, reduced, selected, onSelect }: { state: FlapState; scale: number; reduced: boolean; selected: number; onSelect: (index: number) => void }) {
+  const visible = flapShownPages(state.open, state.pages.length, state.reveal)
   const [motion, setMotion] = useState({ previous: 0, visible: 0 })
+  const scroller = useRef<HTMLDivElement>(null)
   useEffect(() => {
     // Two frames establish the closed hinge on first mount before opening it.
     let second = 0
@@ -176,30 +180,71 @@ function Spread({ state, scale, reduced }: { state: FlapState; scale: number; re
     })
     return () => { cancelAnimationFrame(first); cancelAnimationFrame(second) }
   }, [visible])
+  // A move or a new selection scrolls its page into view (declared first so the newest-page scroll below wins on open).
+  useEffect(() => {
+    const el = scroller.current
+    if (el && visible > 3) el.scrollTo({ left: flapScrollLeft(selected, el.scrollLeft, el.clientWidth, scale), behavior: 'smooth' })
+  }, [selected, scale, visible])
+  // The window shows three pages; bring the newest one into view when there are more.
+  useEffect(() => { scroller.current?.scrollTo({ left: Math.max(0, visible - 3) * 792 * scale, behavior: 'smooth' }) }, [visible, scale])
   const hinges = flapHinges(motion.previous, motion.visible, reduced)
+  const hinge = (index: number): { angle: number; delay: number } => index < 3 ? hinges[index] : { angle: index < motion.visible ? 0 : index % 2 ? -172 : 172, delay: 0 }
   const page = (index: number): React.ReactNode => {
-    const h = hinges[index]
+    const h = hinge(index)
     const shown = index < visible
     const hasPage = index < state.pages.length
     return <div className={`jf-hinge jf-hinge-${index + 1} ${index < motion.visible ? 'open' : ''}`} style={{ '--angle': `${h.angle}deg`, '--delay': `${h.delay}ms` } as CSSProperties}>
-      <div className="jf-face" inert={!shown} aria-hidden={!shown}>
+      <div className="jf-face" data-index={index} inert={!shown} aria-hidden={!shown}>
         {index <= state.pages.length && <PageContent key={`${state.revision}:${state.draft}`} state={state} index={index} />}
         {shown && index === 0 && <button className="jf-fold" aria-label="Fold J-Flap" onClick={() => window.retro.foldJFlap()}><svg viewBox="0 0 10 18"><path d="m7 2-5 7 5 7" /></svg></button>}
-        {shown && hasPage && index === state.pages.length - 1 && state.pages.length < 3 && !state.reveal && <button className="jf-fold jf-right" aria-label="Unfold another page" onClick={() => window.retro.revealJFlap(true, state.revision)}><svg viewBox="0 0 10 18"><path d="m3 2 5 7-5 7" /></svg></button>}
+        {shown && hasPage && index === state.pages.length - 1 && state.pages.length < FLAP_MAX_PAGES && !state.reveal && <button className="jf-fold jf-right" aria-label="Unfold another page" onClick={() => window.retro.revealJFlap(true, state.revision)}><svg viewBox="0 0 10 18"><path d="m3 2 5 7-5 7" /></svg></button>}
         {shown && !hasPage && index > 0 && <button className="jf-fold" aria-label="Fold this page back" onClick={() => window.retro.revealJFlap(false, state.revision)}><svg viewBox="0 0 10 18"><path d="m7 2-5 7 5 7" /></svg></button>}
       </div>
-      {index < 2 && page(index + 1)}
+      {index < FLAP_MAX_PAGES - 1 && page(index + 1)}
     </div>
   }
-  return <div className="jf-spread" style={{ transform: `scale(${scale})` }}>{page(0)}</div>
+  const strip = visible > 3
+  const choose = (e: React.SyntheticEvent): void => {
+    const index = flapSelect(Number((e.target as Element).closest('.jf-face')?.getAttribute('data-index')), state.pages.length)
+    if (index !== null) onSelect(index)
+  }
+  return <div ref={scroller} className={`jf-scroll ${strip ? 'strip' : ''}`} onPointerDownCapture={choose} onFocusCapture={choose}>
+    <div className="jf-sizer" style={strip ? { width: (794 * visible - 2 * (visible - 1)) * scale } : undefined}>
+      <div className="jf-spread" style={{ transform: `scale(${scale})` }}>{page(0)}</div>
+    </div>
+  </div>
+}
+
+function MoveButtons({ state, selected, busy, onMove }: { state: FlapState; selected: number; busy: boolean; onMove: (delta: -1 | 1) => void }) {
+  const arrow = (delta: -1 | 1, label: string, path: string): React.ReactNode => <button className={`jf-chrome jf-move jf-move-${delta < 0 ? 'left' : 'right'}`} aria-label={label} title={label} disabled={busy || flapMoveTarget(selected, state.pages.length, delta) === null} onClick={() => onMove(delta)}><svg viewBox="0 0 10 18"><path d={path} /></svg></button>
+  return <>{arrow(-1, 'Move page left', 'm7 3-5 6 5 6')}{arrow(1, 'Move page right', 'm3 3 5 6-5 6')}</>
 }
 
 export default function JFlapView() {
   const state = useJFlap()
-  const [shaded, setShaded] = useState(false)
-  const [pageSize, setPageSize] = useState(Math.max(1, window.innerHeight - 34))
+  const [pick, setPick] = useState<{ dir: string | null | undefined; index: number }>({ dir: undefined, index: 0 }) // the page the move buttons act on, per album
+  const [pending, setPending] = useState<(FlapPendingMove & { dir: string | null | undefined }) | null>(null)
+  const count = state?.pages.length ?? 0
+  const selected = flapClamp(pick.dir === state?.dir ? pick.index : 0, count)
+  const setSelected = (index: number): void => setPick({ dir: state?.dir, index: flapClamp(index, count) })
+  // The move IPC returns void either way: settle on the next state (new revision) instead of on its promise.
+  if (pending && state && (state.dir !== pending.dir || state.revision !== pending.revision)) {
+    setPending(null)
+    setPick({ dir: state.dir, index: state.dir === pending.dir ? flapSettle(pending, state.revision, state.pages) ?? 0 : 0 })
+  }
+  useEffect(() => {
+    if (!pending) return
+    const t = setTimeout(() => setPending(null), 2000)
+    return () => clearTimeout(t)
+  }, [pending])
+  const move = (delta: -1 | 1): void => {
+    const target = flapMoveTarget(selected, count, delta)
+    if (!state?.dir || pending || target === null) return
+    setPending({ dir: state.dir, from: selected, target, revision: state.revision, keys: state.pages.map(flapPageKey) })
+    window.retro.moveJFlapPage({ dir: state.dir, revision: state.revision, index: selected, delta }).catch(() => setPending(null))
+  }
+  const [pageSize, setPageSize] = useState(Math.max(1, flapGeometry(window.innerHeight).page))
   const [reduced, setReduced] = useState(matchMedia('(prefers-reduced-motion: reduce)').matches)
-  useEffect(() => window.retro.onShaded(setShaded), [])
   useEffect(() => {
     const media = matchMedia('(prefers-reduced-motion: reduce)')
     const motion = (): void => { setReduced(media.matches); window.retro.jFlapMotion(media.matches) }
@@ -208,15 +253,15 @@ export default function JFlapView() {
     return () => media.removeEventListener('change', motion)
   }, [])
   useEffect(() => {
-    const resize = (): void => { if (window.innerHeight > 34) setPageSize(window.innerHeight - 34) }
+    const resize = (): void => { if (window.innerHeight > FLAP_BAR + 2 * FLAP_BORDER) setPageSize(flapGeometry(window.innerHeight).page) }
     window.addEventListener('resize', resize)
     const key = (e: KeyboardEvent): void => { if (e.key === 'Escape') window.retro.foldJFlap() }
     window.addEventListener('keydown', key)
     return () => { window.removeEventListener('resize', resize); window.removeEventListener('keydown', key) }
   }, [])
-  return <div className="jf-stage" style={{ '--jf-accent': state?.accent ?? ACCENT_FALLBACK } as CSSProperties}>
+  return <div className="jf-stage" style={{ '--jf-accent': state?.accent ?? ACCENT_FALLBACK, '--jf-page': `${pageSize}px`, '--jf-border': `${FLAP_BORDER}px` } as CSSProperties}>
     <style>{`@font-face { font-family: 'Montserrat'; src: url(${fontUrl}) format('truetype'); font-weight: 100 900; }`}</style>
-    <div className="jf-bar"><div className="jf-titlebar" />{!shaded && state?.open && <AccentPalette key={`${state.dir}:${state.revision}`} state={state} />}<button className="jf-chrome jf-min" aria-label={shaded ? 'Restore J-Flap' : 'Roll up J-Flap'} onClick={() => window.retro.toggleShade()} /><button className="jf-chrome jf-close" aria-label="Close J-Flap" onClick={() => window.retro.closeWindow()} /></div>
-    {!shaded && state && <Spread key={state.dir} state={state} scale={pageSize / 794} reduced={reduced} />}
+    <div className="jf-bar"><div className="jf-titlebar" />{state?.open && <MoveButtons state={state} selected={selected} busy={!!pending} onMove={move} />}{state?.open && <AccentPalette key={`${state.dir}:${state.revision}`} state={state} />}<button className="jf-chrome jf-close" aria-label="Close J-Flap" onClick={() => window.retro.closeWindow()} /></div>
+    {state && <Spread key={state.dir} state={state} scale={pageSize / 794} reduced={reduced} selected={selected} onSelect={setSelected} />}
   </div>
 }

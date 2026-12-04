@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { BASIC_DESIGNS, CUSTOM_DESIGNS, CASSETTE_DESIGNS, LABEL_COLOURS, isCassetteDesign, randomDesign, titleInk } from '../src/shared/cassettes.ts'
-import { hexRgb, luminance } from '../src/shared/ink.ts'
+import { hexRgb, inkFor, luminance } from '../src/shared/ink.ts'
 
 const basic = ['black', 'blue', 'cream', 'grey', 'pastel-green', 'red', 'white', 'yellow']
 const custom = [
@@ -9,17 +9,19 @@ const custom = [
   'hissmate', 'junkman', 'low-fry-cassette', 'nagasaki-j', 'red-tape', 'red-velvet', 'sound-machine', 'tape-to-tape'
 ]
 
-test('titleInk: every design has a sampled label colour and at least 4.5 WCAG contrast', () => {
+test('titleInk: printed ink is softer than pure black/white on every label, while remaining readable', () => {
   for (const design of CASSETTE_DESIGNS) {
     const colour = LABEL_COLOURS[design]
     assert.match(colour, /^#[0-9a-f]{6}$/i, design)
     const ink = titleInk(design)
-    assert.ok(ink === '#000000' || ink === '#ffffff', design)
+    assert.match(ink, /^#[0-9a-f]{6}$/i, design)
     const labelLuminance = luminance(hexRgb(colour))
     const inkLuminance = luminance(hexRgb(ink))
     const contrast = (Math.max(labelLuminance, inkLuminance) + 0.05) / (Math.min(labelLuminance, inkLuminance) + 0.05)
-    assert.ok(contrast >= 4.5, `${design}: ${contrast}`)
-    assert.equal(ink, 1.05 / (labelLuminance + 0.05) > (labelLuminance + 0.05) / 0.05 ? '#ffffff' : '#000000', design)
+    const oldLuminance = luminance(hexRgb(inkFor(hexRgb(colour))))
+    const oldContrast = (Math.max(labelLuminance, oldLuminance) + 0.05) / (Math.min(labelLuminance, oldLuminance) + 0.05)
+    assert.ok(contrast < oldContrast, `${design}: ${contrast} should be softer than ${oldContrast}`)
+    assert.ok(contrast >= 3, `${design}: ${contrast} should remain readable`)
   }
 })
 

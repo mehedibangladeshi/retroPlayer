@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { Album } from '../src/shared/protocol.ts'
+import type { Album, AlbumTrack } from '../src/shared/protocol.ts'
 import { scanWaiter } from '../src/main/rackTracks.ts'
 
 const album = (dir: string): Album => ({ dir, title: 'T', artist: null, year: null, cover: null, tracks: [] })
@@ -59,4 +59,23 @@ test('reset settles pending requests with null and forgets owed scans', async ()
   w.reset()
   assert.equal(await p, null)
   assert.equal(w.answer('/a', album('/a')), false)
+})
+
+test('path-list scans match echoed lists, share requests and fall back on timeout or reset', async () => {
+  const sent: string[][] = []
+  const w = scanWaiter<AlbumTrack[], string[]>((paths) => { sent.push(paths) }, 5, JSON.stringify)
+  const paths = ['/a.wav', '/missing.wav', '/a.wav']
+  const a = w.request(paths)
+  const b = w.request([...paths])
+  assert.deepEqual(sent, [paths])
+  assert.equal(w.answer([...paths].reverse().slice(1), []), false)
+  const tracks = [{ path: '/a.wav', title: 'Title', artist: 'Artist', trackNo: 1, durationMs: 1000 }]
+  assert.equal(w.answer([...paths], tracks), true)
+  assert.deepEqual(await Promise.all([a, b]), [tracks, tracks])
+  assert.equal(await w.request(['/timeout.wav']), null)
+  assert.equal(w.answer(['/timeout.wav'], []), true)
+  const pending = w.request(['/reset.wav'])
+  w.reset()
+  assert.equal(await pending, null)
+  assert.equal(w.answer(['/reset.wav'], []), false)
 })

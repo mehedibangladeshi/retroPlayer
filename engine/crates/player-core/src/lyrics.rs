@@ -1,5 +1,5 @@
 //! Optional local-file metadata. Runs on the caller's non-real-time load thread.
-use std::{fs::File, path::Path};
+use std::path::Path;
 use symphonia::core::{
     formats::{FormatOptions, TrackType, probe::Hint},
     io::MediaSourceStream,
@@ -26,7 +26,7 @@ pub enum Lyrics {
 }
 
 pub fn read_lyrics(path: &Path) -> Option<Lyrics> {
-    let mss = MediaSourceStream::new(Box::new(File::open(path).ok()?), Default::default());
+    let mss = MediaSourceStream::new(Box::new(crate::album::open_regular(path).ok()?), Default::default());
     let mut hint = Hint::new();
     if let Some(ext) = path.extension().and_then(|s| s.to_str()) {
         hint.with_extension(ext);

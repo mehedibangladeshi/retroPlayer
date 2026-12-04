@@ -1,9 +1,14 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
-import { IPC, type AlbumEditState, type RetroApi } from '@shared/api'
+import { IPC, MIXTAPE_EDIT_IPC, type AlbumEditState, type RetroApi } from '@shared/api'
 import type { Album, EngineEvent } from '@shared/protocol'
 import type { RackState } from '@shared/rack'
+import { LYRICS_IPC } from '@shared/lyricsFile'
 
 const api: RetroApi = {
+  mixtapeEditRows: (id, edit) => ipcRenderer.invoke(MIXTAPE_EDIT_IPC.mixtapeEditRows, id, edit),
+  mixtapeMissingPaths: (id) => ipcRenderer.invoke(MIXTAPE_EDIT_IPC.mixtapeMissingPaths, id),
+  pickLyricsFile: () => ipcRenderer.invoke(LYRICS_IPC.pick),
+  saveLyrics: (text) => ipcRenderer.invoke(LYRICS_IPC.save, text),
   saveJFlapAccent: (save) => ipcRenderer.invoke(IPC.jFlapSaveAccent, save),
   editJFlapImage: (scope) => ipcRenderer.invoke(IPC.jFlapEditImage, scope),
   pickJFlapImage: (scope) => ipcRenderer.invoke(IPC.jFlapPickImage, scope),
@@ -35,6 +40,13 @@ const api: RetroApi = {
     }
   },
   openFileDialog: () => ipcRenderer.invoke(IPC.openDialog) as Promise<string | null>,
+  onOpenRequest: (cb) => {
+    const listener = (_e: IpcRendererEvent, kind: unknown): void => {
+      if (kind === 'file' || kind === 'album') cb(kind)
+    }
+    ipcRenderer.on(IPC.openRequest, listener)
+    return () => { ipcRenderer.removeListener(IPC.openRequest, listener) }
+  },
   openFolderDialog: () => ipcRenderer.invoke(IPC.openFolderDialog) as Promise<string | null>,
   pathForFile: (file) => webUtils.getPathForFile(file),
   minimizeWindow: () => ipcRenderer.send(IPC.minimize),
@@ -60,6 +72,8 @@ const api: RetroApi = {
     }
   },
   getRack: () => ipcRenderer.invoke(IPC.rackGet) as Promise<RackState>,
+  getMixtapes: () => ipcRenderer.invoke(IPC.mixtapeList),
+  mixtapeAddTrack: (path, id) => ipcRenderer.invoke(IPC.mixtapeAddTrack, path, id),
   doubleClickMs: () => ipcRenderer.invoke(IPC.doubleClickMs) as Promise<number>,
   onRack: (cb) => {
     const listener = (_e: IpcRendererEvent, s: RackState): void => cb(s)
@@ -70,6 +84,13 @@ const api: RetroApi = {
   },
   rackPlay: (dir, index) => ipcRenderer.send(IPC.rackPlay, dir, index),
   rackAdd: (dirs) => ipcRenderer.send(IPC.rackAdd, dirs),
+  onRackNotice: (cb) => {
+    const listener = (_e: IpcRendererEvent, msg: string): void => cb(msg)
+    ipcRenderer.on(IPC.rackNotice, listener)
+    return () => {
+      ipcRenderer.removeListener(IPC.rackNotice, listener)
+    }
+  },
   rackReorder: (dirs) => ipcRenderer.send(IPC.rackReorder, dirs),
   rackMenu: (dir) => ipcRenderer.send(IPC.rackMenu, dir),
   rackTracks: (dir) => ipcRenderer.invoke(IPC.rackTracks, dir) as Promise<Album | null>,
@@ -92,7 +113,12 @@ const api: RetroApi = {
   pickAlbumCover: () => ipcRenderer.invoke(IPC.pickAlbumCover) as Promise<{ token: string; dataUrl: string } | null>,
   saveAlbumEdit: (save) => ipcRenderer.invoke(IPC.saveAlbumEdit, save) as Promise<void>,
   closeAlbumEdit: () => ipcRenderer.send(IPC.closeAlbumEdit),
-  setAlbumCover: () => ipcRenderer.invoke(IPC.setAlbumCover) as Promise<{ ok: boolean }>
+  setAlbumCover: () => ipcRenderer.invoke(IPC.setAlbumCover) as Promise<{ ok: boolean }>,
+  clearAlbumCover: () => ipcRenderer.invoke(IPC.setAlbumCover, true) as Promise<{ ok: boolean }>,
+  editPlayingAlbum: () => ipcRenderer.invoke(IPC.editPlayingAlbum) as Promise<boolean>,
+  getLyricsSize: () => ipcRenderer.invoke(IPC.getLyricsSize) as Promise<number>,
+  setLyricsSize: (step) => ipcRenderer.send(IPC.setLyricsSize, step),
+  moveJFlapPage: (args) => ipcRenderer.invoke(IPC.moveJFlapPage, args) as Promise<void>
 }
 
 contextBridge.exposeInMainWorld('retro', api)

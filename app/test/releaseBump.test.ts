@@ -92,10 +92,11 @@ test('setLockVersions throws when a crate is missing', () => {
   assert.throws(() => setLockVersions('', '0.4.0'), /engine-sidecar/)
 })
 
-test('ordinal spells 1 to 20 and rejects the rest', () => {
+test('ordinal spells 1 to 20 and uses generic suffixes for later releases', () => {
   assert.equal(ordinal(1), 'First')
   assert.equal(ordinal(11), 'Eleventh')
   assert.equal(ordinal(20), 'Twentieth')
   assert.throws(() => ordinal(0), /1/)
-  assert.throws(() => ordinal(21), /20/)
+  for (const [n, expected] of [[21, '21st'], [22, '22nd'], [23, '23rd'], [24, '24th'], [100, '100th'], [101, '101st'], [111, '111th'], [112, '112th'], [113, '113th'], [121, '121st']] as const) assert.equal(ordinal(n), expected)
+  for (const n of [-1, 1.5, NaN, Infinity, 2 ** 53]) assert.throws(() => ordinal(n))
 })

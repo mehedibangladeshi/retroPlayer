@@ -14,7 +14,7 @@ pub mod resample;
 pub mod sound;
 pub mod state;
 
-pub use album::{Album, AlbumTrack, Cover, Playlist, scan_album, track_cover};
+pub use album::{Album, AlbumTrack, Cover, PathList, Playlist, scan_album, scan_paths, track_cover};
 pub use decode::Decoder;
 pub use dsp::{DspChain, DspStage};
 pub use error::{ErrorCode, PlayerError};
