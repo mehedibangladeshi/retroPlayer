@@ -29,10 +29,10 @@ body { background: transparent; overflow: hidden; }
 .al-stage.locked .al-body::before { content: ''; position: absolute; inset: 0; -webkit-app-region: drag; }
 .al-stage.locked button, .al-stage.locked input, .al-stage.locked textarea { -webkit-app-region: no-drag; }
 /* Plates and labels are code-drawn; album-buttons.png contained the obsolete baked labels. */
-.al-tab { position: absolute; z-index: 1; margin: 0; padding: 0; border: 0; border-radius: 6px; background: #1f2126; box-shadow: inset 0 0 0 1px #3a3d44, 0 2px 4px rgb(0 0 0 / 50%); color: #6a6a6b; font: 600 12.5px Montserrat, sans-serif; letter-spacing: .07em; text-transform: uppercase; cursor: pointer; }
-.al-tab:hover:not(:disabled) { background: #272a30; color: #9d9da0; }
+.al-tab { position: absolute; z-index: 1; margin: 0; padding: 0; border: 0; border-radius: 6px; background: #373a41; box-shadow: inset 0 0 0 1px #3a3d44, 0 2px 4px rgb(0 0 0 / 50%); color: #e8e8ec; font: 600 12.5px Montserrat, sans-serif; letter-spacing: .07em; text-transform: uppercase; cursor: pointer; }
+.al-tab:hover:not(:disabled):not([aria-pressed=true]) { background: #41444c; color: #fff; }
 .al-tab:active:not(:disabled) { transform: translateY(1px); }
-.al-tab[aria-pressed=true] { background: #373a41; color: #e8e8ec; }
+.al-tab[aria-pressed=true] { background: #1f2126; color: #e8e8ec; }
 .al-tab[aria-pressed=true]::after { content: ''; position: absolute; left: 50%; bottom: 5px; width: 30px; height: 2px; margin-left: -15px; background: var(--jf-accent, #42c3e6); border-radius: 1px; }
 .al-tab:focus-visible { outline: 2px solid var(--jf-accent, #42c3e6); outline-offset: 3px; }
 .al-tab:disabled { cursor: default; }

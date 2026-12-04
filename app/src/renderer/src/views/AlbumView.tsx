@@ -3,6 +3,7 @@ import LyricsEditor from './LyricsEditor'
 import { parseLrc } from '@shared/syncedLyrics'
 import { plainLyricsText } from '@shared/lyrics'
 import { ACCENT_FALLBACK } from '@shared/jFlapAccent'
+import { showCoverButtons } from '@shared/albumCover'
 import { albumTab, type AlbumMode } from '@shared/jFlap'
 import { useJFlap } from '../useJFlap'
 import fontUrl from '../../../../../assets/font/Montserrat/Montserrat-VariableFont_wght.ttf?url'
@@ -106,12 +107,12 @@ export default function AlbumView() {
             {/* Only the glass frame scales with the body; the outline is drawn below at a fixed width. */}
             <img className="al-layer" src={top} alt="" draggable={false} style={{ clipPath: `inset(0 ${EDGE}px ${EDGE}px ${EDGE}px)` }} />
             {/* Main picks the image and the target (the playing album); an album must be loaded to have one. */}
-            {album && (
+            {album && showCoverButtons(mode, !!flap?.open) && (
               <button type="button" className="al-coveredit" aria-label="Clear cover art" title="Clear cover art"
                 style={{ left: A.COVER.x + A.COVER.w - 2 * (EDIT_BTN + EDIT_GAP), top: A.COVER.y + A.COVER.h - EDIT_BTN - EDIT_GAP, width: EDIT_BTN, height: EDIT_BTN }}
                 onClick={() => void window.retro.clearAlbumCover()}>×</button>
             )}
-            {album && (
+            {album && showCoverButtons(mode, !!flap?.open) && (
               <button type="button" className="al-coveredit" aria-label="Change cover art" title="Change cover art"
                 style={{ left: A.COVER.x + A.COVER.w - EDIT_BTN - EDIT_GAP, top: A.COVER.y + A.COVER.h - EDIT_BTN - EDIT_GAP, width: EDIT_BTN, height: EDIT_BTN }}
                 onClick={() => void window.retro.setAlbumCover()}>
