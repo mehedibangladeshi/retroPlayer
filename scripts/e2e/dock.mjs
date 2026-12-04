@@ -149,6 +149,43 @@ for (const k of Object.keys(SHAPE)) {
   check(`limits: ${k} has its display's limits`, fmt(got) === fmt(want), fmt(got) + ' want ' + fmt(want))
 }
 const MIN_H = (await limitsOf(app.ev, 'player'))[1] // the same for every window (it depends on the display only)
+const quit = async () => {
+  void app.ev(`setTimeout(() => app.quit(), 50)`).catch(() => {})
+  app.ws.close() // --inspect holds the exit until the debugger disconnects
+  await new Promise((res, rej) => {
+    const timer = setTimeout(() => {
+      app.child.kill()
+      rej(new Error('app exit timeout after 15000 ms'))
+    }, 15000)
+    app.child.once('exit', () => {
+      clearTimeout(timer)
+      res()
+    })
+  })
+}
+// power | player | playlist; album above power (left edges aligned), rack right of album, ending at the playlist's right edge.
+const defaultDocked = (m) => flush.right(m.power, m.player) && m.power.y === m.player.y && flush.right(m.player, m.playlist) && m.playlist.y === m.player.y && flush.top(m.power, m.album) && m.album.x === m.power.x && flush.right(m.album, m.rack) && m.rack.y === m.album.y && m.rack.x + m.rack.width === m.playlist.x + m.playlist.width
+check('first launch: the designed default layout (power | player | playlist, album above power, rack beside it)', defaultDocked(r0), fmt(r0))
+// The scenarios below were written for the older arrangement (album | player | playlist | power, rack above the player):
+// quit and seed those positions (scaled to fit the work area), so they start from it as a user's saved layout would.
+{
+  const work1 = await app.ev(`return screen.getDisplayMatching(byId('player').getBounds()).workArea`)
+  const total = r0.album.width + r0.player.width + r0.playlist.width + r0.power.width + 3 * GAP
+  const f = Math.min(1, (work1.width - 40) / total, (work1.height - 40) / (r0.player.height + r0.rack.height + GAP))
+  const sz = (k) => ({ width: Math.round(r0[k].width * f), height: Math.round(r0[k].height * f) })
+  const y0 = work1.y + 10 + sz('rack').height + GAP
+  let x = work1.x + 10
+  const seeded = {}
+  for (const [k, key] of [['album', 'albumWindow'], ['player', 'window'], ['playlist', 'playlistWindow'], ['power', 'powerWindow']]) {
+    seeded[key] = { x, y: y0, ...sz(k) }
+    x += seeded[key].width + GAP
+  }
+  seeded.rackWindow = { x: seeded.window.x, y: y0 - sz('rack').height - GAP, ...sz('rack') }
+  await quit()
+  const file = join(ud + '-dev', 'settings.json') // an unpackaged app keeps its profile in <user-data-dir>-dev (main/index.ts)
+  fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), ...seeded }))
+  app = await launch(9340, 5)
+}
 // Side-vs-player height tolerance: an X11 WM (openbox) rounds aspect windows (player, album, power) to their aspect hints,
 // so windows the app sized equally come out a few px apart (docs/WINDOWS.md, X11 rounding).
 const TOL = process.platform === 'linux' ? 4 : 2
@@ -241,7 +278,7 @@ check('side resize: both side windows take the new height, still docked', near(r
 {
   const PD = 451 / 934
   const nearR = (a, b) => Math.abs(a - b) <= 2
-  check('power startup: docked right of the playlist at the player height', flush.right(r0.playlist, r0.power) && r0.power.y === r0.playlist.y && atPlayerHeight('power'), fmt(r0) + ' min ' + fmt(mins))
+  check('power startup: docked left of the player at the player height', flush.right(r0.power, r0.player) && r0.power.y === r0.player.y && atPlayerHeight('power'), fmt(r0) + ' min ' + fmt(mins))
   // The power deck is a bar window: its width follows the fixed-bar rule (chrome.ts), not the whole-window ratio PD.
   const pwFor = (h) => Math.round(widthForHeight(h, POWER.WINDOW.w, POWER.WINDOW.h, SHADE.power.barH))
   await app.ev(`const w = byId('power'); w.setSize(${pwFor(H)}, ${H})`)
@@ -820,20 +857,6 @@ const hiddenSaved = () => app.ev(`const fs = process.mainModule.require('fs'), p
   check('lock: unlocked again, visualizer mode restored', (await label()) === before && !(await app.ev(`return ${pw}("!!document.querySelector('.pd-stage.locked')")`)), before)
 }
 
-const quit = async () => {
-  void app.ev(`setTimeout(() => app.quit(), 50)`).catch(() => {})
-  app.ws.close() // --inspect holds the exit until the debugger disconnects
-  await new Promise((res, rej) => {
-    const timer = setTimeout(() => {
-      app.child.kill()
-      rej(new Error('app exit timeout after 15000 ms'))
-    }, 15000)
-    app.child.once('exit', () => {
-      clearTimeout(timer)
-      res()
-    })
-  })
-}
 // Quit (saves settings), relaunch: docks come back from the saved positions.
 const before = await R(app.ev)
 await quit()
@@ -860,8 +883,7 @@ check('restart: closed side windows stay closed', r.rack === null && r.power ===
 // Reset Windows, Fill Gaps and a display change (right-click > Windows). They run last (after the restart checks), because Reset
 // Windows replaces the five-window layout those checks rely on.
 {
-  const defaultDocked = (m) => flush.top(m.player, m.rack) && m.rack.x === m.player.x && flush.left(m.player, m.album) && m.album.y === m.player.y && flush.right(m.player, m.playlist) && m.playlist.y === m.player.y && flush.right(m.playlist, m.power) && m.power.y === m.playlist.y
-  const aspectSum = ALBUM.WINDOW.w / ALBUM.WINDOW.h + WINDOW.width / WINDOW.height + PLAYLIST.WINDOW.w / PLAYLIST.WINDOW.h + POWER.WINDOW.w / POWER.WINDOW.h
+  const aspectSum = WINDOW.width / WINDOW.height + PLAYLIST.WINDOW.w / PLAYLIST.WINDOW.h + POWER.WINDOW.w / POWER.WINDOW.h
   const clampH = async (k, h) => { const l = await limitsOf(app.ev, k); return Math.min(l[3], Math.max(l[1], h)) }
 
   // Disarrange: a shaded album, a closed rack, a resized playlist, a moved power deck.
@@ -993,27 +1015,17 @@ check('restart: closed side windows stay closed', r.rack === null && r.power ===
   r = await userResize('playlist', { ...r.playlist, height: r.player.y + r.player.height + OFF - r.playlist.y }) // bottom edge as read
   check('snap resize: a free playlist bottom 5 px off snaps flush with the player bottom, still docked', r.playlist.y + r.playlist.height === r.player.y + r.player.height && flush.right(r.player, r.playlist), fmt(r))
   const al0 = r.album
-  // Bottom edge 7 px past the player's, in the album's aspect: openbox corrects a programmatic size to the aspect hint,
-  // as a real aspect-locked drag would be.
+  // The album sits above the power deck: its bottom edge, 5 px short of the deck's top, in the album's aspect (openbox corrects a
+  // programmatic size to the aspect hint, as a real aspect-locked drag would be), snaps to the 2 px gap above the deck.
   // The album is a bar window: width / (height - bar) = body aspect (SHAPE.album).
-  const alH = r.player.y + r.player.height + OFF - al0.y
+  const alH = r.power.y - GAP + OFF - al0.y
   r = await userResize('album', { ...al0, width: Math.round((alH - SHAPE.album[3]) * SHAPE.album[0]), height: alH })
-  check('snap resize: an aspect album bottom 5 px off snaps flush with the player bottom, aspect kept', near(r.album.y + r.album.height, r.player.y + r.player.height) && near(r.album.width, (r.album.height - SHAPE.album[3]) * SHAPE.album[0]) && flush.left(r.player, r.album), fmt(r))
-  // A perfect rectangle: album and power deck closed, rack above the player, playlist right of it.
-  await menu('Album')
-  await menu('Power Deck')
-  await sleep(700)
-  r = await R(app.ev)
-  r = await userResize('rack', { ...r.rack, width: r.player.width + r.playlist.width - 6 })
-  r = await userResize('playlist', { ...r.playlist, height: r.player.y + r.player.height - 5 - r.playlist.y })
-  const vis = ['rack', 'player', 'playlist'].map((k) => r[k])
-  const x0 = Math.min(...vis.map((v) => v.x)), y0 = Math.min(...vis.map((v) => v.y))
-  const bw = Math.max(...vis.map((v) => v.x + v.width)) - x0, bh = Math.max(...vis.map((v) => v.y + v.height)) - y0
-  // With GAP strips between the windows the union is the bounding box minus the strip under the rack and the one between player and playlist.
-  const area = vis.reduce((s, v) => s + v.width * v.height, 0)
-  const tiled = area === bw * bh - GAP * bw - GAP * (bh - r.rack.height - GAP) && r.rack.x + r.rack.width === x0 + bw && r.player.y + r.player.height === r.playlist.y + r.playlist.height && r.playlist.x + r.playlist.width === x0 + bw
+  check('snap resize: an aspect album bottom 5 px short of the power deck snaps flush above it, aspect kept', near(r.album.y + r.album.height + GAP, r.power.y) && near(r.album.width, (r.album.height - SHAPE.album[3]) * SHAPE.album[0]) && flush.top(r.power, r.album), fmt(r))
+  // The rack's right edge 6 px short of the playlist's snaps to it: top and bottom rows tile the same width.
+  r = await userResize('rack', { ...r.rack, width: r.rack.width - 6 })
+  const vis = ['album', 'rack', 'power', 'player', 'playlist'].map((k) => r[k])
   const overlap = vis.some((v, i) => vis.some((u, j) => j > i && v.x < u.x + u.width && u.x < v.x + v.width && v.y < u.y + u.height && u.y < v.y + v.height))
-  check('snap resize: rack, player and playlist tile their bounding box exactly (minus the GAP strips), all docked', tiled && !overlap && flush.top(r.player, r.rack) && flush.right(r.player, r.playlist), fmt(r))
+  check('snap resize: the rack right edge snaps to the playlist right edge, nothing overlaps, still docked', r.rack.x + r.rack.width === r.playlist.x + r.playlist.width && r.rack.x >= r.album.x + r.album.width && !overlap, fmt(r))
   await menu('Album')
   await menu('Power Deck')
   await menu('Reset Windows')

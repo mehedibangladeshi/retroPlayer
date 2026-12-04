@@ -25,7 +25,7 @@ import { SHADE } from '@shared/shade'
 import { bodyAspect, chromeBarPx, wholeAspect } from '@shared/chrome'
 import { clampInto, expandedAt, shadedBounds } from './shade'
 import { canLock, grabOffsets, isJump, jumpConfirmed, lockedResize, placeGroup, restoreLocked } from './lock'
-import { fillGaps, fitGroup, groupResize, inferDocks, layout, overlaps, snap, snapResize, subtree, type Docks, type Rect, type SizeRule } from './dock'
+import { DEFAULT_DOCKS, dockWithout, fillGaps, resetRects, fitGroup, groupResize, inferDocks, layout, overlaps, snap, snapResize, subtree, type Docks, type Rect, type SizeRule } from './dock'
 import { x11Relaunch } from './platform'
 import { isValidCommand } from './ndjson'
 import { contextMenu, setHidden } from './contextMenu'
@@ -87,7 +87,6 @@ interface Satellite {
 }
 const UNSET: Limits = { minWidth: 0, minHeight: 0, maxWidth: 0, maxHeight: 0 }
 const PL_ASPECT = PLAYLIST.WINDOW.w / PLAYLIST.WINDOW.h
-const AL_ASPECT = ALBUM.WINDOW.w / ALBUM.WINDOW.h
 const RK_ASPECT = RACK.WINDOW.w / RACK.WINDOW.h
 const PD_ASPECT = POWER.WINDOW.w / POWER.WINDOW.h
 const playlist: Satellite = {
@@ -246,7 +245,7 @@ const lockAspect = (w: BrowserWindow, s: Satellite, height = w.getBounds().heigh
 const sizeAt = (s: Satellite, height: number, minWidth: number): { width: number; height: number } => ({ width: Math.max(minWidth, Math.round((height - s.extraH) * s.aspect)), height })
 // Who is docked to whom (in memory; read back from the saved positions at startup). Any window can dock to any side
 // of any other; docked windows follow their anchor, so everything docked to the player moves with it.
-const DEFAULT_DOCKS: Docks = { playlist: { to: 'player', side: 'right', ratio: 0 }, album: { to: 'player', side: 'left', ratio: 0 }, rack: { to: 'player', side: 'top', ratio: 0 }, power: { to: 'playlist', side: 'right', ratio: 0 } }
+// DEFAULT_DOCKS (dock.ts): power | player | playlist, album above power, rack right of album.
 let docks: Docks = { ...DEFAULT_DOCKS }
 const live = (w: BrowserWindow | null): w is BrowserWindow => w !== null && !w.isDestroyed()
 // Universal window lock: all open windows act as one group (a drag of any window moves the group, a resize of any window
@@ -642,8 +641,8 @@ function fitSaved(saved: WindowState | undefined, aspect: number, designH: numbe
 function initialBounds(): { x?: number; y?: number; width: number; height: number } {
   const fitted = fitSaved(loadSettings().window, ASPECT, WINDOW.height, false)
   if (fitted) return fitted
-  // The default group (album, player, playlist, power deck in a row, the rack above) fits the primary display.
-  const height = Math.min(defaultPlayerHeight(areaOf(), AL_ASPECT + ASPECT + PL_ASPECT + PD_ASPECT, 2), initialHeight(WINDOW.height, areaOf().height))
+  // The default group (power deck, player, playlist in a row, album and rack above) fits the primary display.
+  const height = Math.min(defaultPlayerHeight(areaOf(), ASPECT + PL_ASPECT + PD_ASPECT, 2), initialHeight(WINDOW.height, areaOf().height), Math.floor(0.97 * limitsFor(rack, areaOf()).maxHeight))
   return { width: Math.round(height * ASPECT), height }
 }
 
@@ -656,6 +655,11 @@ function satelliteBounds(s: Satellite): { x?: number; y?: number; width: number;
   const p = live(win) ? win.getBounds() : undefined
   const l = limitsFor(s, areaOf(p))
   const size = sizeAt(s, Math.min(l.maxHeight, Math.max(l.minHeight, p?.height ?? 0)), l.minWidth)
+  // The rack spans album to playlist edge in the designed layout: its first-open width is what fills the top row.
+  if (s === rack && p) {
+    const at = (o: Satellite): { width: number; height: number } => sizeAt(o, p.height, limitsFor(o, areaOf(p)).minWidth)
+    size.width = resetRects({ player: p, playlist: at(playlist), album: at(album), rack: size, power: at(power) }, p, l.maxWidth).rack.width
+  }
   return p ? { ...size, x: p.x + p.width, y: p.y } : size
 }
 
@@ -1345,6 +1349,7 @@ function createSatellite(s: Satellite): BrowserWindow {
     persistSatellite(s)
     if (!quitting) {
       e.preventDefault()
+      docks = dockWithout(rectsNow(), docks, s.hash) // what docked through it re-anchors to a neighbour
       hideSatellite(w)
       saveSettings({ hiddenWindows: setHidden(loadSettings().hiddenWindows, s.hash, true) })
     }
@@ -1400,13 +1405,13 @@ async function resetWindows(): Promise<void> {
   if (!live(win) || win.isMinimized()) return
   const p = win.getBounds()
   const area = screen.getDisplayMatching(p).workArea
-  const height = defaultPlayerHeight(area, AL_ASPECT + ASPECT + PL_ASPECT + PD_ASPECT, 2)
-  const rects: Record<string, Rect> = { player: { x: p.x, y: p.y, width: Math.round(height * ASPECT), height } }
-  for (const s of ordinarySatellites) {
+  // The rack must span album-to-playlist-edge, but its width limit is maxHeight * aspect: stay a little under the maximum height so it fits.
+  const height = Math.min(defaultPlayerHeight(area, ASPECT + PL_ASPECT + PD_ASPECT, 2), Math.floor(0.97 * limitsFor(rack, area).maxHeight))
+  const size = (s: Satellite): { width: number; height: number } => {
     const l = limitsFor(s, area)
-    rects[s.hash] = { x: 0, y: 0, ...sizeAt(s, Math.min(l.maxHeight, Math.max(l.minHeight, height)), l.minWidth) }
+    return sizeAt(s, Math.min(l.maxHeight, Math.max(l.minHeight, height)), l.minWidth)
   }
-  const laid = layout(rects, docks)
+  const laid = resetRects({ player: { width: Math.round(height * ASPECT), height }, playlist: size(playlist), album: size(album), rack: size(rack), power: size(power) }, p, limitsFor(rack, area).maxWidth)
   const { dx, dy } = fitGroup(Object.values(laid), area)
   for (const [id, r] of Object.entries(laid)) {
     const at = { ...r, x: r.x + dx, y: r.y + dy }

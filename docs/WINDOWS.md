@@ -108,6 +108,10 @@ override only the named rules; all other window and OS safeguards still apply.
 6. The J-Flap always has its explicit album-right attachment (J-Flap window rule 4), not an inferred dock.
    Other docks are not saved. They are rebuilt from the window positions (`inferDocks`) after every drop and at startup, so
    a layout survives a restart. A new window needs an entry in `DEFAULT_DOCKS` to set where it docks by default.
+6a. Default layout (first launch and `Windows → Reset Windows`; `DEFAULT_DOCKS` and `resetRects` in `dock.ts`): bottom row power deck | player |
+   playlist, docked edge to edge (2 px gaps). Top row: the album directly above the power deck (left edges aligned), the rack to its right, top-aligned
+   with the album and ending at the playlist's right edge (its width is computed to fill; the height is kept just under the maximum so the rack's
+   width limit allows it). Both rows are the same height. Existing users' saved layouts are untouched (`LAYOUT_VERSION` is not bumped).
 7. A shaded window stays docked, and windows docked below it move up.
 8. When a side window is shown, and after a user resize, the player's group is nudged onto the screen, unless
    that would push the player onto a loose window. A window manager ignores the nudge while the user still holds the
