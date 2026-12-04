@@ -37,7 +37,7 @@ body { background: transparent; overflow: hidden; }
 .al-tab:focus-visible { outline: 2px solid var(--jf-accent, #42c3e6); outline-offset: 3px; }
 .al-tab:disabled { cursor: default; }
 .al-lyrics { position: absolute; display: flex; flex-direction: column; background: #212329; font-family: Montserrat, sans-serif; }
-.al-lyrics-head { padding: 40px 56px 18px; border-bottom: 1px solid #33353c; }
+.al-lyrics-head { position: relative; padding: 40px 56px 18px; border-bottom: 1px solid #33353c; }
 .al-lyrics-head h2 { margin: 0; font-size: 26px; font-weight: 700; color: #e8e8ec; letter-spacing: -.01em; overflow-wrap: anywhere; }
 .al-lyrics-head p { margin: 4px 0 0; font-size: 14px; font-weight: 500; color: #8c8f99; overflow-wrap: anywhere; }
 .al-lyrics-body { position: relative; flex: 1; min-height: 0; }
@@ -78,3 +78,9 @@ body { background: transparent; overflow: hidden; }
 .al-lyrics-follow { position: absolute; right: 28px; bottom: 24px; z-index: 3; background: #373a41; border: 1px solid #505158; border-radius: 99px; padding: 7px 16px; font: 600 12px Montserrat, sans-serif; color: #e8e8ec; box-shadow: 0 2px 4px rgb(0 0 0 / 50%); cursor: pointer; }
 .al-lyrics-sync:focus-visible, .al-lyric-line:focus-visible, .al-lyrics-follow:focus-visible { outline: 2px solid var(--jf-accent, #42c3e6); outline-offset: -2px; }
 @media (prefers-reduced-motion: reduce) { .al-lyric-line { transition: none; } }
+
+.al-lyrics-size { position: absolute; top: 14px; right: 18px; display: flex; gap: 6px; }
+.al-lyrics-size button { border: 1px solid #555963; border-radius: 6px; background: #373a41; padding: 6px 10px; color: #e8e8ec; font: 600 14px Montserrat, sans-serif; cursor: pointer; }
+.al-lyrics-size button:hover:not(:disabled) { filter: brightness(1.15); }
+.al-lyrics-size button:disabled { opacity: .45; cursor: default; }
+.al-lyrics-size button:focus-visible { outline: 2px solid var(--jf-accent, #42c3e6); outline-offset: 3px; }
