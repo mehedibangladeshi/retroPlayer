@@ -1521,6 +1521,10 @@ if (relaunch) {
     const mode = parseVisualizerMode(m)
     if (fromAppWindow(e) && mode) saveSettings({ visualizerMode: mode })
   })
+  // stub (task 2.6 wires this): inputs are ignored until the real handlers land
+  ipcMain.handle(IPC.editPlayingAlbum, () => false)
+  ipcMain.handle(IPC.getLyricsSize, () => 0)
+  ipcMain.on(IPC.setLyricsSize, () => undefined)
   ipcMain.handle(IPC.getLocked, (e) => fromAppWindow(e) && locked)
   ipcMain.handle(IPC.rackGet, (e) => (fromAppWindow(e) ? view(rackFile, nowPlaying) : null))
   // Row menus use saved Mixtape names and never send audio through the renderer.
@@ -1740,6 +1744,7 @@ if (relaunch) {
     deriveFlap(undefined, true)
     pushFlap()
   })
+  ipcMain.handle(IPC.moveJFlapPage, () => undefined) // stub (task 2.6 wires this)
   ipcMain.handle(IPC.jFlapSaveAccent, (e, arg: unknown) => {
     const next = saveFlapAccent(rackFile, flap.state(), isFrom(jflap.win, e), arg)
     setRack(next, true)

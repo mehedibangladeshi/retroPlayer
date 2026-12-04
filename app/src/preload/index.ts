@@ -107,7 +107,12 @@ const api: RetroApi = {
   saveAlbumEdit: (save) => ipcRenderer.invoke(IPC.saveAlbumEdit, save) as Promise<void>,
   closeAlbumEdit: () => ipcRenderer.send(IPC.closeAlbumEdit),
   setAlbumCover: () => ipcRenderer.invoke(IPC.setAlbumCover) as Promise<{ ok: boolean }>,
-  clearAlbumCover: () => ipcRenderer.invoke(IPC.setAlbumCover, true) as Promise<{ ok: boolean }>
+  clearAlbumCover: () => ipcRenderer.invoke(IPC.setAlbumCover, true) as Promise<{ ok: boolean }>,
+  // stub (task 2.6 wires this)
+  editPlayingAlbum: () => ipcRenderer.invoke(IPC.editPlayingAlbum) as Promise<boolean>,
+  getLyricsSize: () => ipcRenderer.invoke(IPC.getLyricsSize) as Promise<number>,
+  setLyricsSize: (step) => ipcRenderer.send(IPC.setLyricsSize, step),
+  moveJFlapPage: (args) => ipcRenderer.invoke(IPC.moveJFlapPage, args) as Promise<void>
 }
 
 contextBridge.exposeInMainWorld('retro', api)
