@@ -40,6 +40,13 @@ const api: RetroApi = {
     }
   },
   openFileDialog: () => ipcRenderer.invoke(IPC.openDialog) as Promise<string | null>,
+  onOpenRequest: (cb) => {
+    const listener = (_e: IpcRendererEvent, kind: unknown): void => {
+      if (kind === 'file' || kind === 'album') cb(kind)
+    }
+    ipcRenderer.on(IPC.openRequest, listener)
+    return () => { ipcRenderer.removeListener(IPC.openRequest, listener) }
+  },
   openFolderDialog: () => ipcRenderer.invoke(IPC.openFolderDialog) as Promise<string | null>,
   pathForFile: (file) => webUtils.getPathForFile(file),
   minimizeWindow: () => ipcRenderer.send(IPC.minimize),
@@ -108,7 +115,6 @@ const api: RetroApi = {
   closeAlbumEdit: () => ipcRenderer.send(IPC.closeAlbumEdit),
   setAlbumCover: () => ipcRenderer.invoke(IPC.setAlbumCover) as Promise<{ ok: boolean }>,
   clearAlbumCover: () => ipcRenderer.invoke(IPC.setAlbumCover, true) as Promise<{ ok: boolean }>,
-  // stub (task 2.6 wires this)
   editPlayingAlbum: () => ipcRenderer.invoke(IPC.editPlayingAlbum) as Promise<boolean>,
   getLyricsSize: () => ipcRenderer.invoke(IPC.getLyricsSize) as Promise<number>,
   setLyricsSize: (step) => ipcRenderer.send(IPC.setLyricsSize, step),

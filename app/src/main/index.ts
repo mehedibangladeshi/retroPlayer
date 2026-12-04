@@ -1,4 +1,7 @@
 import { saveFlapAccent } from './jFlapAccent'
+import { editMenu } from './editMenu'
+import { parseLyricsSize } from '@shared/lyricsSize'
+import { canRevealFlap, editPlayingAlbum, parseFlapMove } from './waveTwo'
 import { imageDataCache } from './imageDataCache'
 import { sweepImages } from './sweepImages'
 import { writeRack } from './writeRack'
@@ -10,7 +13,7 @@ import { albumAccent, coverColours } from '@shared/jFlapAccent'
 import { centreCrop, flapImages, saveFlapImage, validateFlapImage } from './jFlapImage'
 import { FLAP_IMAGE_NAME, MAX_IMAGE_BYTES, storedImageCrop } from '@shared/jFlapImage'
 import { flapVisiblePages, flapWidthAt } from '@shared/jFlap'
-import { flapBounds, flapGroupNudge, flapSession, saveFlapText } from './jFlap'
+import { flapBounds, flapGroupNudge, flapSession, moveFlapPage, saveFlapText } from './jFlap'
 import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { lockHeightAfterResize } from './resizeEnd'
@@ -184,23 +187,19 @@ function pushFlap(): void {
   for (const w of [album.win, jflap.win]) if (live(w)) w.webContents.send(IPC.jFlapChanged, flapState())
 }
 function foldFlap(focus = false, message: string | null = null): void {
-  const wasShaded = jflap.shaded
   const visible = flapVisiblePages(flap.state().open, flapState().pages.length, flap.state().reveal)
   clearTimeout(flapHideTimer)
   cancelFlapResize()
   images.discard()
   flap.fold(message)
   jflap.wanted = false
-  jflap.shaded = false
-  jflap.expanded = null
   if (live(jflap.win)) {
     const w = jflap.win
     // Explicit folds play the reverse hinges; owner hide/shade still hides immediately.
-    if (focus && !message && !flapReducedMotion && w.isVisible() && !wasShaded) {
+    if (focus && !message && !flapReducedMotion && w.isVisible()) {
       sizeFlap({ ...w.getBounds(), width: 1 }, true)
       flapHideTimer = setTimeout(() => { cancelFlapResize(); if (live(w) && !flap.state().open) hideSatellite(w) }, 500 + Math.max(0, visible - 1) * 300)
     } else hideSatellite(w)
-    jflap.win.webContents.send(IPC.shaded, false)
   }
   pushFlap()
   if (focus && live(album.win) && album.win.isVisible() && !album.shaded) {
@@ -226,10 +225,8 @@ function deriveFlap(bounds?: Rect, animate = false): Rect | null {
   const state = flapState()
   const next = flapBounds(anchor, screen.getDisplayMatching(anchor).workArea, flapVisiblePages(state.open, state.pages.length, state.reveal))
   if (!next) { foldFlap(true, 'There is no room for J-Flap on this display. Move the album and try again.'); return null }
-  const at = jflap.shaded ? { ...next, height: chromeBarPx(SHADE.jflap.barH) } : next
-  jflap.expanded = jflap.shaded ? next : null
-  sizeFlap(at, animate)
-  return at
+  sizeFlap(next, animate)
+  return next
 }
 // A bar window's size rule is w / (h - extraH) = aspect. macOS enforces it natively through setAspectRatio's extraSize.
 // Windows and Linux ignore extraSize, so there the native lock gets the whole-window aspect at the window's current
@@ -480,6 +477,15 @@ async function editStateFor(dir: string): Promise<AlbumEditState | null> {
   const now = rackFile.entries.find((e) => e.dir === dir) // re-read: the rack may have changed during the scan
   return now ? editState(now, album, customCover(dir), spineText, editSection) : null
 }
+/** Editable targets get native clipboard roles; other targets keep their window menu. */
+function installEditMenu(w: BrowserWindow, fallback?: () => void): void {
+  w.webContents.on('context-menu', (_e, params) => {
+    const edit = editMenu(params)
+    if (edit?.length) Menu.buildFromTemplate(edit).popup({ window: w })
+    else fallback?.()
+  })
+}
+
 function openAlbumEdit(dir: string, section?: EditSection): void {
   if (!live(win) || !rackFile.entries.some((e) => e.dir === dir)) return
   editDir = dir
@@ -509,6 +515,7 @@ function openAlbumEdit(dir: string, section?: EditSection): void {
     webPreferences: { preload: join(__dirname, '../preload/index.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true }
   })
   editWin = w
+  installEditMenu(w)
   w.once('ready-to-show', () => w.show())
   w.on('system-context-menu', (e) => e.preventDefault())
   w.on('maximize', () => w.unmaximize()) // Linux ignores maximizable:false; nothing may maximize
@@ -1143,7 +1150,7 @@ function createWindow(): void {
     w.webContents.send(IPC.windowLocked, locked)
   })
   // Right-click anywhere on the player: native menu to show or hide the other windows (a closed one only hides).
-  w.webContents.on('context-menu', () => {
+  installEditMenu(w, () => {
     const menuSatellites = ordinarySatellites
     const items = menuSatellites.map((s) => ({ label: s.title.replace('Cassette Player: ', ''), visible: live(s.win) && s.win.isVisible() }))
     const toggle = (i: number, show: boolean): void => {
@@ -1154,7 +1161,7 @@ function createWindow(): void {
     const boost = { db: loadSettings().options?.boostDb ?? 0, set: (boostDb: number) => sidecar.send({ v: 1, type: 'setBoost', boostDb }) }
     const playing = nowPlaying
     const editAction = playing && rackFile.entries.some((x) => x.dir === playing) ? () => openAlbumEdit(playing) : undefined
-    Menu.buildFromTemplate(contextMenu(items, toggle, { reset: () => void resetWindows(), fillGaps: fillGapsAction, toggleLock: () => setLocked(!locked), editAlbum: editAction, editCassetteFace: editAction ? () => openAlbumEdit(playing!, 'cassette') : undefined }, boost, locked, canLock(openIds(), docks))).popup({ window: w })
+    Menu.buildFromTemplate(contextMenu(items, toggle, { reset: () => void resetWindows(), fillGaps: fillGapsAction, toggleLock: () => setLocked(!locked), openFile: () => w.webContents.send(IPC.openRequest, 'file'), openAlbum: () => w.webContents.send(IPC.openRequest, 'album'), editAlbum: editAction, editCassetteFace: editAction ? () => openAlbumEdit(playing!, 'cassette') : undefined }, boost, locked, canLock(openIds(), docks))).popup({ window: w })
   })
   // A right-click on a drag region also fires 'system-context-menu' (Windows, Linux) first, on the button press: only
   // suppress the OS window menu there. A menu shown from it is closed by the release, and two menus left none open on Windows.
@@ -1169,14 +1176,8 @@ function createWindow(): void {
 
 // Winamp-style shade: roll the window up to its top bar (still docked) or restore it.
 function toggleShade(s: Satellite, from?: Rect): void {
+  if (s === jflap) return
   if (s === album) foldFlap()
-  if (s === jflap) {
-    if (!live(s.win)) return
-    s.shaded = !s.shaded
-    deriveFlap()
-    s.win.webContents.send(IPC.shaded, s.shaded)
-    return
-  }
   const w = s.win
   if (!live(w)) return
   const cur = from ?? w.getBounds()
@@ -1238,13 +1239,14 @@ function createSatellite(s: Satellite): BrowserWindow {
     }
   })
   s.win = w
+  installEditMenu(w)
   lockAspect(w, s)
   w.once('ready-to-show', () => {
     if (s.wanted) showSatellite(s)
   })
   w.on('system-context-menu', (e) => e.preventDefault())
   w.on('maximize', () => w.unmaximize()) // Linux ignores maximizable:false; nothing may maximize
-  // Satellites have no taskbar entry, so an OS-minimized one would be lost: restore and shade instead.
+  // Satellites have no taskbar entry: restore them; only ordinary satellites shade.
   w.on('minimize', () => {
     // Deferred: restoring inside the minimize event is unreliable.
     const normal = w.getNormalBounds() // restore() is async on Linux, so getBounds() right after could be stale
@@ -1266,7 +1268,10 @@ function createSatellite(s: Satellite): BrowserWindow {
           return
         }
       }
-      if (!s.shaded) toggleShade(s, normal)
+      if (s === jflap) {
+        if (!flap.state().open || !live(album.win) || !album.win.isVisible() || album.shaded) foldFlap()
+        else deriveFlap()
+      } else if (!s.shaded) toggleShade(s, normal)
     }
     setTimeout(bringBack, 0)
   })
@@ -1363,7 +1368,7 @@ function createSatellite(s: Satellite): BrowserWindow {
     sidecar.resendState(w)
     replayPlayingAlbum(w)
     if (albumArtwork.event) w.webContents.send(IPC.event, albumArtwork.event)
-    w.webContents.send(IPC.shaded, s.shaded)
+    if (s !== jflap) w.webContents.send(IPC.shaded, s.shaded)
     pushFlap()
     w.webContents.send(IPC.windowLocked, locked)
   })
@@ -1521,10 +1526,11 @@ if (relaunch) {
     const mode = parseVisualizerMode(m)
     if (fromAppWindow(e) && mode) saveSettings({ visualizerMode: mode })
   })
-  // stub (task 2.6 wires this): inputs are ignored until the real handlers land
-  ipcMain.handle(IPC.editPlayingAlbum, () => false)
-  ipcMain.handle(IPC.getLyricsSize, () => 0)
-  ipcMain.on(IPC.setLyricsSize, () => undefined)
+  ipcMain.handle(IPC.editPlayingAlbum, (e) => editPlayingAlbum(fromAppWindow(e), live(win) && editPlayback.path !== null, nowPlaying, rackFile.entries, openAlbumEdit))
+  ipcMain.handle(IPC.getLyricsSize, (e) => fromAppWindow(e) ? parseLyricsSize(loadSettings().lyricsSize) : 0)
+  ipcMain.on(IPC.setLyricsSize, (e, step: unknown) => {
+    if (fromAppWindow(e)) saveSettings({ lyricsSize: parseLyricsSize(step) })
+  })
   ipcMain.handle(IPC.getLocked, (e) => fromAppWindow(e) && locked)
   ipcMain.handle(IPC.rackGet, (e) => (fromAppWindow(e) ? view(rackFile, nowPlaying) : null))
   // Row menus use saved Mixtape names and never send audio through the renderer.
@@ -1699,7 +1705,7 @@ if (relaunch) {
   }))
   ipcMain.handle(IPC.jFlapPickImage, (e, arg: unknown) => images.pick(arg, isFrom(jflap.win, e), async () => {
     if (!live(jflap.win)) return null
-    const r = await dialog.showOpenDialog(jflap.win, imagePickOptions({ albumDir: flap.state().dir, lastOpenDir: lastOpenDir(), exists: existsSync }))
+    const r = await dialog.showOpenDialog(jflap.win, imagePickOptions({ albumDir: flap.state().dir, lastOpenDir: lastOpenDir(), lastImageDir: loadSettings().lastImageDir, exists: existsSync }))
     const file = r.canceled ? null : r.filePaths[0]
     if (!file) return null
     const stat = statSync(file, { throwIfNoEntry: false })
@@ -1709,10 +1715,13 @@ if (relaunch) {
     if (image.isEmpty() && /\.webp$/i.test(file)) {
       const webp = readFileSync(file)
       validateFlapImage(file, webp.length)
+      saveSettings({ lastImageDir: dirname(file) })
       return { webp }
     }
     if (image.isEmpty()) throw new Error('That image could not be read. Choose a JPG, PNG or WebP image.')
-    return processFlapImage(image)
+    const processed = processFlapImage(image)
+    saveSettings({ lastImageDir: dirname(file) })
+    return processed
   }))
   ipcMain.handle(IPC.jFlapDecodeImage, (e, arg: unknown) => images.decoded(arg, isFrom(jflap.win, e), bytes => {
     const image = nativeImage.createFromBuffer(Buffer.from(bytes))
@@ -1744,7 +1753,16 @@ if (relaunch) {
     deriveFlap(undefined, true)
     pushFlap()
   })
-  ipcMain.handle(IPC.moveJFlapPage, () => undefined) // stub (task 2.6 wires this)
+  ipcMain.handle(IPC.moveJFlapPage, (e, arg: unknown) => {
+    const state = flap.state()
+    const request = parseFlapMove(arg, state, isFrom(jflap.win, e))
+    const next = moveFlapPage(rackFile, state, true, request.index, request.delta)
+    setRack(next, true)
+    images.discard()
+    flap.saved()
+    deriveFlap(undefined, true)
+    pushFlap()
+  })
   ipcMain.handle(IPC.jFlapSaveAccent, (e, arg: unknown) => {
     const next = saveFlapAccent(rackFile, flap.state(), isFrom(jflap.win, e), arg)
     setRack(next, true)
@@ -1782,7 +1800,7 @@ if (relaunch) {
   ipcMain.on(IPC.jFlapReveal, (e, reveal: unknown, revision: unknown) => {
     if (!isFrom(jflap.win, e) || typeof reveal !== 'boolean' || typeof revision !== 'number') return
     const count = flapState().pages.length
-    if (count === 0 || count >= 3 || !flap.reveal(reveal, revision)) return
+    if (!canRevealFlap(count) || !flap.reveal(reveal, revision)) return
     images.discard()
     deriveFlap(undefined, true)
     pushFlap()

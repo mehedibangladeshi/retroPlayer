@@ -5,6 +5,7 @@ import { clearError } from '../engine/store'
 import { useDisplayPosition, useEngine } from '../engine/useEngine'
 import { ERROR_MESSAGES, formatTime } from '../format'
 import { openAlbum, openFile } from '../input/openFile'
+import { cassetteClick } from '@shared/api'
 import { useFileDrop } from '../input/useFileDrop'
 import { useKeyboard } from '../input/useKeyboard'
 import { useSeekHold } from '../input/useSeekHold'
@@ -72,18 +73,15 @@ function Reel({ circle, reelRef, design }: { design: CassetteDesign | null; circ
   )
 }
 
-/** Keep the current popover when editing succeeds; otherwise retain its original toggle behavior. */
-export function cassetteClickMenuOpen(editOpened: boolean, menuOpen: boolean): boolean {
-  return editOpened ? menuOpen : !menuOpen
-}
-
 export default function CassettePlayer() {
   const [menuOpen, setMenuOpen] = useState(false)
   const openBtn = useRef<HTMLButtonElement>(null)
-  const clickCassette = async (): Promise<void> => {
-    const opened = await window.retro.editPlayingAlbum()
-    if (!opened) setMenuOpen((open) => cassetteClickMenuOpen(opened, open))
-  }
+  const clickCassette = (): Promise<void> => cassetteClick(() => window.retro.editPlayingAlbum(), () => setMenuOpen(open => !open))
+  useEffect(() => window.retro.onOpenRequest(kind => {
+    setMenuOpen(false)
+    openBtn.current?.focus()
+    void (kind === 'file' ? openFile() : openAlbum())
+  }), [])
   // Ctrl/Cmd+O also closes the menu. Stable so useKeyboard's listener is not re-attached on every render.
   const requestOpen = useCallback((): void => {
     setMenuOpen(false)
