@@ -16,3 +16,7 @@ test('editMenu: editable targets use native editing roles and the supplied enabl
 test('editMenu: non-editable targets leave the player menu in control', () => {
   assert.equal(editMenu({ isEditable: false, editFlags: { canCut: true, canCopy: true, canPaste: true, canSelectAll: true } }), null)
 })
+
+test('editMenu: a missing params object leaves the window menu in control', () => {
+  assert.equal(editMenu(undefined), null)
+})
