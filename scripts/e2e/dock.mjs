@@ -171,7 +171,8 @@ check('first launch: the designed default layout (power | player | playlist, alb
 {
   const work1 = await app.ev(`return screen.getDisplayMatching(byId('player').getBounds()).workArea`)
   const total = r0.album.width + r0.player.width + r0.playlist.width + r0.power.width + 3 * GAP
-  const f = Math.min(1, (work1.width - 40) / total, (work1.height - 40) / (r0.player.height + r0.rack.height + GAP))
+  // 75% of the work width, as the app's own default group: the scenarios below grow the player and need room to the right.
+  const f = Math.min(1, (0.75 * work1.width) / total, (work1.height - 40) / (r0.player.height + r0.rack.height + GAP))
   const sz = (k) => ({ width: Math.round(r0[k].width * f), height: Math.round(r0[k].height * f) })
   const y0 = work1.y + 10 + sz('rack').height + GAP
   let x = work1.x + 10
@@ -186,6 +187,7 @@ check('first launch: the designed default layout (power | player | playlist, alb
   fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), ...seeded }))
   app = await launch(9340, 5)
 }
+const rSeed = await R(app.ev) // the seeded layout as launched (r0 is the first launch's)
 // Side-vs-player height tolerance: an X11 WM (openbox) rounds aspect windows (player, album, power) to their aspect hints,
 // so windows the app sized equally come out a few px apart (docs/WINDOWS.md, X11 rounding).
 const TOL = process.platform === 'linux' ? 4 : 2
@@ -209,7 +211,7 @@ console.log('work area', fmt(work), 'start', fmt(r))
 check('startup: playlist docked right of player', flush.right(r.player, r.playlist), fmt(r))
 check('startup: album docked left of player', flush.left(r.player, r.album), fmt(r))
 check('startup: side windows open at the player height', atPlayerHeight('playlist') && atPlayerHeight('album'), fmt(r0) + ' min ' + fmt(mins))
-check('startup: a player resize leaves the side windows their own size', r.playlist.height === r0.playlist.height && r.album.height === r0.album.height, fmt(r))
+check('startup: a player resize leaves the side windows their own size', r.playlist.height === rSeed.playlist.height && r.album.height === rSeed.album.height, fmt(r) + ' was ' + fmt(rSeed))
 check('every window is user-resizable', await app.ev(`return ['player','playlist','album','rack','power'].every((k) => byId(k).isResizable())`))
 // The checks below expect every window at the player's height: resize the side windows to it, as a user would.
 // The album's width comes from the fixed-bar rule (chrome.ts widthForHeight), not from its current whole-window ratio.
@@ -912,8 +914,9 @@ check('restart: closed side windows stay closed', r.rack === null && r.power ===
     const saved = await app.ev(`const fs = process.mainModule.require('fs'), path = process.mainModule.require('path');
       const st = JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'settings.json'), 'utf8'));
       return { player: st.window, playlist: st.playlistWindow, album: st.albumWindow, rack: st.rackWindow, power: st.powerWindow }`)
-    const same = (a, b) => a.x === b.x && a.y === b.y && near(a.width, b.width) && near(a.height, b.height)
-    check('reset: the saved bounds equal where every window ended up', ['player', 'playlist', 'album', 'rack', 'power'].every((k) => saved[k] && same(saved[k], r[k])), fmt(saved) + ' vs ' + fmt(r))
+    // The power deck is off its body aspect by up to POWER_TOL on X11 (see POWER_TOL): the WM resizes it after Reset saved the bounds it asked for.
+    const same = (a, b, t = TOL) => a.x === b.x && a.y === b.y && Math.abs(a.width - b.width) <= t && Math.abs(a.height - b.height) <= t
+    check('reset: the saved bounds equal where every window ended up', ['player', 'playlist', 'album', 'rack', 'power'].every((k) => saved[k] && same(saved[k], r[k], k === 'power' ? POWER_TOL : TOL)), fmt(saved) + ' vs ' + fmt(r))
   }
 
   // Fill Gaps leaves a shaded window alone: a shaded album bar docked under a shorter playlist is an obstacle, not space to grow over.
