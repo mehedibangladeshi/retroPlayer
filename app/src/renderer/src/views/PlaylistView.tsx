@@ -131,7 +131,7 @@ export default function PlaylistView() {
       else if (k === 'arrowdown' || k === 'arrowup' || k === 'enter') {
         // Chrome buttons (Minimize/Close) and the empty-state buttons keep their native Enter/click behaviour.
         const active = document.activeElement as Element | null
-        if (active?.classList.contains('pl-chrome') || active?.closest('.pl-empty') || active?.classList.contains('pl-mixtape-remove') || active?.classList.contains('pl-mixtape-add')) return
+        if (active?.classList.contains('pl-chrome') || active?.closest('.pl-empty') || active?.classList.contains('pl-mixtape-remove')) return
         e.preventDefault() // also stops the native button click on a focused row
         const rows = Array.from(rowsRef.current?.querySelectorAll('.pl-row') ?? [])
         const f = rows.indexOf(document.activeElement as Element)

@@ -5,6 +5,7 @@ import { clearError } from '../engine/store'
 import { useDisplayPosition, useEngine } from '../engine/useEngine'
 import { ERROR_MESSAGES, formatTime } from '../format'
 import { openAlbum, openFile } from '../input/openFile'
+import { cassetteClick } from '@shared/api'
 import { useFileDrop } from '../input/useFileDrop'
 import { useKeyboard } from '../input/useKeyboard'
 import { useSeekHold } from '../input/useSeekHold'
@@ -75,6 +76,12 @@ function Reel({ circle, reelRef, design }: { design: CassetteDesign | null; circ
 export default function CassettePlayer() {
   const [menuOpen, setMenuOpen] = useState(false)
   const openBtn = useRef<HTMLButtonElement>(null)
+  const clickCassette = (): Promise<void> => cassetteClick(() => window.retro.editPlayingAlbum(), () => setMenuOpen(open => !open))
+  useEffect(() => window.retro.onOpenRequest(kind => {
+    setMenuOpen(false)
+    openBtn.current?.focus()
+    void (kind === 'file' ? openFile() : openAlbum())
+  }), [])
   // Ctrl/Cmd+O also closes the menu. Stable so useKeyboard's listener is not re-attached on every render.
   const requestOpen = useCallback((): void => {
     setMenuOpen(false)
@@ -190,7 +197,7 @@ export default function CassettePlayer() {
         </div>
       )}
 
-      <button ref={openBtn} type="button" className={`cp-open${dragging ? ' dragging' : ''}`} aria-label="Open audio file" aria-haspopup="menu" aria-expanded={menuOpen} style={rectStyle(CASSETTE)} onClick={() => setMenuOpen((o) => !o)}>
+      <button ref={openBtn} type="button" className={`cp-open${dragging ? ' dragging' : ''}`} aria-label="Open audio file" aria-haspopup="menu" aria-expanded={menuOpen} style={rectStyle(CASSETTE)} onClick={() => void clickCassette()}>
         <span className="cp-hint">Click to open</span>
       </button>
       {menuOpen && (

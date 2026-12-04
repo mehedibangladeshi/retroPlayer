@@ -1,4 +1,5 @@
 import { cropPixels } from '@shared/jFlapCrop'
+import { FLAP_MAX_PAGES } from '@shared/jFlap'
 import { MAX_IMAGE_BYTES, validateImageBytes } from '@shared/jFlapImage'
 import { extname } from 'node:path'
 
@@ -27,7 +28,7 @@ export function flapImages(current: () => FlapState) {
     if (!value || typeof value !== 'object') throw new Error('Invalid image request')
     const arg = value as FlapImageScope
     if (arg.dir !== s.dir || arg.revision !== s.revision) throw new Error('Album changed; choose the image again')
-    if (!Number.isInteger(arg.index) || arg.index < 0 || arg.index > s.pages.length || arg.index >= 3) throw new Error('Invalid page')
+    if (!Number.isInteger(arg.index) || arg.index < 0 || arg.index > s.pages.length || arg.index >= FLAP_MAX_PAGES) throw new Error('Invalid page')
     return { dir: arg.dir, revision: arg.revision, index: arg.index }
   }
   return {

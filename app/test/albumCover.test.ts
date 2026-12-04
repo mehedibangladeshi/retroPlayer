@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { coverName, mergeCover, planCoverOnly } from '../src/main/albumEdit.ts'
 import { isCassetteDesign } from '../src/shared/cassettes.ts'
+import { showCoverButtons } from '../src/shared/albumCover.ts'
 import type { RackEntry } from '../src/main/rack.ts'
 
 // The Cover art window's edit button (album:setCover): main picks the target and the file name, never the renderer.
@@ -62,7 +63,15 @@ test('album:setCover takes no renderer argument and checks the sender', () => {
 
 test('Cover art window: the edit button shows only with an album loaded and calls setAlbumCover', () => {
   const view = src('renderer/src/views/AlbumView.tsx')
-  assert.match(view, /\{album && \(\s*<button type="button" className="al-coveredit" aria-label="Change cover art"/)
+  assert.match(view, /\{album && showCoverButtons\(mode, !!flap\?\.open\) && \(\s*<button type="button" className="al-coveredit" aria-label="Change cover art"/)
   assert.match(view, /window\.retro\.setAlbumCover\(\)/)
   assert.doesNotMatch(view, /app-region|WebkitAppRegion/)
+})
+
+// The cover buttons only belong to the cover tab, and only while the J-Flap is closed.
+test('showCoverButtons: shown on the cover tab with the J-Flap closed, hidden otherwise', () => {
+  assert.equal(showCoverButtons('cover', false), true)
+  assert.equal(showCoverButtons('cover', true), false)
+  assert.equal(showCoverButtons('lyric', false), false)
+  assert.equal(showCoverButtons('lyric', true), false)
 })

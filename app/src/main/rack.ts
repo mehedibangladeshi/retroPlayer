@@ -1,4 +1,5 @@
 import { accentColour } from '@shared/jFlapAccent'
+import { FLAP_MAX_PAGES } from '@shared/jFlap'
 import { imagePage } from '@shared/jFlapImage'
 import { textPage } from '@shared/jFlapText'
 // Pure model of the cassette-rack album history (no electron, no fs).
@@ -40,7 +41,7 @@ export function parseAlbumCustom(v: unknown): AlbumCustom | undefined {
   if (typeof o.ink === 'string' && HEX.test(o.ink)) c.ink = o.ink
   if (typeof o.text === 'string' && o.text.trim() && plainTitle(o.text.trim())) c.text = o.text.trim().slice(0, 200)
   if (Array.isArray(o.pages)) {
-    const pages = o.pages.flatMap((p) => { const parsed = imagePage(p) ?? textPage(p); return parsed ? [parsed] : [] }).slice(0, 3)
+    const pages = o.pages.flatMap((p) => { const parsed = imagePage(p) ?? textPage(p); return parsed ? [parsed] : [] }).slice(0, FLAP_MAX_PAGES)
     if (pages.length) c.pages = pages
   }
   const spineStyle = parseSpineStyle(o.spineStyle)

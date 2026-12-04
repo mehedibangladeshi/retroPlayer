@@ -966,3 +966,9 @@ Why: Both views should show consistent track names while preview scanning remain
 Keep the album Lock drag layer, lyrics sidecar/editor, album-folder pickers, atomic image persistence and caches, durable single rack writes, and play-before-lyrics probing alongside Mixtape import and playlist changes. Playlist-only `keepPlaying` replies retain the engine-reported loaded path when it remains in the playlist; clearing it would fold the source album's J-Flap without a following state event to restore its target. A failing-first regression covers retained and removed paths and empty playlists. The J-Flap image picker uses its source-album target instead of a non-filesystem Mixtape id, preserving dev’s album-folder picker behavior; a failing-first wiring regression covers this integration.
 
 Clarification of Engine file opens above: the implementation also uses known non-blocking flags on Apple and supported BSD targets. Metadata-before-open fallback applies only where no flag is configured; Windows remains a documented follow-up. No dependencies or window rules change.
+
+## 2026-12-04 — J-Flap has no minimize or shade (task 2.5)
+
+Decision: The J-Flap has no minimize/shade control and never shades. It is an approved exception to Side windows rule 6 (window shade for other side windows is unchanged). If the OS minimizes the J-Flap, main restores it unshaded instead of shading it. The album hide/close/shade fold rules are unchanged.
+
+Why: Tester feedback asked to drop minimize from the Flap menu to give the flap room. A shade has no purpose for a flap that folds away with its album.

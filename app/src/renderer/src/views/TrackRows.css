@@ -6,14 +6,11 @@
 .pl-mixtape-remove { flex: none; align-self: center; width: 24px; height: 24px; padding: 0; border: 1px solid #8b7163; border-radius: 4px; background: #f2efe8; color: #63282b; font: inherit; font-size: 24px; font-weight: 650; line-height: 1; cursor: pointer; }
 .pl-mixtape-remove:hover { background: #e1d9cc; }
 .pl-mixtape-remove:focus-visible { outline: 2px solid #733638; outline-offset: -2px; }
-.pl-mixtape-add { flex: none; align-self: center; width: 24px; height: 24px; margin: 0 2px; padding: 0; border: 1px solid #b2a89b; border-radius: 4px; background: #f2efe8; color: #40362c; font: inherit; font-size: 18px; line-height: 1; cursor: pointer; }
-.pl-mixtape-add:hover { background: #e1d9cc; }
-.pl-mixtape-add:focus-visible { outline: 2px solid #733638; outline-offset: -2px; }
 .pl-mixtape-menu { position: fixed; z-index: 10000; box-sizing: border-box; width: min(260px, calc(100vw - 8px)); max-height: calc(100vh - 8px); overflow-y: auto; padding: 6px; border: 1px solid #a79a88; border-radius: 6px; background: #f2efe8; color: #211c17; box-shadow: 0 4px 14px #0005; font: inherit; font-size: 13px; line-height: 1.4; }
-.pl-mixtape-heading { padding: 5px 8px; font-weight: 650; }
-.pl-mixtape-menu > button { display: block; width: 100%; border: 0; border-radius: 3px; padding: 7px 8px; background: transparent; color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
-.pl-mixtape-menu > button:hover, .pl-mixtape-menu > button:focus-visible { outline: none; background: #ded4c4; }
-.pl-mixtape-menu > button[aria-disabled="true"] { opacity: 0.5; cursor: wait; }
+.pl-mixtape-submenu { margin-left: 12px; padding-left: 6px; border-left: 1px solid #a79a88; }
+.pl-mixtape-menu button { display: block; width: 100%; border: 0; border-radius: 3px; padding: 7px 8px; background: transparent; color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.pl-mixtape-menu button:hover, .pl-mixtape-menu button:focus-visible { outline: none; background: #ded4c4; }
+.pl-mixtape-menu button[aria-disabled="true"] { opacity: 0.5; cursor: wait; }
 .pl-mixtape-error { padding: 6px 8px; color: #733638; overflow-wrap: anywhere; }
 .pl-rows { position: absolute; box-sizing: border-box; overflow-x: hidden; overflow-y: auto; }
 /* No scrollbar-width/-color here: Chromium then ignores every ::-webkit-scrollbar rule. */
@@ -41,10 +38,8 @@
 .mixtape .pl-name { display: flex; flex-direction: column; }
 .mixtape .pl-text, .mixtape .pl-artist { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mixtape .pl-artist { font-size: 0.85em; opacity: 0.8; }
-.mixtape.editable .pl-artist { padding-right: 100px; }
-.mixtape .pl-mixtape-remove, .mixtape .pl-mixtape-add { position: absolute; bottom: 1px; width: 46px; height: 46px; box-sizing: border-box; margin: 0; font-size: 36px; }
-.mixtape .pl-mixtape-add { right: 2px; }
-.mixtape .pl-mixtape-remove { right: 52px; }
-.mixtape .pl-mixtape-remove:hover, .mixtape .pl-mixtape-add:hover { border-color: #63282b; }
+.mixtape.editable .pl-artist { padding-right: 50px; }
+.mixtape .pl-mixtape-remove { position: absolute; bottom: 1px; right: 2px; width: 46px; height: 46px; box-sizing: border-box; margin: 0; font-size: 36px; }
+.mixtape .pl-mixtape-remove:hover { border-color: #63282b; }
 .pl-row-announcement { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .pl-name.marquee .pl-text { animation: none; } }

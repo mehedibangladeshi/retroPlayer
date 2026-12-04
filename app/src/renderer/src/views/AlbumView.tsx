@@ -2,7 +2,9 @@ import SyncedLyrics from './SyncedLyrics'
 import LyricsEditor from './LyricsEditor'
 import { parseLrc } from '@shared/syncedLyrics'
 import { plainLyricsText } from '@shared/lyrics'
+import { LYRICS_SIZES, lyricsFontSize, stepLyricsSize } from '@shared/lyricsSize'
 import { ACCENT_FALLBACK } from '@shared/jFlapAccent'
+import { showCoverButtons } from '@shared/albumCover'
 import { albumTab, type AlbumMode } from '@shared/jFlap'
 import { useJFlap } from '../useJFlap'
 import fontUrl from '../../../../../assets/font/Montserrat/Montserrat-VariableFont_wght.ttf?url'
@@ -53,6 +55,9 @@ export default function AlbumView() {
   const currentLyrics = lyrics && lyrics.path === trackInfo?.path ? lyrics.lyrics : null
   const plainText = plainLyricsText(lyrics, trackInfo?.path)
   const timedCues = useMemo(() => currentLyrics?.kind === 'timed' ? currentLyrics.cues : plainText === null ? null : parseLrc(plainText), [currentLyrics, plainText])
+  const [lyricsSize, setLyricsSize] = useState(0)
+  useEffect(() => { void window.retro.getLyricsSize().then(setLyricsSize, () => {}) }, [])
+  const stepSize = (dir: 1 | -1): void => { const n = stepLyricsSize(lyricsSize, dir); setLyricsSize(n); window.retro.setLyricsSize(n) }
   const flap = useJFlap()
   const flapTab = useRef<HTMLButtonElement>(null)
   const [mode, setMode] = useState<AlbumMode>('cover')
@@ -89,9 +94,13 @@ export default function AlbumView() {
             <img className="al-layer" src={layerUrl('base')} alt="" draggable={false} />
             {artwork && <img className="al-cover" src={artwork} alt="Album cover" draggable={false} style={box(A.COVER)} />}
             {mode === 'lyric' && <section className="al-lyrics" aria-label="Lyrics" data-kind={timedCues ? 'timed' : currentLyrics?.kind ?? 'none'} style={box(A.COVER)}>
-              <header className="al-lyrics-head"><h2>{lyricTitle}</h2>{lyricArtist && <p>{lyricArtist}</p>}</header>
+              <header className="al-lyrics-head"><h2>{lyricTitle}</h2>{lyricArtist && <p>{lyricArtist}</p>}
+                <div className="al-lyrics-size" role="group" aria-label="Lyrics size">
+                  <button type="button" aria-label="Smaller lyrics" disabled={lyricsSize <= 0} onClick={() => stepSize(-1)}>A−</button>
+                  <button type="button" aria-label="Larger lyrics" disabled={lyricsSize >= LYRICS_SIZES.length - 1} onClick={() => stepSize(1)}>A+</button>
+                </div></header>
               <div className="al-lyrics-body"><LyricsEditor key={`${trackInfo?.path}:${lyrics?.loadId}`} lyrics={currentLyrics} loaded={!!trackInfo && lyrics?.path === trackInfo.path}>{timedCues ? <SyncedLyrics key={`${lyrics?.path}:${lyrics?.loadId}`} cues={timedCues} positionMs={positionMs} /> : plainText !== null
-                ? <div key={lyrics?.loadId} className="al-lyrics-plain" tabIndex={0} role="region" aria-label="Plain lyrics">{plainText}</div>
+                ? <div key={lyrics?.loadId} className="al-lyrics-plain" tabIndex={0} role="region" aria-label="Plain lyrics" style={{ fontSize: lyricsFontSize(lyricsSize) }}>{plainText}</div>
                 : null}</LyricsEditor></div>
             </section>}
             {(['cover', 'jflap', 'lyric'] as const).map((tab, i) => <button
@@ -106,12 +115,12 @@ export default function AlbumView() {
             {/* Only the glass frame scales with the body; the outline is drawn below at a fixed width. */}
             <img className="al-layer" src={top} alt="" draggable={false} style={{ clipPath: `inset(0 ${EDGE}px ${EDGE}px ${EDGE}px)` }} />
             {/* Main picks the image and the target (the playing album); an album must be loaded to have one. */}
-            {album && (
+            {album && showCoverButtons(mode, !!flap?.open) && (
               <button type="button" className="al-coveredit" aria-label="Clear cover art" title="Clear cover art"
                 style={{ left: A.COVER.x + A.COVER.w - 2 * (EDIT_BTN + EDIT_GAP), top: A.COVER.y + A.COVER.h - EDIT_BTN - EDIT_GAP, width: EDIT_BTN, height: EDIT_BTN }}
                 onClick={() => void window.retro.clearAlbumCover()}>×</button>
             )}
-            {album && (
+            {album && showCoverButtons(mode, !!flap?.open) && (
               <button type="button" className="al-coveredit" aria-label="Change cover art" title="Change cover art"
                 style={{ left: A.COVER.x + A.COVER.w - EDIT_BTN - EDIT_GAP, top: A.COVER.y + A.COVER.h - EDIT_BTN - EDIT_GAP, width: EDIT_BTN, height: EDIT_BTN }}
                 onClick={() => void window.retro.setAlbumCover()}>

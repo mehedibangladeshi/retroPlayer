@@ -40,7 +40,20 @@ test('contextMenu: the Windows submenu ends with a separator, Reset Windows and 
 
 test('contextMenu: album and cassette editing precede Settings, About and Check for Updates placeholders', () => {
   const labels = contextMenu(windows, () => {}, acts, boost).filter((i) => i.type !== 'separator').map((i) => i.label)
-  assert.deepEqual(labels, ['Windows', 'Volume boost', 'Keyboard Shortcuts', 'Edit Album…', 'Change cassette face…', 'Settings…', 'Check for Updates…', 'About'])
+  assert.deepEqual(labels, ['Windows', 'Volume boost', 'Keyboard Shortcuts', 'Open file…', 'Open album…', 'Edit Album…', 'Change cassette face…', 'Settings…', 'Check for Updates…', 'About'])
+})
+
+test('contextMenu: Open file and Open album run their supplied import actions', () => {
+  const calls: string[] = []
+  const menu = contextMenu(windows, () => {}, { ...acts, openFile: () => calls.push('file'), openAlbum: () => calls.push('album') }, boost)
+  for (const label of ['Open file…', 'Open album…']) {
+    const item = menu.find((i) => i.label === label)!
+    assert.equal(item.enabled, true)
+    ;(item.click as () => void)()
+  }
+  assert.deepEqual(calls, ['file', 'album'])
+  const unwired = contextMenu(windows, () => {}, acts, boost)
+  for (const label of ['Open file…', 'Open album…']) assert.equal(unwired.find((i) => i.label === label)?.enabled, false)
 })
 
 test('contextMenu: Change cassette face… shares Edit Album enablement and calls its own action', () => {

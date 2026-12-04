@@ -28,6 +28,18 @@ import { parseAlbumCustom } from '../src/main/rack.ts'
 import type { FlapState } from '../src/shared/jFlap.ts'
 const initial = (): FlapState => ({ dir: '/a', eligible: true, open: true, revision: 1, draft: null, reveal: false, message: null, pages: [] })
 const processed = { size: { width: 200, height: 200 }, jpeg: Buffer.from('crop'), source: Buffer.from('source'), crop: { x: 0, y: 50, width: 100, height: 100 } }
+test('image pages can fill slots four and five, but not a sixth', async () => {
+  const state = initial()
+  state.pages = Array.from({ length: 3 }, () => ({ type: 'text', title: 'Existing' }))
+  const images = flapImages(() => state)
+  for (const index of [3, 4]) {
+    const at = { dir: '/a', revision: 1, index }
+    const pick = await images.pick(at, true, async () => processed)
+    const plan = images.plan({ ...at, token: pick!.token }, true)
+    state.pages.push(plan.page)
+  }
+  await assert.rejects(images.pick({ dir: '/a', revision: 1, index: 5 }, true, async () => processed), /Invalid page/)
+})
 test('image picks are album/page scoped, cancel leaves pages unchanged, and stale dialogs cannot return tokens', async () => {
   let state = initial()
   const images = flapImages(() => state)

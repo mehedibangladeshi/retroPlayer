@@ -14,6 +14,13 @@ export interface AlbumEditState { dir: string; defaultText: string; cover: strin
 export interface AlbumEditSave { dir: string; design: CassetteDesign; custom: AlbumEditCustom; coverToken?: string; clearCover?: boolean }
 export type MixtapeRowEdit = { type: 'remove'; index: number } | { type: 'move'; index: number; to: number }
 export const MIXTAPE_EDIT_IPC = { mixtapeEditRows: 'mixtape:editRows', mixtapeMissingPaths: 'mixtape:missingPaths' } as const
+/** A failed edit request has the same Open-menu fallback as an unavailable album. */
+export async function cassetteClick(editPlayingAlbum: () => Promise<boolean>, openMenu: () => void): Promise<void> {
+  let opened = false
+  try { opened = await editPlayingAlbum() } catch { /* IPC failures still allow opening audio. */ }
+  if (!opened) openMenu()
+}
+
 export interface RetroApi {
   mixtapeEditRows(id: string, edit: MixtapeRowEdit): Promise<void>
   mixtapeMissingPaths(id: string): Promise<string[]>
@@ -36,6 +43,7 @@ export interface RetroApi {
   send(cmd: Command): void
   onEvent(cb: (e: EngineEvent) => void): () => void   // returns unsubscribe
   openFileDialog(): Promise<string | null>
+  onOpenRequest(cb: (kind: 'file' | 'album') => void): () => void
   openFolderDialog(): Promise<string | null>
   pathForFile(file: File): string                       // webUtils.getPathForFile
   minimizeWindow(): void                                // acts on the window that calls it
@@ -68,5 +76,9 @@ export interface RetroApi {
   closeAlbumEdit(): void                                // edit window only: closes it, discarding a pending cover
   setAlbumCover(): Promise<{ ok: boolean }>             // app windows: main's image dialog, saved at once as the playing album's cover; ok false when cancelled, busy or no target
   clearAlbumCover(): Promise<{ ok: boolean }>           // app windows: clears the playing album's saved cover
+  editPlayingAlbum(): Promise<boolean>
+  getLyricsSize(): Promise<number>
+  setLyricsSize(step: number): void
+  moveJFlapPage(args: { dir: string; revision: number; index: number; delta: -1 | 1 }): Promise<void>
 }
-export const IPC = { mixtapeList: 'mixtape:list', mixtapeAddTrack: 'mixtape:addTrack', jFlapSaveAccent: 'jflap:saveAccent', jFlapEditImage: 'jflap:editImage', jFlapPickImage: 'jflap:pickImage', jFlapDecodeImage: 'jflap:decodeImage', jFlapSaveImage: 'jflap:saveImage', jFlapReveal: 'jflap:reveal', jFlapMotion: 'jflap:motion', jFlapSaveText: 'jflap:saveText', jFlapGet: 'jflap:get', jFlapChanged: 'jflap:changed', jFlapToggle: 'jflap:toggle', jFlapFold: 'jflap:fold', jFlapEntry: 'jflap:entry', jFlapFocus: 'jflap:focus', command: 'engine:command', event: 'engine:event', openDialog: 'dialog:open', openFolderDialog: 'dialog:openFolder', minimize: 'window:minimize', close: 'window:close', showPlaylist: 'window:showPlaylist', toggleShade: 'window:toggleShade', shaded: 'window:shaded', windowLocked: 'window:locked', getLocked: 'window:getLocked', quit: 'app:quit', rackGet: 'rack:get', rackChanged: 'rack:changed', rackPlay: 'rack:play', rackAdd: 'rack:add', rackNotice: 'rack:notice', rackReorder: 'rack:reorder', rackMenu: 'rack:menu', rackTracks: 'rack:tracks', getVisualizerMode: 'ui:getVisualizerMode', setVisualizerMode: 'ui:setVisualizerMode', doubleClickMs: 'os:doubleClickMs', openAlbumEdit: 'edit:open', getAlbumEdit: 'edit:get', albumEditChanged: 'edit:changed', pickAlbumCover: 'edit:pickCover', saveAlbumEdit: 'edit:save', closeAlbumEdit: 'edit:close', albumEditCover: 'edit:cover', setAlbumCover: 'album:setCover' } as const
+export const IPC = { openRequest: 'dialog:openRequest', mixtapeList: 'mixtape:list', mixtapeAddTrack: 'mixtape:addTrack', jFlapSaveAccent: 'jflap:saveAccent', jFlapEditImage: 'jflap:editImage', jFlapPickImage: 'jflap:pickImage', jFlapDecodeImage: 'jflap:decodeImage', jFlapSaveImage: 'jflap:saveImage', jFlapReveal: 'jflap:reveal', jFlapMotion: 'jflap:motion', jFlapSaveText: 'jflap:saveText', jFlapGet: 'jflap:get', jFlapChanged: 'jflap:changed', jFlapToggle: 'jflap:toggle', jFlapFold: 'jflap:fold', jFlapEntry: 'jflap:entry', jFlapFocus: 'jflap:focus', command: 'engine:command', event: 'engine:event', openDialog: 'dialog:open', openFolderDialog: 'dialog:openFolder', minimize: 'window:minimize', close: 'window:close', showPlaylist: 'window:showPlaylist', toggleShade: 'window:toggleShade', shaded: 'window:shaded', windowLocked: 'window:locked', getLocked: 'window:getLocked', quit: 'app:quit', rackGet: 'rack:get', rackChanged: 'rack:changed', rackPlay: 'rack:play', rackAdd: 'rack:add', rackNotice: 'rack:notice', rackReorder: 'rack:reorder', rackMenu: 'rack:menu', rackTracks: 'rack:tracks', getVisualizerMode: 'ui:getVisualizerMode', setVisualizerMode: 'ui:setVisualizerMode', doubleClickMs: 'os:doubleClickMs', openAlbumEdit: 'edit:open', getAlbumEdit: 'edit:get', albumEditChanged: 'edit:changed', pickAlbumCover: 'edit:pickCover', saveAlbumEdit: 'edit:save', closeAlbumEdit: 'edit:close', albumEditCover: 'edit:cover', setAlbumCover: 'album:setCover', editPlayingAlbum: 'album:editPlaying', getLyricsSize: 'lyrics:getSize', setLyricsSize: 'lyrics:setSize', moveJFlapPage: 'jflap:movePage' } as const

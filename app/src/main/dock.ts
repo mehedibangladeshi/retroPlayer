@@ -340,3 +340,32 @@ export function groupResize(rects: Record<string, Rect>, docks: Docks, rules: Re
   for (const i of ids) out[i] = { ...out[i], x: out[i].x + dx, y: out[i].y + dy }
   return out
 }
+
+// The designed default window layout (first launch and Windows > Reset Windows):
+//   album | rack      <- top row; album sits right above power, rack ends at the playlist's right edge
+//   power | player | playlist
+export const DEFAULT_DOCKS: Docks = {
+  power: { to: 'player', side: 'left', ratio: 0 },
+  playlist: { to: 'player', side: 'right', ratio: 0 },
+  album: { to: 'power', side: 'top', ratio: 0 },
+  rack: { to: 'album', side: 'right', ratio: 0 }
+}
+
+type Size = { width: number; height: number }
+
+/** Rects for the five windows given their sizes and the player's top-left; the rack is stretched to the playlist's right edge. */
+export function resetRects(sizes: Record<'player' | 'playlist' | 'power' | 'album' | 'rack', Size>, at: { x: number; y: number }, rackMaxWidth = Infinity): Record<string, Rect> {
+  const { player, playlist, power, album } = sizes
+  // Bottom row spans power..playlist (two gaps); the rack fills what the album leaves of it (one gap).
+  const rackWidth = Math.min(rackMaxWidth, power.width + player.width + playlist.width + 2 * GAP - album.width - GAP)
+  return layout({ player: { ...at, ...player }, playlist: { x: 0, y: 0, ...playlist }, power: { x: 0, y: 0, ...power }, album: { x: 0, y: 0, ...album }, rack: { x: 0, y: 0, width: rackWidth, height: sizes.rack.height } }, DEFAULT_DOCKS)
+}
+
+/** Docks after `id` is hidden: the windows still shown are re-read from their geometry (so what was docked through `id` re-anchors to a neighbour); hidden windows, `id` included, keep theirs. */
+export function dockWithout(rects: Record<string, Rect>, docks: Docks, id: string): Docks {
+  const rest = { ...rects }
+  delete rest[id]
+  const next = inferDocks(rest, ['player', ...Object.keys(rest)])
+  for (const [k, d] of Object.entries(docks)) if (!rest[k]) next[k] = d
+  return next
+}
