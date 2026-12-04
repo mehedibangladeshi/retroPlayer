@@ -6,6 +6,7 @@ import { RACK as R, type Rect } from '@shared/layout'
 import { SHADE } from '@shared/shade'
 import { cassetteCount } from './rackCount'
 import { SPINE_ASPECT, type RackState } from '@shared/rack'
+import { SHELF_MARGIN, spineHeight } from '@shared/rackGeometry'
 import { spineTextStyle } from '@shared/spineStyle'
 import { plainTitle } from '@shared/titleMarkup'
 import SpineTitle from './SpineTitle'
@@ -48,7 +49,6 @@ const right = (r: Rect, dw: number): Rect => ({ ...r, x: r.x + dw }) // anchored
 
 // The shelf is the inner panel (assets/ui/MANIFEST.md, "Cassette rack"); it stretches with the window.
 const SHELF = { x: 17, y: 65, w: 1587, h: 845.5 }
-const SHELF_MARGIN = 24
 const SPINE_MIME = 'application/x-rack-spine' // our own reorder drags, told apart from OS file drops
 
 /** The cassette rack window: the album history as a row of cassette spines on the shelf. */
@@ -174,7 +174,7 @@ export default function RackView() {
   }
 
   const shelfH = SHELF.h + dh
-  const spineW = (shelfH - 2 * SHELF_MARGIN) * SPINE_ASPECT
+  const spineW = spineHeight(shelfH) * SPINE_ASPECT
   const spineGap = SHELF_MARGIN / 2
   useLayoutEffect(() => {
     const shelf = shelfRef.current
@@ -319,7 +319,7 @@ export default function RackView() {
             <div
               key={panel.dir}
               className={`rk-preview ${panel.side}${opened === panel.dir && !closing ? ' open' : ''}`}
-              style={{ left: panel.left, top: SHELF_MARGIN, width: panel.w, height: shelfH - 2 * SHELF_MARGIN, ['--sw' as string]: `${spineW}px` }}
+              style={{ left: panel.left, top: SHELF_MARGIN, width: panel.w, height: spineHeight(shelfH), ['--sw' as string]: `${spineW}px` }}
               onWheel={(e) => e.stopPropagation()}
               onContextMenu={(e) => { e.preventDefault(); e.stopPropagation() }}
               onTransitionEnd={(e) => { if (closing && (e.target as HTMLElement).classList.contains('rk-preview-paper') && e.propertyName === 'transform') { setPanel(null); setOpened(null) } }}
