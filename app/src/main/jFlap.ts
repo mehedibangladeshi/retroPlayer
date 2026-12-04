@@ -1,4 +1,5 @@
 import { FLAP_MAX_PAGES, flapSpreadWidth } from '@shared/jFlap'
+import { FLAP_BAR, FLAP_BORDER } from '@shared/flapGeometry'
 import { textPage } from '@shared/jFlapText'
 import type { RackFile } from './rack'
 import type { AlbumCustom } from '@shared/rack'
@@ -33,14 +34,14 @@ export function flapSession() {
 
 /** Reserve scale for the maximum three-page spread, never native space for hidden pages. */
 export function flapBounds(album: { x: number; y: number; width: number; height: number }, area: { x: number; y: number; width: number; height: number }, visible = 1) {
-  const bar = 34 // round(62 * CHROME_SCALE), fixed chrome
+  const frame = 2 * FLAP_BORDER // thick border on both sides, outside the page area
   const scale = album.width / 937
   const x = album.x + album.width
-  const y = Math.round(album.y + bar + (71.5 - 62) * scale - bar)
+  const y = Math.round(album.y + (71.5 - 62) * scale)
   const available = area.x + area.width - x
-  const page = Math.floor(Math.min(794 * scale, available * 794 / (794 * 3 - 4), area.y + area.height - y - bar))
+  const page = Math.floor(Math.min(794 * scale, (available - frame) * 794 / (794 * 3 - 4), area.y + area.height - y - FLAP_BAR - frame))
   if (available < 60 || page < 1 || y < area.y) return null
-  return { x, y, width: flapSpreadWidth(page, visible), height: page + bar }
+  return { x, y, width: flapSpreadWidth(page, visible) + frame, height: page + FLAP_BAR + frame }
 }
 
 /** Try the ordinary group nudge with the preferred full spread before capping page scale.
@@ -50,7 +51,7 @@ export function flapGroupNudge(group: Rect[], album: Rect, area: Rect): { dx: nu
   const scale = album.width / 937
   const spread = {
     x: album.x + album.width, y: Math.round(album.y + 9.5 * scale),
-    width: Math.round((794 * 3 - 4) * scale), height: Math.round(794 * scale) + 34
+    width: Math.round((794 * 3 - 4) * scale) + 2 * FLAP_BORDER, height: Math.round(794 * scale) + FLAP_BAR + 2 * FLAP_BORDER
   }
   return fitGroup([...group, spread], area)
 }

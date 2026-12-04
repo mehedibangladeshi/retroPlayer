@@ -80,16 +80,35 @@ async function jflapCase(app) {
   const r = await p.ev(`(() => {
     const rect = (e) => { const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom } }
     const q = (s) => document.querySelector(s)
+    q('.jf-scroll').scrollLeft = 0 // the strip opens scrolled to the newest page
     const face = q('.jf-hinge-1 > .jf-face'), cs = getComputedStyle(face)
     return { win: { l: 0, t: 0, r: innerWidth, b: innerHeight }, bar: rect(q('.jf-bar')), face: rect(face), text: rect(q('.jf-text')), close: rect(q('.jf-close')), accent: rect(q('.jf-palette-button')), min: !!q('.jf-min'),
-      borderBottom: parseFloat(cs.borderBottomWidth) * (rect(face).b - rect(face).t) / face.offsetHeight, borderSide: parseFloat(cs.borderLeftWidth) * (rect(face).r - rect(face).l) / face.offsetWidth }
+      scroll: rect(q('.jf-scroll')), moveLeft: !!q('.jf-move-left'), moveRight: !!q('.jf-move-right'),
+      scrollbarH: q('.jf-scroll').offsetHeight - q('.jf-scroll').clientHeight, track: getComputedStyle(q('.jf-scroll'), '::-webkit-scrollbar-track').backgroundColor,
+      scrollable: q('.jf-scroll').scrollWidth > q('.jf-scroll').clientWidth + 1 }
+  })()`)
+  // Pages 4 and 5 sit beyond the window: scroll to the end and page 5 must come into view.
+  const fifth = await p.ev(`(async () => {
+    const sc = document.querySelector('.jf-scroll'), f5 = document.querySelector('.jf-hinge-5 > .jf-face')
+    sc.scrollLeft = 0; await new Promise(r => setTimeout(r, 700))
+    const before = f5.getBoundingClientRect().left
+    sc.scrollLeft = sc.scrollWidth; await new Promise(r => setTimeout(r, 300))
+    const b = f5.getBoundingClientRect(), s = sc.getBoundingClientRect()
+    return { before, hiddenBefore: before >= s.right - 1, visibleAfter: b.left >= s.left - 1 && b.right <= s.right + 1 }
   })()`)
   p.close()
   const eps = 0.5
   const inside = (a, f) => a.l >= f.l - eps && a.r <= f.r + eps && a.t >= f.t - eps && a.b <= f.b + eps
   check('jflap: page (with its border) inside the window', inside(r.face, r.win), JSON.stringify([r.face, r.win]))
   check('jflap: text inside the page', inside(r.text, r.face), JSON.stringify([r.text, r.face]))
-  check('jflap: bottom border thicker than the side border and inside the window', r.borderBottom > r.borderSide && r.face.b <= r.win.b + eps, JSON.stringify([r.borderBottom, r.borderSide]))
+  const pageW = r.face.r - r.face.l, pageH = r.face.b - r.face.t
+  const gaps = [r.scroll.l - r.win.l, r.win.r - r.scroll.r, r.scroll.t - r.bar.b, r.win.b - (r.scroll.t + pageH)]
+  check('jflap: border is the same on all four edges and thick', gaps.every((g) => Math.abs(g - gaps[0]) < 1.5) && gaps[0] >= 8, JSON.stringify(gaps))
+  check('jflap: scrollbar sits inside the bottom border on a transparent track, so the visible border stays even', r.scrollbarH > 0 && r.scrollbarH <= gaps[3] && /rgba\(0, 0, 0, 0\)|transparent/.test(r.track), JSON.stringify([r.scrollbarH, gaps[3], r.track]))
+  check('jflap: window is at most three pages wide (plus borders)', r.win.r <= 3 * pageW - 2 * 2 * pageW / 794 + 2 * gaps[0] + 1.5, JSON.stringify([r.win.r, pageW]))
+  check('jflap: five pages scroll sideways', r.scrollable)
+  check('jflap: page 5 is off screen at first and visible after scrolling', fifth.hiddenBefore && fifth.visibleAfter, JSON.stringify(fifth))
+  check('jflap: move left and right buttons exist', r.moveLeft && r.moveRight)
   check('jflap: close and accent buttons inside the bar', inside(r.close, r.bar) && inside(r.accent, r.bar), JSON.stringify([r.close, r.accent, r.bar]))
   check('jflap: close and accent buttons are the same size', Math.abs(r.close.r - r.close.l - (r.accent.r - r.accent.l)) < eps && Math.abs(r.close.b - r.close.t - (r.accent.b - r.accent.t)) < eps)
   check('jflap: no minimize button', !r.min)
@@ -101,7 +120,7 @@ const CASES = [rackCase, jflapCase]
 const dev = ud + '-dev'
 mkdirSync(dev, { recursive: true })
 for (let i = 0; i < 12; i++) mkdirSync(join(ud, `albums/e2e-${i}`), { recursive: true }) // the app drops spines whose folder is gone
-const entries = Array.from({ length: 12 }, (_, i) => ({ dir: join(ud, `albums/e2e-${i}`), text: `Artist ${i} - ${'Long Album Title '.repeat(i % 4 + 1)}(2020)`, image: null, bg: '#7a3b2e', ink: '#ffffff', lastUsed: 1000 + i, ...(i === 11 ? { custom: { pages: [{ type: 'text', title: 'Album notes', description: 'Some long text. '.repeat(30) }] } } : {}) }))
+const entries = Array.from({ length: 12 }, (_, i) => ({ dir: join(ud, `albums/e2e-${i}`), text: `Artist ${i} - ${'Long Album Title '.repeat(i % 4 + 1)}(2020)`, image: null, bg: '#7a3b2e', ink: '#ffffff', lastUsed: 1000 + i, ...(i === 11 ? { custom: { pages: Array.from({ length: 5 }, (_, n) => ({ type: 'text', title: n ? `Page ${n + 1}` : 'Album notes', description: 'Some long text. '.repeat(30) })) } } : {}) }))
 // The J-Flap needs a targeted album: restore a session on entry 11 (a fixture wav inside its folder).
 const wav = join(ud, 'albums/e2e-11/01.wav')
 copyFileSync(new URL('../../engine/crates/player-core/tests/fixtures/sine_440hz_250ms_44100_mono.wav', import.meta.url), wav)

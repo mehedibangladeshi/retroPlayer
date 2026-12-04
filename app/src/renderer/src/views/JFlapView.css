@@ -1,16 +1,27 @@
-.jf-stage { position: fixed; inset: 0; overflow: hidden; color: #e8e8ec; font-family: Montserrat, sans-serif; user-select: none; }
+.jf-stage { position: fixed; inset: 0; overflow: hidden; background: var(--jf-accent, #42c3e6); color: #e8e8ec; font-family: Montserrat, sans-serif; user-select: none; }
 .jf-bar { position: absolute; inset: 0 0 auto; height: 26px; background: #2f3138; border-radius: 3px 3px 0 0; }
-.jf-titlebar { position: absolute; inset: 0 52px 0 0; -webkit-app-region: drag; }
+.jf-titlebar { position: absolute; inset: 0 100px 0 0; -webkit-app-region: drag; }
 .jf-chrome { position: absolute; top: 4px; width: 18px; height: 18px; padding: 0; border: 1px solid #555861; background: #303239; color: #9d9fa9; cursor: pointer; }
 .jf-close { right: 4px; }
 .jf-close::before, .jf-close::after { content: ''; position: absolute; left: 4px; right: 4px; top: 8px; height: 1px; background: currentColor; transform: rotate(45deg); }
 .jf-close::after { transform: rotate(-45deg); }
 .jf-chrome:hover { color: #fff; background: #41444c; }
-.jf-spread { position: absolute; left: 0; top: 26px; width: 2378px; height: calc(794px + var(--jf-gap, 0px)); transform-origin: 0 0; perspective: 3200px; perspective-origin: 0 50%; pointer-events: none; }
-.jf-hinge { position: absolute; left: 0; top: 0; width: 794px; height: calc(794px + var(--jf-gap, 0px)); transform-style: preserve-3d; transform-origin: 0 50%; transform: rotateY(var(--angle)); visibility: hidden; transition: transform .5s cubic-bezier(.16,.84,.3,1) var(--delay), visibility 0s calc(var(--delay) + .5s); }
+.jf-chrome:disabled { opacity: .4; cursor: default; background: #303239; color: #9d9fa9; }
+.jf-move { display: grid; place-items: center; }
+.jf-move-left { right: 76px; }
+.jf-move-right { right: 52px; }
+.jf-move svg { width: 8px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.jf-scroll { position: absolute; left: var(--jf-border); top: calc(26px + var(--jf-border)); right: var(--jf-border); height: calc(var(--jf-page) + 8px); overflow: hidden; }
+.jf-scroll.strip { overflow-x: auto; }
+.jf-scroll::-webkit-scrollbar { height: 8px; }
+.jf-scroll::-webkit-scrollbar-track { background: transparent; }
+.jf-scroll::-webkit-scrollbar-thumb { background: rgb(0 0 0 / 22%); border-radius: 4px; } /* the bar sits inside the bottom border and reads as the same colour as it */
+.jf-sizer { position: relative; height: var(--jf-page); }
+.jf-spread { position: absolute; left: 0; top: 0; width: 3962px; height: 794px; transform-origin: 0 0; perspective: 3200px; perspective-origin: 0 50%; pointer-events: none; }
+.jf-hinge { position: absolute; left: 0; top: 0; width: 794px; height: 794px; transform-style: preserve-3d; transform-origin: 0 50%; transform: rotateY(var(--angle)); visibility: hidden; transition: transform .5s cubic-bezier(.16,.84,.3,1) var(--delay), visibility 0s calc(var(--delay) + .5s); }
 .jf-hinge .jf-hinge { left: 792px; }
 .jf-hinge.open { visibility: visible; transition: transform .5s cubic-bezier(.16,.84,.3,1) var(--delay), visibility 0s; }
-.jf-face { position: absolute; inset: 0; box-sizing: border-box; background: #2f3138; border: 2px solid var(--jf-accent, #42c3e6); border-bottom-width: calc(2px + var(--jf-gap, 0px)); border-radius: 3px; backface-visibility: hidden; pointer-events: auto; }
+.jf-face { position: absolute; inset: 0; box-sizing: border-box; background: #2f3138; border: 2px solid var(--jf-accent, #42c3e6); border-radius: 3px; backface-visibility: hidden; pointer-events: auto; }
 .jf-hinge-2 > .jf-face { background: #373a41; }
 .jf-face[inert] { pointer-events: none; }
 .jf-face::after { content: ''; position: absolute; inset: 0; background: #000; opacity: .7; pointer-events: none; transition: opacity .5s cubic-bezier(.16,.84,.3,1) var(--delay); }
