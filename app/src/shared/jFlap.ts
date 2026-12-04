@@ -1,6 +1,7 @@
 export interface TextPage { type: 'text'; title?: string; description?: string }
 export interface ImagePage { type: 'image'; image: string; source: string; crop: { x: number; y: number; width: number; height: number }; dataUrl?: string | null }
 export type FlapPage = TextPage | ImagePage
+export const FLAP_MAX_PAGES = 5
 export interface FlapImageScope { dir: string; revision: number; index: number }
 export interface FlapImageSave extends FlapImageScope { token: string; crop?: ImagePage['crop'] }
 export type FlapImageChoice = FlapImagePick | { token: string; webp: Uint8Array }
@@ -29,8 +30,10 @@ export interface FlapTextSave { dir: string; revision: number; index: number; pa
 /** Design squares share one 2px border; scale is reserved for three, space only for visible pages. */
 export const flapVisiblePages = (open: boolean, filled: number, reveal: boolean): number =>
   !open ? 0 : filled === 0 ? 1 : Math.min(3, filled + (reveal ? 1 : 0))
-export const flapSpreadWidth = (page: number, visible: number): number =>
-  visible === 0 ? 0 : Math.round(page * (794 * visible - 2 * (visible - 1)) / 794)
+export const flapSpreadWidth = (page: number, visible: number): number => {
+  const count = Math.min(3, visible)
+  return count === 0 ? 0 : Math.round(page * (794 * count - 2 * (count - 1)) / 794)
+}
 
 export function flapHinges(previous: number, visible: number, reduced = false) {
   return [90, -172, 172].map((closed, index) => ({

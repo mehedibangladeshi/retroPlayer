@@ -1,4 +1,4 @@
-import { flapSpreadWidth } from '@shared/jFlap'
+import { FLAP_MAX_PAGES, flapSpreadWidth } from '@shared/jFlap'
 import { textPage } from '@shared/jFlapText'
 import type { RackFile } from './rack'
 import type { AlbumCustom } from '@shared/rack'
@@ -62,11 +62,23 @@ export function saveFlapText(file: RackFile, state: FlapState, authorized: boole
   const entry = file.entries.find((e) => e.dir === state.dir)
   if (!entry || arg.dir !== state.dir || arg.revision !== state.revision) throw new Error('Album changed; reopen the text editor')
   const pages = [...(entry.custom?.pages ?? [])]
-  if (!Number.isInteger(arg.index) || (arg.index as number) < 0 || (arg.index as number) > pages.length || (arg.index as number) >= 3) throw new Error('Invalid page')
+  if (!Number.isInteger(arg.index) || (arg.index as number) < 0 || (arg.index as number) > pages.length || (arg.index as number) >= FLAP_MAX_PAGES) throw new Error('Invalid page')
   const page = textPage(arg.page)
   if (page === undefined) throw new Error('Title must be at most 60 characters and description at most 600')
   pages.splice(arg.index as number, 1, ...(page ? [page] : []))
   const custom: AlbumCustom = { ...entry.custom, pages }
   if (!pages.length) delete custom.pages
   return { ...file, entries: file.entries.map((e) => e === entry ? { ...e, custom } : e) }
+}
+
+/** Request target/revision is checked by IPC; hashed image references travel with their page. */
+export function moveFlapPage(file: RackFile, state: FlapState, authorized: boolean, index: number, delta: -1 | 1): RackFile {
+  if (!authorized || !state.open || !state.eligible) throw new Error('J-Flap is no longer available')
+  const entry = file.entries.find(e => e.dir === state.dir)
+  if (!entry) throw new Error('Album changed; reopen the text editor')
+  const pages = [...(entry.custom?.pages ?? [])]
+  const target = index + delta
+  if (!Number.isInteger(index) || (delta !== -1 && delta !== 1) || index < 0 || index >= pages.length || target < 0 || target >= pages.length) return file
+  ;[pages[index], pages[target]] = [pages[target], pages[index]]
+  return { ...file, entries: file.entries.map(e => e === entry ? { ...e, custom: { ...e.custom, pages } } : e) }
 }
