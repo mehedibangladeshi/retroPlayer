@@ -1,6 +1,7 @@
 import { ACCENT_FALLBACK, ACCENT_PRESETS } from '@shared/jFlapAccent'
 import { clampCrop, cropPixels, panCrop, zoomCrop, type Crop } from '@shared/jFlapCrop'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { flapGeometry, FLAP_OLD_BAR } from '@shared/flapGeometry'
 import { flapHinges, flapVisiblePages } from '@shared/jFlap'
 import type { FlapImagePick, FlapState, TextPage } from '@shared/jFlap'
 import { useJFlap } from '../useJFlap'
@@ -198,7 +199,7 @@ function Spread({ state, scale, reduced }: { state: FlapState; scale: number; re
 export default function JFlapView() {
   const state = useJFlap()
   const [shaded, setShaded] = useState(false)
-  const [pageSize, setPageSize] = useState(Math.max(1, window.innerHeight - 34))
+  const [pageSize, setPageSize] = useState(Math.max(1, flapGeometry(window.innerHeight).page))
   const [reduced, setReduced] = useState(matchMedia('(prefers-reduced-motion: reduce)').matches)
   useEffect(() => window.retro.onShaded(setShaded), [])
   useEffect(() => {
@@ -209,15 +210,15 @@ export default function JFlapView() {
     return () => media.removeEventListener('change', motion)
   }, [])
   useEffect(() => {
-    const resize = (): void => { if (window.innerHeight > 34) setPageSize(window.innerHeight - 34) }
+    const resize = (): void => { if (window.innerHeight > FLAP_OLD_BAR) setPageSize(flapGeometry(window.innerHeight).page) }
     window.addEventListener('resize', resize)
     const key = (e: KeyboardEvent): void => { if (e.key === 'Escape') window.retro.foldJFlap() }
     window.addEventListener('keydown', key)
     return () => { window.removeEventListener('resize', resize); window.removeEventListener('keydown', key) }
   }, [])
-  return <div className="jf-stage" style={{ '--jf-accent': state?.accent ?? ACCENT_FALLBACK } as CSSProperties}>
+  return <div className="jf-stage" style={{ '--jf-accent': state?.accent ?? ACCENT_FALLBACK, '--jf-gap': `${flapGeometry(pageSize + FLAP_OLD_BAR).bottomGap / (pageSize / 794)}px` } as CSSProperties}>
     <style>{`@font-face { font-family: 'Montserrat'; src: url(${fontUrl}) format('truetype'); font-weight: 100 900; }`}</style>
-    <div className="jf-bar"><div className="jf-titlebar" />{!shaded && state?.open && <AccentPalette key={`${state.dir}:${state.revision}`} state={state} />}<button className="jf-chrome jf-min" aria-label={shaded ? 'Restore J-Flap' : 'Roll up J-Flap'} onClick={() => window.retro.toggleShade()} /><button className="jf-chrome jf-close" aria-label="Close J-Flap" onClick={() => window.retro.closeWindow()} /></div>
+    <div className="jf-bar"><div className="jf-titlebar" />{!shaded && state?.open && <AccentPalette key={`${state.dir}:${state.revision}`} state={state} />}<button className="jf-chrome jf-close" aria-label="Close J-Flap" onClick={() => window.retro.closeWindow()} /></div>
     {!shaded && state && <Spread key={state.dir} state={state} scale={pageSize / 794} reduced={reduced} />}
   </div>
 }

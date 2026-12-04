@@ -2,7 +2,7 @@
 // usage (after `pnpm build`): node scripts/e2e/layout-bounds.mjs app /abs/path/to/throwaway-profile [--ozone-platform=x11]
 // Uses a throwaway --user-data-dir. The rack shows whatever albums that profile holds (an empty rack checks only the + button).
 import { spawn, execFileSync } from 'node:child_process'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync, copyFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { withX11Flag } from './ozone.mjs'
 
@@ -67,13 +67,45 @@ async function rackCase(app) {
   check('rack: at least the + button was measured', r.items.length > 0)
 }
 
-const CASES = [rackCase] // later: a J-Flap case
+// Opens the J-Flap on the seeded album (a text page); its page, text and border must sit inside the window and the bar buttons inside the bar.
+async function jflapCase(app) {
+  const al = await app.page('album')
+  for (let i = 0; i < 60 && !(await al.ev('window.retro?.getJFlap().then(s => s?.eligible)')); i++) await sleep(200)
+  await sleep(700)
+  await al.ev('window.retro.toggleJFlap()')
+  al.close()
+  const p = await app.page('jflap')
+  for (let i = 0; i < 60 && !(await p.ev("!!document.querySelector('.jf-text')")); i++) await sleep(200)
+  await sleep(1200) // page-open animation
+  const r = await p.ev(`(() => {
+    const rect = (e) => { const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom } }
+    const q = (s) => document.querySelector(s)
+    const face = q('.jf-hinge-1 > .jf-face'), cs = getComputedStyle(face)
+    return { win: { l: 0, t: 0, r: innerWidth, b: innerHeight }, bar: rect(q('.jf-bar')), face: rect(face), text: rect(q('.jf-text')), close: rect(q('.jf-close')), accent: rect(q('.jf-palette-button')), min: !!q('.jf-min'),
+      borderBottom: parseFloat(cs.borderBottomWidth) * (rect(face).b - rect(face).t) / face.offsetHeight, borderSide: parseFloat(cs.borderLeftWidth) * (rect(face).r - rect(face).l) / face.offsetWidth }
+  })()`)
+  p.close()
+  const eps = 0.5
+  const inside = (a, f) => a.l >= f.l - eps && a.r <= f.r + eps && a.t >= f.t - eps && a.b <= f.b + eps
+  check('jflap: page (with its border) inside the window', inside(r.face, r.win), JSON.stringify([r.face, r.win]))
+  check('jflap: text inside the page', inside(r.text, r.face), JSON.stringify([r.text, r.face]))
+  check('jflap: bottom border thicker than the side border and inside the window', r.borderBottom > r.borderSide && r.face.b <= r.win.b + eps, JSON.stringify([r.borderBottom, r.borderSide]))
+  check('jflap: close and accent buttons inside the bar', inside(r.close, r.bar) && inside(r.accent, r.bar), JSON.stringify([r.close, r.accent, r.bar]))
+  check('jflap: close and accent buttons are the same size', Math.abs(r.close.r - r.close.l - (r.accent.r - r.accent.l)) < eps && Math.abs(r.close.b - r.close.t - (r.accent.b - r.accent.t)) < eps)
+  check('jflap: no minimize button', !r.min)
+}
+
+const CASES = [rackCase, jflapCase]
 
 // Seed the throwaway profile (an unpackaged app uses <user-data-dir>-dev, see main/index.ts) with spines (some long titles) so the shelf has content to measure.
 const dev = ud + '-dev'
 mkdirSync(dev, { recursive: true })
 for (let i = 0; i < 12; i++) mkdirSync(join(ud, `albums/e2e-${i}`), { recursive: true }) // the app drops spines whose folder is gone
-const entries = Array.from({ length: 12 }, (_, i) => ({ dir: join(ud, `albums/e2e-${i}`), text: `Artist ${i} - ${'Long Album Title '.repeat(i % 4 + 1)}(2020)`, image: null, bg: '#7a3b2e', ink: '#ffffff', lastUsed: 1000 + i }))
+const entries = Array.from({ length: 12 }, (_, i) => ({ dir: join(ud, `albums/e2e-${i}`), text: `Artist ${i} - ${'Long Album Title '.repeat(i % 4 + 1)}(2020)`, image: null, bg: '#7a3b2e', ink: '#ffffff', lastUsed: 1000 + i, ...(i === 11 ? { custom: { pages: [{ type: 'text', title: 'Album notes', description: 'Some long text. '.repeat(30) }] } } : {}) }))
+// The J-Flap needs a targeted album: restore a session on entry 11 (a fixture wav inside its folder).
+const wav = join(ud, 'albums/e2e-11/01.wav')
+copyFileSync(new URL('../../engine/crates/player-core/tests/fixtures/sine_440hz_250ms_44100_mono.wav', import.meta.url), wav)
+writeFileSync(join(dev, 'settings.json'), JSON.stringify({ session: { path: wav, album: join(ud, 'albums/e2e-11'), index: 0, positionMs: 0 } }))
 writeFileSync(join(dev, 'rack.json'), JSON.stringify({ sort: 'recent', entries }))
 
 const app = await launch(9333)
