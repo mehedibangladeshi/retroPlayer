@@ -972,3 +972,9 @@ Clarification of Engine file opens above: the implementation also uses known non
 Decision: The J-Flap has no minimize/shade control and never shades. It is an approved exception to Side windows rule 6 (window shade for other side windows is unchanged). If the OS minimizes the J-Flap, main restores it unshaded instead of shading it. The album hide/close/shade fold rules are unchanged.
 
 Why: Tester feedback asked to drop minimize from the Flap menu to give the flap room. A shade has no purpose for a flap that folds away with its album.
+
+## 2026-12-05 — Static C runtime for the Windows sidecar
+
+Decision: Build the sidecar for `x86_64-pc-windows-msvc` with `-C target-feature=+crt-static` (repo-root `.cargo/config.toml`, since cargo reads config from the cwd and every build runs from the root). `scripts/stage-sidecar.mjs` fails the bundle if the staged exe still imports `vcruntime140`/`msvcp140`. The `package` workflow takes a `platform` input on manual runs to bundle one platform.
+
+Why: The v0.7.0 Windows sidecar imported `VCRUNTIME140.dll`, so on a PC without the Visual C++ Redistributable it exited at load with 0xC0000135 (STATUS_DLL_NOT_FOUND) and the app showed "engine exited unexpectedly". Electron already links its CRT statically, and the sidecar's other imports ship with Windows, so a static CRT makes the bundle self-contained without asking testers to install anything.
