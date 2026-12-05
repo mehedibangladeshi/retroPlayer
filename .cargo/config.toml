@@ -1,0 +1,5 @@
+# Statically link the MSVC C runtime so the Windows sidecar runs without the VC++ Redistributable
+# (otherwise it exits with 0xC0000135, STATUS_DLL_NOT_FOUND). Cargo reads this from the cwd, so it
+# lives at the repo root where pnpm dev, stage-sidecar.mjs and CI run cargo.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
