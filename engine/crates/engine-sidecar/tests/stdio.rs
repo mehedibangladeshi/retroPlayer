@@ -344,3 +344,34 @@ fn load_of_a_fifo_errors_promptly() {
     std::fs::remove_file(&fifo).unwrap();
     assert_error(&v, "unsupported_format");
 }
+
+#[test]
+fn unload_returns_to_empty_and_keeps_options() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../player-core/tests/fixtures/sine_440hz_250ms_44100_mono.wav");
+    let mut s = Sidecar::spawn();
+    s.started();
+    s.send(r#"{"v":1,"type":"setVolume","volume":0.3}"#);
+    assert_eq!(s.next_event()["type"], "options");
+    // Unload on an empty player: no error, just a state event.
+    s.send(r#"{"v":1,"type":"unload"}"#);
+    let v = s.next_event();
+    assert_eq!((v["type"].as_str(), v["status"].as_str()), (Some("state"), Some("empty")), "{v}");
+    s.send(&serde_json::json!({"v":1,"type":"load","path":path}).to_string());
+    let v = s.next_event();
+    if v["type"] == "error" {
+        return assert_error(&v, "no_output_device");
+    }
+    s.send(r#"{"v":1,"type":"unload"}"#);
+    // Drain until the Empty state arrives (artwork/lyrics events may come first).
+    let v = loop {
+        let v = s.next_event();
+        if v["type"] == "state" && v["status"] == "empty" {
+            break v;
+        }
+    };
+    assert_eq!(v["positionMs"], 0);
+    assert!(v["durationMs"].is_null() && v["trackInfo"].is_null(), "{v}");
+    s.send(r#"{"v":1,"type":"setLoop","on":true}"#);
+    let v = s.next_event();
+    assert_eq!((v["type"].as_str(), v["volume"].as_f64()), (Some("options"), Some(0.3)), "{v}");
+}
