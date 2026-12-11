@@ -1000,3 +1000,9 @@ Left-clicking the cassette always opens one menu (Change Cassette face, Edit Alb
 ## 2026-12-11: Per-design title box on the cassette label
 
 Decision: each of the 16 custom cassette designs has its own title box (`TITLE_BOXES` in `app/src/shared/cassettes.ts`, design px in the 767x616 composition, marked by hand on each label); the 8 basic designs keep `LABEL.title`. Ink for a custom design comes from the measured box colour (`BOX_COLOURS`, `chooseInk` picks near-black or near-white by WCAG contrast); sound-machine and tape-to-tape have mixed backgrounds and keep `titleInk`. `fitTitle` (`app/src/shared/titleFit.ts`) sizes the title: one line at 19 px if it fits, else two lines (largest size from 80% down to 12 px that fits the box height), else one shrunk line down to 9 px, and an ellipsis only below that. The renderer measures an off-screen copy at 19 px, since width scales with font size. Boxes are accurate to about 3 px. E2E: `scripts/e2e/cassette-title.mjs`.
+
+## 2026-12-12: `main` changes only through a pull request
+
+Decision: the `Protect Main Branch` ruleset on GitHub rejects direct pushes to `main` ("Changes must be made through a pull request"). `/release` therefore no longer merges and pushes `main` locally. After the tag and the draft release are ready it fast-forwards `dev` to `staging`, publishes the release, pushes `dev`, then opens a pull request from `staging` into `main` and merges it (`gh pr merge --merge`, never `--admin`), and finally moves the local `main` to `origin/main`. The commit on `main` is GitHub's `Merge pull request #N` instead of `chore: merge staging into main`. This supersedes the earlier `/release` merge step (2026-11 entry above); the first use was 0.7.1 beta (PR #5).
+
+Why: the rule is a deliberate protection, so the release flow works with it instead of around it.
