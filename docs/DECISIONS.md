@@ -1006,3 +1006,10 @@ Decision: each of the 16 custom cassette designs has its own title box (`TITLE_B
 Decision: the `Protect Main Branch` ruleset on GitHub rejects direct pushes to `main` ("Changes must be made through a pull request"). `/release` therefore no longer merges and pushes `main` locally. After the tag and the draft release are ready it fast-forwards `dev` to `staging`, publishes the release, pushes `dev`, then opens a pull request from `staging` into `main` and merges it (`gh pr merge --merge`, never `--admin`), and finally moves the local `main` to `origin/main`. The commit on `main` is GitHub's `Merge pull request #N` instead of `chore: merge staging into main`. This supersedes the earlier `/release` merge step (2026-11 entry above); the first use was 0.7.1 beta (PR #5).
 
 Why: the rule is a deliberate protection, so the release flow works with it instead of around it.
+
+## 2026-12-12: Docks are not read back while the side windows are still being shown
+
+Decision: during a first launch or Reset Windows, `launchGate` (`app/src/main/launchGate.ts`) suppresses the drag, resize and settle handlers of the side windows until every window is visible (15 s deadline); then the group is laid out once from `docks`.
+
+Why: the e2e check `first launch: the designed default layout` failed intermittently on all three OSes with the album exactly on top of the playlist. A side window is created at the player's right edge and shown on its own `ready-to-show`; while its anchor (the power deck for the album) is not shown, it stays there. Any OS move or resize event of it in that window (no `programmatic()` record exists for a fresh window) was read as a user change, `settle` inferred docks from that geometry and docked the album to the player on the playlist's side, for good. Reproduced locally by delaying the power deck's show and nudging the album's size once (album and playlist at the same x, rack beside the album); with the gate the same run lays out correctly.
+

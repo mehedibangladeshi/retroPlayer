@@ -113,6 +113,10 @@ override only the named rules; all other window and OS safeguards still apply.
    playlist, docked edge to edge (2 px gaps). Top row: the album directly above the power deck (left edges aligned), the rack to its right, top-aligned
    with the album and ending at the playlist's right edge (its width is computed to fill; the height is kept just under the maximum so the rack's
    width limit allows it). Both rows are the same height. Existing users' saved layouts are untouched (`LAYOUT_VERSION` is not bumped).
+   While the side windows are being shown (first launch, Reset Windows) `launchGate` (`launchGate.ts`) is open: no drag, resize or settle event reads a
+   dock back from the half-built geometry, and when the last window is up the group is laid out once from its docks. (A window whose anchor is not shown
+   yet sits at its start spot beside the playlist; a stray OS event then docked the album to the player, on top of the playlist.) A window that never
+   shows releases the gate after 15 s.
 7. A shaded window stays docked, and windows docked below it move up.
 8. When a side window is shown, and after a user resize, the player's group is nudged onto the screen, unless
    that would push the player onto a loose window. A window manager ignores the nudge while the user still holds the
