@@ -101,6 +101,8 @@ async function launch(port, want = 5) {
 const rawR = (ev) => ev(`return Object.fromEntries(['player','playlist','album','rack','power'].map((k) => [k, byId(k)?.isVisible() ? byId(k).getBounds() : null]))`)
 // Settled bounds avoid reading an intermediate X11 configure during dock checks.
 const R = (ev, stable = true) => stable ? waitStable(() => rawR(ev)) : rawR(ev)
+// Poll until a layout condition holds (slow runners show windows before the default layout is applied), then report what was measured either way.
+const settleTo = (ev, ready) => waitStable(() => rawR(ev), { ready, deadlineMs: 20000 }).catch(() => rawR(ev))
 const move = (ev, k, x, y) => ev(`byId('${k}').setPosition(${x}, ${y})`)
 // A user drag: many small steps, like a window manager delivers them.
 async function drag(ev, k, dx, dy, steps = 15) {
@@ -141,7 +143,9 @@ const limitsNow = (ev, k) => ev(`const w = byId('${k}'); return [...w.getMinimum
 
 // ---- run 1
 let app = await launch(9341)
-const r0 = await R(app.ev) // first launch: side windows open at the player's height (or their minimum size)
+// power | player | playlist; album above power (left edges aligned), rack right of album, ending at the playlist's right edge.
+const defaultDocked = (m) => Object.values(m).every(Boolean) && flush.right(m.power, m.player) && m.power.y === m.player.y && flush.right(m.player, m.playlist) && m.playlist.y === m.player.y && flush.top(m.power, m.album) && m.album.x === m.power.x && flush.right(m.album, m.rack) && m.rack.y === m.album.y && m.rack.x + m.rack.width === m.playlist.x + m.playlist.width
+const r0 = await settleTo(app.ev, defaultDocked) // first launch: side windows open at the player's height (or their minimum size)
 const mins = await app.ev(`return Object.fromEntries(['playlist','album','rack','power'].map((k) => [k, byId(k).getMinimumSize()]))`)
 // The limits follow the display each window is on (windowSize.ts displayLimits).
 for (const k of Object.keys(SHAPE)) {
@@ -163,8 +167,6 @@ const quit = async () => {
     })
   })
 }
-// power | player | playlist; album above power (left edges aligned), rack right of album, ending at the playlist's right edge.
-const defaultDocked = (m) => flush.right(m.power, m.player) && m.power.y === m.player.y && flush.right(m.player, m.playlist) && m.playlist.y === m.player.y && flush.top(m.power, m.album) && m.album.x === m.power.x && flush.right(m.album, m.rack) && m.rack.y === m.album.y && m.rack.x + m.rack.width === m.playlist.x + m.playlist.width
 check('first launch: the designed default layout (power | player | playlist, album above power, rack beside it)', defaultDocked(r0), fmt(r0))
 // The scenarios below were written for the older arrangement (album | player | playlist | power, rack above the player):
 // quit and seed those positions (scaled to fit the work area), so they start from it as a user's saved layout would.
@@ -897,7 +899,7 @@ check('restart: closed side windows stay closed', r.rack === null && r.power ===
   await sleep(1000)
   await menu('Reset Windows')
   await sleep(2000)
-  r = await R(app.ev)
+  r = await settleTo(app.ev, defaultDocked)
   const all5 = ['player', 'playlist', 'album', 'rack', 'power'].every((k) => r[k])
   check('reset: all five windows visible', all5, fmt(r))
   if (all5) {

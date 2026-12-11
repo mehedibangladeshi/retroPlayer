@@ -1,5 +1,6 @@
 import { saveFlapAccent } from './jFlapAccent'
 import { oneShot, showsWithFocus } from './showFocus'
+import { launchGate } from './launchGate'
 import { editMenu } from './editMenu'
 import { parseLyricsSize } from '@shared/lyricsSize'
 import { parseFlapTextSize } from '@shared/flapTextSize'
@@ -793,7 +794,7 @@ function parentDocked(): void {
 // A window was dropped after a user drag: snap it to the nearest edge of a window outside its own group (the group
 // comes along), then read the docks from the new geometry. Hidden windows keep their docks.
 function settle(id: string): void {
-  if (!live(win) || win.isMinimized()) return
+  if (!live(win) || win.isMinimized() || gated()) return
   if (locked) return settleLocked(id)
   const rects = rectsNow(keepProportion(id))
   const me = rects[id]
@@ -913,6 +914,22 @@ function hideSatellite(w: BrowserWindow): void {
   w.hide()
 }
 
+// While the side windows of a first launch or a reset are being shown, no dock is read back from their geometry (launchGate.ts).
+let launching: ReturnType<typeof launchGate> | null = null
+const gated = (): boolean => !!launching?.active()
+function beginLaunch(): void {
+  const pending = ordinarySatellites.filter((s) => s.wanted && !(live(s.win) && s.win.isVisible())).map((s) => s.hash)
+  if (!pending.length) return
+  const gate = launchGate(pending)
+  launching = gate
+  setTimeout(() => { if (launching === gate) endLaunch() }, 15500) // a window that never shows
+}
+// Every window is up (or the deadline passed): place the whole group from its docks once.
+function endLaunch(): void {
+  launching = null
+  sync()
+}
+
 // Set by openSatellite for a user's open, consumed by the next showSatellite (also after ready-to-show).
 const userOpen = oneShot() // a one-shot flag: take() reads and clears it
 function showSatellite(s: Satellite): void {
@@ -928,6 +945,7 @@ function showSatellite(s: Satellite): void {
   if (focus) { s.win.show(); s.win.moveTop(); s.win.focus() } else s.win.showInactive()
   if (flapAt) sizeFlap(flapAt, true)
   parentDocked() // macOS attaches child windows only once they are visible
+  if (launching?.shown(s.hash)) endLaunch()
 }
 
 // Place a satellite before it is shown: by its dock, or at its saved spot if detached (a detached one saved over the
@@ -1075,6 +1093,8 @@ function createWindow(): void {
     if (!locked && loadSettings().windowsLocked) saveSettings({ windowsLocked: false })
     // Satellites open with the player, after it exists so they can dock beside it.
     const hidden = loadSettings().hiddenWindows ?? []
+    for (const s of ordinarySatellites) if (!hidden.includes(s.hash)) s.wanted = true
+    beginLaunch()
     for (const s of ordinarySatellites) if (!hidden.includes(s.hash)) openSatellite(s)
   })
 
@@ -1311,7 +1331,7 @@ function createSatellite(s: Satellite): BrowserWindow {
     const cur = rects[s.hash]
     return !!docks[s.hash] && !!at && !!cur && Math.abs(at.x - cur.x) <= 1 && Math.abs(at.y - cur.y) <= 1
   }
-  const ignored = (): boolean => isOwn(w) || busyElsewhere(s.hash) || !w.isVisible() || !live(win) || win.isMinimized() || atDock()
+  const ignored = (): boolean => gated() || isOwn(w) || busyElsewhere(s.hash) || !w.isVisible() || !live(win) || win.isMinimized() || atDock()
   let tearTimer: NodeJS.Timeout | undefined
   const dragged = (prev: Rect): void => {
     if (ignored()) return
@@ -1357,7 +1377,7 @@ function createSatellite(s: Satellite): BrowserWindow {
     if (resized) resizedAt = Date.now()
     // One change can come as a move and a resize event.
     if (Date.now() - resizedAt > 100) return dragged(prev)
-    if (isOwn(w, true) || busyElsewhere(s.hash) || s.shaded || !w.isVisible() || !live(win) || win.isMinimized()) return
+    if (gated() || isOwn(w, true) || busyElsewhere(s.hash) || s.shaded || !w.isVisible() || !live(win) || win.isMinimized()) return
     if (resized && !resizeFrom.has(s.hash)) resizeFrom.set(s.hash, prev)
     userChanged(s.hash)
     resizedSinceSettle = true
@@ -1425,6 +1445,8 @@ async function resetWindows(): Promise<void> {
   foldFlap()
   docks = { ...DEFAULT_DOCKS } // before anything is shown or unshaded, so none of it lays out against the old docks
   for (const s of ordinarySatellites) if (s.shaded) toggleShade(s)
+  for (const s of ordinarySatellites) s.wanted = true
+  beginLaunch()
   for (const s of ordinarySatellites) openSatellite(s)
   // A window never created before is built now and shown on its ready-to-show (which docks it): lay out once all are up.
   for (let i = 0; i < 100 && ordinarySatellites.some((s) => !live(s.win) || !s.win.isVisible()); i++) await new Promise((r) => setTimeout(r, 50))
