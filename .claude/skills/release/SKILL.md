@@ -5,9 +5,9 @@ description: Use when the user wants to cut, ship, tag or publish a release of C
 
 # Release
 
-Cut a release of Cassette Player: Retro: bump the version on `dev`, promote to `staging`, test, tag `staging`, let CI build the bundles, write tester notes, merge to `main`, publish. Branches: `dev` (work), `staging` (test gate), `main` (released code only). Arguments (e.g. `minor stable`, `patch`, `0.4.0`, `beta`) pre-fill the version and channel choices.
+Cut a release of Cassette Player: Retro: bump the version on `dev`, promote to `staging`, test, tag `staging`, let CI build the bundles, write tester notes, open and merge a pull request into `main`, publish. Branches: `dev` (work), `staging` (test gate), `main` (released code only). Arguments (e.g. `minor stable`, `patch`, `0.4.0`, `beta`) pre-fill the version and channel choices.
 
-Three stops in total: one combined version + channel question (step 2), gate (a) before the push to `staging` (which also authorises the tag once staging CI is green), gate (b) before publishing the draft and pushing `main`. The gates exist because they are the only public, hard-to-undo steps. Nothing else asks (except the stop-and-ask failures named below); everything before gate (a) is local and runs without extra prompts. Never add a `Co-Authored-By` or any AI trailer to the bump commit (the `git-commit` skill rejects it) and never use `--no-verify` (the pre-commit hook runs typecheck, lint, tests, cargo test and clippy).
+Three stops in total: one combined version + channel question (step 2), gate (a) before the push to `staging` (which also authorises the tag once staging CI is green), gate (b) before publishing the draft and merging the pull request into `main` (`main` is protected: direct pushes are rejected with "Changes must be made through a pull request", so it only ever changes through a PR). The gates exist because they are the only public, hard-to-undo steps. Nothing else asks (except the stop-and-ask failures named below); everything before gate (a) is local and runs without extra prompts. Never add a `Co-Authored-By` or any AI trailer to the bump commit (the `git-commit` skill rejects it) and never use `--no-verify` (the pre-commit hook runs typecheck, lint, tests, cargo test and clippy).
 
 ## Steps
 
@@ -87,24 +87,30 @@ Read [references/release-notes-template.md](references/release-notes-template.md
 
 Write the notes to a file in the scratchpad directory, not in the repo.
 
-### 8. Merge to main (local)
+### 8. Prepare the merge to main
+
+`main` is protected, so it never receives a local merge or a direct push. Fast-forward `dev` to `staging` so the new tag is reachable from `dev` (otherwise the next `propose` and notes range use the old tag):
 
 ```
-git switch main && git pull --ff-only && git merge --no-ff staging -m "chore: merge staging into main"
 git switch dev && git merge --ff-only staging
 ```
 
-The second line fast-forwards `dev` to `staging` so the new tag is reachable from `dev` (otherwise the next `propose` and notes range use the old tag). If `git pull --ff-only` on `main` fails, or `dev` moved meanwhile and the fast-forward fails, stop and ask. If `git switch main` fails because `main` is checked out in another worktree, stop and ask.
+If `dev` moved meanwhile and the fast-forward fails, stop and ask. The pull request itself is opened in step 9.
 
 ### 9. Gate (b): publish
 
-Show the user the notes and the change list, and say that `main` and `dev` will be pushed. Ask for confirmation, then:
+Show the user the notes and the change list, and say that `dev` will be pushed and a pull request from `staging` into `main` will be opened and merged. Ask for confirmation, then:
 
 ```
 gh release edit <tag> --title "<title>" --notes-file <file> --draft=false --prerelease        # beta
 gh release edit <tag> --title "<title>" --notes-file <file> --draft=false --prerelease=false  # stable
-git push origin main dev
+git push origin dev
+gh pr create --base main --head staging --title "chore: merge staging into main (X.Y.Z <channel>)" --body "Release <tag>: merges the tested staging commit into main."
+gh pr view <n> --json mergeable,mergeStateStatus,statusCheckRollup    # must be MERGEABLE and CLEAN with green checks
+gh pr merge <n> --merge
 ```
+
+Never use `--admin`, never bypass or edit the branch rule, never push `main`. If the PR is not mergeable (red checks, required review, conflicts), stop and report. After the merge, sync the local `main` without a checkout: `git fetch origin`, then if `git diff --quiet main origin/main` (or `main` is a plain ancestor) run `git branch -f main origin/main`; if `main` is checked out in another worktree or the trees differ, stop and ask. The commit on `main` is GitHub's `Merge pull request #N from .../staging`.
 
 Finish with `gh release view <tag>` and report the release URL.
 
@@ -119,8 +125,8 @@ Finish with `gh release view <tag>` and report the release URL.
 | Push (gate a) | `git push origin dev staging`, watch staging CI to green |
 | Tag | `git tag -a vX.Y.Z-beta -m "Cassette Player: Retro X.Y.Z beta" $(git rev-parse staging)`, then `git push origin <tag>` |
 | Watch tag CI | `gh run list --workflow package.yml --branch <tag> --limit 1`, `gh run watch <id> --exit-status` |
-| Merge to main | `git switch main && git pull --ff-only && git merge --no-ff staging -m "chore: merge staging into main"`, then `git switch dev && git merge --ff-only staging` |
-| Publish (gate b) | `gh release edit <tag> --title ... --notes-file <file> --draft=false --prerelease[=false]`, then `git push origin main dev` |
+| Prepare | `git switch dev && git merge --ff-only staging` |
+| Publish (gate b) | `gh release edit <tag> --title ... --notes-file <file> --draft=false --prerelease[=false]`, then `git push origin dev`, `gh pr create --base main --head staging`, `gh pr merge <n> --merge`, `git fetch origin && git branch -f main origin/main` |
 
 ## Common mistakes
 
@@ -128,7 +134,7 @@ Finish with `gh release view <tag>` and report the release URL.
 |---|---|
 | Tagging the bump commit on `dev`, or tagging `main` | Tag the `chore: merge dev into staging` commit (staging's tip), never the bump commit, never `main` |
 | Tagging before staging CI is green | Wait for `dock-e2e` and the `package` check to pass; red means no tag |
-| Merging `dev` into `main`, or any other message on `main` | `main` only receives `chore: merge staging into main` |
+| Merging `dev` into `main`, pushing `main` directly, or `--admin` | `main` only changes through a PR from `staging`; direct pushes are rejected by the "Protect Main Branch" rule and must not be bypassed |
 | Lightweight tag (`git tag vX.Y.Z`) | Use `git tag -a ... -m ...` |
 | Forgetting `engine/Cargo.lock` | Use the bump script; `git status --porcelain` must show all three files |
 | Adding `Co-Authored-By` or an AI trailer to the bump commit | None; the `git-commit` skill rejects it |
