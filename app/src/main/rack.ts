@@ -69,6 +69,13 @@ export function parseRack(raw: unknown): RackFile {
     if (isCassetteDesign(o.design)) entry.design = o.design
     const custom = parseAlbumCustom(o.custom)
     if (custom) entry.custom = custom
+    if (typeof o.searchText === 'string') entry.searchText = o.searchText
+    else if (!custom?.text && entry.kind !== 'mixtape') {
+      const migrated = stripLegacyYear(entry.text, typeof o.artist === 'string' ? o.artist : undefined, typeof o.album === 'string' ? o.album : undefined)
+      entry.text = migrated
+      // Persist the result as search metadata (also when nothing was stripped) so a later load cannot strip again.
+      entry.searchText = migrated
+    }
     const rs = o.resume as Record<string, unknown> | null | undefined
     if (rs && typeof rs === 'object' && Number.isInteger(rs.index) && (rs.index as number) >= 0 && typeof rs.path === 'string' && rs.path && typeof rs.positionMs === 'number' && Number.isFinite(rs.positionMs) && rs.positionMs >= 0) {
       entry.resume = { index: rs.index as number, path: rs.path, positionMs: rs.positionMs }
@@ -78,13 +85,24 @@ export function parseRack(raw: unknown): RackFile {
   return { sort: r.sort === 'custom' ? 'custom' : 'recent', entries }
 }
 
+/** Drops the year of the old auto format `<artist> - <album> (YYYY)`. With stored metadata, the text must be exactly that
+ *  format built from it, so an album title that itself ends in a year keeps it. */
+export function stripLegacyYear(text: string, artist?: string, album?: string): string {
+  const m = /^(.*) \((\d{4})\)$/.exec(text)
+  if (!m) return text
+  if (album !== undefined) {
+    const base = `${artist ? `${artist} - ` : ''}${album}`
+    return text === `${base} (${m[2]})` && !/ \(\d{4}\)$/.test(album) ? m[1] : text
+  }
+  return m[1]
+}
+
 export function spineText(a: { dir: string; title: string | null; artist: string | null; year: string | null }): string {
   const clean = (s: string | null): string => (s ?? '').trim()
   const base = a.dir.split(/[\\/]/).filter(Boolean).pop() ?? a.dir
   const album = clean(a.title) || base
   const artist = clean(a.artist)
-  const year = clean(a.year)
-  return `${artist ? `${artist} - ` : ''}${album}${year ? ` (${year})` : ''}`
+  return `${artist ? `${artist} - ` : ''}${album}`
 }
 
 export function meanRgb(bgra: Uint8Array): [number, number, number] {
@@ -114,7 +132,7 @@ export function spineCrop(w: number, h: number, offset = 0.5): { x: number; y: n
   return { x: Math.floor((w - width) * t), y: Math.floor((h - height) * t), width, height }
 }
 
-const withoutDesign = (s: SpineBase): SpineBase => ({ dir: s.dir, text: s.text, image: s.image, bg: s.bg, ink: s.ink, ...(s.kind && { kind: s.kind }) })
+const withoutDesign = (s: SpineBase): SpineBase => ({ dir: s.dir, text: s.text, image: s.image, bg: s.bg, ink: s.ink, ...(s.searchText !== undefined && { searchText: s.searchText }), ...(s.kind && { kind: s.kind }) })
 
 export function missingRackFolder(entry: RackEntry, exists: (path: string) => boolean): boolean {
   return entry.kind !== 'mixtape' && !exists(entry.dir)
@@ -159,7 +177,7 @@ export function setSort(f: RackFile, sort: SortMode): RackFile {
 
 export function view(f: RackFile, playing: string | null = null): RackState {
   const list = f.sort === 'recent' ? [...f.entries].sort((a, b) => b.lastUsed - a.lastUsed) : f.entries
-  return { sort: f.sort, nowPlaying: playing !== null && f.entries.some((e) => e.dir === playing) ? playing : null, spines: list.map((e) => ({ dir: e.dir, text: e.text, image: e.image, bg: e.bg, ink: e.ink, design: e.design ?? null, ...(e.custom?.spineStyle && { style: e.custom.spineStyle }) })) }
+  return { sort: f.sort, nowPlaying: playing !== null && f.entries.some((e) => e.dir === playing) ? playing : null, spines: list.map((e) => ({ dir: e.dir, text: e.text, image: e.image, bg: e.bg, ink: e.ink, design: e.design ?? null, ...(e.searchText !== undefined && { searchText: e.searchText }), ...(e.custom?.spineStyle && { style: e.custom.spineStyle }) })) }
 }
 
 /** Where to resume an album: the saved file's index in the album's current track list (by path), or null to start fresh. */

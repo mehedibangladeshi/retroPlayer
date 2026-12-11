@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { nextSession, parseSession, restoreCommands, restoreStep, shouldSaveSession, type Session } from '../src/main/session.ts'
+import { RESET_GUARD_MS, pendingAfterPlaylist, resetStep, nextSession, parseSession, restoreCommands, restoreStep, shouldSaveSession, type Session } from '../src/main/session.ts'
 import type { Album, EngineEvent, TrackInfo } from '../src/shared/protocol.ts'
 
 const v = 1 as const
@@ -115,4 +115,18 @@ test('Mixtape restore keeps the saved time through playlist, load-at-zero and po
   left = restoreStep(left, state('/two.wav', 42000, 'stopped'))
   assert.equal(left, 0)
   assert.equal(nextSession(saved, a, state('/two.wav', 42000, 'stopped'))?.album, mixtape.id)
+})
+
+test('resetStep: holds until the engine reports no track or the timeout passes, so a late state cannot resurrect the session', () => {
+  assert.equal(resetStep(1000, state('/m/a/1.flac', 5), 1500), 1000) // in-flight state with the old track: still ignored
+  assert.equal(resetStep(1000, { v, type: 'position', positionMs: 9 }, 1500), 1000)
+  assert.equal(resetStep(1000, state(null, 0, 'empty'), 1500), null)
+  assert.equal(resetStep(1000, state('/m/a/1.flac', 5), 1000 + RESET_GUARD_MS + 1), null) // never sticks
+  assert.equal(resetStep(null, state('/m/a/1.flac', 5), 1500), null)
+})
+
+test('pendingAfterPlaylist: only the engine\'s empty-dir (loadPaths) playlist consumes the pending Mixtape id, not a stale folder album', () => {
+  assert.equal(pendingAfterPlaylist('mixtape:x', '/m/a'), 'mixtape:x') // a restore's loadAlbum reply arriving first
+  assert.equal(pendingAfterPlaylist('mixtape:x', ''), null)
+  assert.equal(pendingAfterPlaylist(null, '/m/a'), null)
 })

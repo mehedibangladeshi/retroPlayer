@@ -103,8 +103,8 @@ async function jflapCase(app) {
   check('jflap: text inside the page', inside(r.text, r.face), JSON.stringify([r.text, r.face]))
   const pageW = r.face.r - r.face.l, pageH = r.face.b - r.face.t
   const gaps = [r.scroll.l - r.win.l, r.win.r - r.scroll.r, r.scroll.t - r.bar.b, r.win.b - (r.scroll.t + pageH)]
-  check('jflap: border is the same on all four edges and thick', gaps.every((g) => Math.abs(g - gaps[0]) < 1.5) && gaps[0] >= 8, JSON.stringify(gaps))
-  check('jflap: scrollbar sits inside the bottom border on a transparent track, so the visible border stays even', r.scrollbarH > 0 && r.scrollbarH <= gaps[3] && /rgba\(0, 0, 0, 0\)|transparent/.test(r.track), JSON.stringify([r.scrollbarH, gaps[3], r.track]))
+  check('jflap: border is the same on all four edges (FLAP_BORDER)', gaps.every((g) => Math.abs(g - 3) < 1.5), // FLAP_BORDER = 3 on every edge; JSON.stringify(gaps))
+  check('jflap: scrollbar (transparent track) overlays only the area below the page text, never the page', r.scrollbarH > 0 && r.scroll.b - r.scrollbarH >= r.face.b - eps && /rgba\(0, 0, 0, 0\)|transparent/.test(r.track), JSON.stringify([r.scrollbarH, r.scroll.b, r.face.b, r.track]))
   check('jflap: window is at most three pages wide (plus borders)', r.win.r <= 3 * pageW - 2 * 2 * pageW / 794 + 2 * gaps[0] + 1.5, JSON.stringify([r.win.r, pageW]))
   check('jflap: five pages scroll sideways', r.scrollable)
   check('jflap: page 5 is off screen at first and visible after scrolling', fifth.hiddenBefore && fifth.visibleAfter, JSON.stringify(fifth))

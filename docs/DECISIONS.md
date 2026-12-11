@@ -972,3 +972,31 @@ Clarification of Engine file opens above: the implementation also uses known non
 Decision: The J-Flap has no minimize/shade control and never shades. It is an approved exception to Side windows rule 6 (window shade for other side windows is unchanged). If the OS minimizes the J-Flap, main restores it unshaded instead of shading it. The album hide/close/shade fold rules are unchanged.
 
 Why: Tester feedback asked to drop minimize from the Flap menu to give the flap room. A shade has no purpose for a flap that folds away with its album.
+
+## 2026-12-05 — Static C runtime for the Windows sidecar
+
+Decision: Build the sidecar for `x86_64-pc-windows-msvc` with `-C target-feature=+crt-static` (repo-root `.cargo/config.toml`, since cargo reads config from the cwd and every build runs from the root). `scripts/stage-sidecar.mjs` fails the bundle if the staged exe still imports `vcruntime140`/`msvcp140`. The `package` workflow takes a `platform` input on manual runs to bundle one platform.
+
+Why: The v0.7.0 Windows sidecar imported `VCRUNTIME140.dll`, so on a PC without the Visual C++ Redistributable it exited at load with 0xC0000135 (STATUS_DLL_NOT_FOUND) and the app showed "engine exited unexpectedly". Electron already links its CRT statically, and the sidecar's other imports ship with Windows, so a static CRT makes the bundle self-contained without asking testers to install anything.
+
+## 2026-12-11 J-Flap border, text scale and description limit
+
+Decision: The J-Flap window border is 3 px (was 10) on all four edges. The Edit and View pages share one text and button scale (`app/src/shared/flapTextSize.ts`, body 24/28/32/36/40 px; default is the second step, one larger than the old View page). A−/A+ buttons in the top bar change it and one global `flapTextSize` step is saved in `settings.json` (validated on read). Both pages scroll when content overflows. The description limit rises from 600 to 1200 characters (title stays 60); saved pages stay valid. The page-move and fold arrows are larger and brighter.
+
+## 2026-12-11: J-Flap opens focused; edit menu acts on its own window
+
+The J-Flap, when opened by the user, now shows with focus and on top (`show`, `moveTop`, `focus`) instead of `showInactive`; all other side windows and every restore path stay inactive. Reproduced over CDP: the window opened with `document.hasFocus() === false`, and its `context-menu` params were correct (`isEditable: true`, `canPaste: true`), so the menu was built but the Cut/Copy/Paste roles act on the focused window, which was not the J-Flap. Edit-menu items now call `cut/copy/paste/selectAll` on the window's own `webContents`. The Save/Cancel row of the text editor is sticky at the bottom of the panel.
+
+## 2026-12-11: `unload` command (additive, protocol v1)
+
+Decision: a new `unload` command returns the engine to `Empty`: it stops playback, drops the decoder and the album/playlist queue, clears lyrics and artwork, and emits `state` with `empty`. Volume, boost, Loop Song and Shuffle stay. On an already-empty player it only emits `state`. No dependency added.
+
+Why: the UI's "Reset player" menu item needs a way back to the start state without restarting the sidecar. The worker bumps the audio generation so a late `ended` from the dropped track cannot advance anything.
+
+## 2026-12-11: Cassette click menu and Reset player
+
+Left-clicking the cassette always opens one menu (Change Cassette face, Edit Album, Import album, Import single); the two edit entries are greyed unless the playing album is on the rack (`canEditPlayingAlbum` IPC, same test as `editPlayingAlbum`). The right-click menu gains Reset player, which sends the engine `unload` and clears the saved session so a relaunch stays empty. The renderer's `unload` command goes through the same main-side action. E2E: `scripts/e2e/player-menu.mjs`.
+
+## 2026-12-11: Per-design title box on the cassette label
+
+Decision: each of the 16 custom cassette designs has its own title box (`TITLE_BOXES` in `app/src/shared/cassettes.ts`, design px in the 767x616 composition, marked by hand on each label); the 8 basic designs keep `LABEL.title`. Ink for a custom design comes from the measured box colour (`BOX_COLOURS`, `chooseInk` picks near-black or near-white by WCAG contrast); sound-machine and tape-to-tape have mixed backgrounds and keep `titleInk`. `fitTitle` (`app/src/shared/titleFit.ts`) sizes the title: one line at 19 px if it fits, else two lines (largest size from 80% down to 12 px that fits the box height), else one shrunk line down to 9 px, and an ellipsis only below that. The renderer measures an off-screen copy at 19 px, since width scales with font size. Boxes are accurate to about 3 px. E2E: `scripts/e2e/cassette-title.mjs`.

@@ -1,5 +1,5 @@
-// Plain-lyrics font sizes in px; step 0 is the original size. One global step, saved in settings.json.
-export const LYRICS_SIZES = [19, 22, 26, 30, 36] as const
+// Base font sizes for plain and synced lyrics in px. One global step, saved in settings.json.
+export const LYRICS_SIZES = [25, 28, 32, 36, 42] as const
 
 export const lyricsFontSize = (step: number): number => LYRICS_SIZES[parseLyricsSize(step)]
 

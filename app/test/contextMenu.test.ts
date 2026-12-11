@@ -40,7 +40,7 @@ test('contextMenu: the Windows submenu ends with a separator, Reset Windows and 
 
 test('contextMenu: album and cassette editing precede Settings, About and Check for Updates placeholders', () => {
   const labels = contextMenu(windows, () => {}, acts, boost).filter((i) => i.type !== 'separator').map((i) => i.label)
-  assert.deepEqual(labels, ['Windows', 'Volume boost', 'Keyboard Shortcuts', 'Open file…', 'Open album…', 'Edit Album…', 'Change cassette face…', 'Settings…', 'Check for Updates…', 'About'])
+  assert.deepEqual(labels, ['Windows', 'Volume boost', 'Keyboard Shortcuts', 'Open file…', 'Open album…', 'Edit Album…', 'Change cassette face…', 'Reset player', 'Settings…', 'Check for Updates…', 'About'])
 })
 
 test('contextMenu: Open file and Open album run their supplied import actions', () => {
@@ -125,4 +125,16 @@ test('contextMenu: Lock Windows is a checkbox ticked by locked, enabled when loc
   let n = 0
   find(false, true, () => n++).click!()
   assert.equal(n, 1)
+})
+
+test('contextMenu: Reset player follows the edit items behind a separator and calls its action', () => {
+  const calls: string[] = []
+  const menu = contextMenu(windows, () => {}, { ...acts, resetPlayer: () => calls.push('reset') }, boost)
+  const i = menu.findIndex((m) => m.label === 'Reset player')
+  assert.equal(menu[i - 1].type, 'separator')
+  assert.equal(menu[i - 2].label, 'Change cassette face…')
+  assert.equal(menu[i].enabled, true)
+  ;(menu[i].click as () => void)()
+  assert.deepEqual(calls, ['reset'])
+  assert.equal(contextMenu(windows, () => {}, acts, boost).find((m) => m.label === 'Reset player')?.enabled, false)
 })

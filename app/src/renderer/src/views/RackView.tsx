@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { nineSlice } from './stretchFit'
 import { useChromeFit } from './chromeFit'
 import { FREE_MIN_COMP } from '@shared/freeMin'
@@ -7,6 +7,7 @@ import { SHADE } from '@shared/shade'
 import { cassetteCount } from './rackCount'
 import { SPINE_ASPECT, type RackState } from '@shared/rack'
 import { SHELF_MARGIN, spineHeight } from '@shared/rackGeometry'
+import { closesSearch, filterSpines } from '@shared/rackFilter'
 import { spineTextStyle } from '@shared/spineStyle'
 import { plainTitle } from '@shared/titleMarkup'
 import SpineTitle from './SpineTitle'
@@ -14,7 +15,7 @@ import { moveDir } from './rackOrder'
 import { dragGhostBox } from './rackDrag'
 import { PREVIEW_DELAY_MS, spineClick, spineKey } from './rackClick'
 import { previewPlacement } from './rackPreview'
-import { mountedIndices, visibleRange } from './rackWindow'
+import { mountedIndices, scrollLeftForIndex, visibleRange } from './rackWindow'
 import { textMetrics } from './playlistText'
 import TrackRows from './TrackRows'
 import type { Album } from '@shared/protocol'
@@ -50,6 +51,8 @@ const right = (r: Rect, dw: number): Rect => ({ ...r, x: r.x + dw }) // anchored
 // The shelf is the inner panel (assets/ui/MANIFEST.md, "Cassette rack"); it stretches with the window.
 const SHELF = { x: 17, y: 65, w: 1587, h: 845.5 }
 const SPINE_MIME = 'application/x-rack-spine' // our own reorder drags, told apart from OS file drops
+const SEARCH_BUTTON_W = 36
+const SEARCH_FIELD_W = 164
 
 /** The cassette rack window: the album history as a row of cassette spines on the shelf. */
 export default function RackView() {
@@ -78,7 +81,33 @@ export default function RackView() {
     })
     return () => { clearTimeout(timer); off() }
   }, [])
-  const custom = rack.sort === 'custom'
+  const [search, setSearch] = useState<string | null>(null)
+  const searching = search !== null
+  const query = search?.trim() ?? ''
+  const spines = useMemo(() => filterSpines(rack.spines, query), [rack.spines, query])
+  const canReorder = rack.sort === 'custom' && !query
+  const searchRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const searchButton = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    if (searching) inputRef.current?.focus()
+  }, [searching])
+  useEffect(() => {
+    if (!searching) return
+    const onEvent = (e: Event): void => {
+      const inside = e.target instanceof Node && !!searchRef.current?.contains(e.target)
+      if (!closesSearch(e as KeyboardEvent, inside)) return
+      setSearch(null)
+      if (e.type === 'keydown') searchButton.current?.focus()
+    }
+    // Bubble-phase click: a spine's own click handler has run by then.
+    window.addEventListener('click', onEvent)
+    window.addEventListener('keydown', onEvent)
+    return () => {
+      window.removeEventListener('click', onEvent)
+      window.removeEventListener('keydown', onEvent)
+    }
+  }, [searching])
   const [gap, setGap] = useState<number | null>(null) // drop indicator: the insertion index while reordering
 
   // Which spine's preview is open; a single click opens it after a delay.
@@ -99,6 +128,9 @@ export default function RackView() {
   }, [rack, previewDir])
   const [selected, setSelected] = useState<{ album: Album; i: number } | null>(null)
   const shelfRef = useRef<HTMLDivElement>(null)
+  const rackRef = useRef(rack) // latest values for the delayed openPreview
+  const spineWRef = useRef(0)
+  const spineGapRef = useRef(0)
   const [dragging, setDragging] = useState<string | null>(null)
   const [range, setRange] = useState({ start: 0, end: 0 })
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -111,9 +143,17 @@ export default function RackView() {
     previewRef.current = null
     setPreviewDir(null)
   }
-  const openPreview = (dir: string): void => {
+  const openPreview = (dir: string, retries = 3): void => {
     const shelf = shelfRef.current
     const el = shelf?.querySelector<HTMLElement>(`.rk-spine[data-dir="${CSS.escape(dir)}"]`)
+    if (shelf && !el && retries > 0) {
+      // Not mounted (virtualised out, e.g. the list was restored after a search): scroll its slot into view, then retry once it renders.
+      const index = rackRef.current.spines.findIndex(s => s.dir === dir)
+      if (index < 0) return
+      shelf.scrollLeft = scrollLeftForIndex(index, { itemWidth: spineWRef.current, gap: spineGapRef.current, padding: SHELF_MARGIN })
+      setTimeout(() => openPreview(dir, retries - 1), 50)
+      return
+    }
     if (!shelf || !el) return
     // offset*/client*/scroll* are layout px, i.e. design px: the .rk scale transform doesn't affect them.
     const w = Math.max(el.offsetWidth * 2, Math.min(el.offsetWidth * 6, shelf.clientWidth - 2 * SHELF_MARGIN - el.offsetWidth))
@@ -176,13 +216,17 @@ export default function RackView() {
   const shelfH = SHELF.h + dh
   const spineW = spineHeight(shelfH) * SPINE_ASPECT
   const spineGap = SHELF_MARGIN / 2
+  useLayoutEffect(() => { rackRef.current = rack; spineWRef.current = spineW; spineGapRef.current = spineGap })
+  useLayoutEffect(() => {
+    if (shelfRef.current) shelfRef.current.scrollLeft = 0
+  }, [query])
   useLayoutEffect(() => {
     const shelf = shelfRef.current
     if (!shelf) return
     let frame: number | null = null
     const update = (): void => {
       frame = null
-      const next = visibleRange({ scrollLeft: shelf.scrollLeft, viewportWidth: shelf.clientWidth, itemWidth: spineW, gap: spineGap, padding: SHELF_MARGIN, count: rack.spines.length, overscan: 3 })
+      const next = visibleRange({ scrollLeft: shelf.scrollLeft, viewportWidth: shelf.clientWidth, itemWidth: spineW, gap: spineGap, padding: SHELF_MARGIN, count: spines.length, overscan: 3 })
       setRange((previous) => previous.start === next.start && previous.end === next.end ? previous : next)
     }
     const schedule = (): void => { if (frame === null) frame = requestAnimationFrame(update) }
@@ -195,11 +239,11 @@ export default function RackView() {
       observer.disconnect()
       if (frame !== null) cancelAnimationFrame(frame)
     }
-  }, [spineW, spineGap, fit.w, fit.scale, rack.spines.length])
+  }, [spineW, spineGap, fit.w, fit.scale, spines.length, query])
 
   const pinned = [dragging, previewDir, panel?.dir, rack.nowPlaying]
-    .map((dir) => dir == null ? -1 : rack.spines.findIndex((s) => s.dir === dir))
-  const rendered = mountedIndices(range, pinned, rack.spines.length)
+    .map((dir) => dir == null ? -1 : spines.findIndex((s) => s.dir === dir))
+  const rendered = mountedIndices(range, pinned, spines.length)
   // A spacer replaces omitted items plus their gaps; flex supplies the gap on either side.
   const spacer = (count: number): React.ReactNode => count > 0
     ? <div aria-hidden="true" className="rk-spacer" style={{ width: count * (spineW + spineGap) - spineGap }} />
@@ -209,6 +253,7 @@ export default function RackView() {
   const onDragOver = (e: React.DragEvent): void => {
     e.preventDefault()
     if (!e.dataTransfer.types.includes(SPINE_MIME)) return
+    if (!canReorder) { e.dataTransfer.dropEffect = 'none'; setGap(null); return }
     const el = (e.target as HTMLElement).closest<HTMLElement>('.rk-spine')
     if (!el) { setGap(null); return } // off a spine: a drop here reorders nothing
     const r = el.getBoundingClientRect()
@@ -220,7 +265,7 @@ export default function RackView() {
     const from = e.dataTransfer.getData(SPINE_MIME)
     if (from !== '') {
       // Dragged by dir, not index, so a rack push mid-drag can't move the wrong spine.
-      if (gap !== null && dirs.includes(from)) window.retro.rackReorder(moveDir(dirs, dirs.indexOf(from), gap))
+      if (canReorder && gap !== null && dirs.includes(from)) window.retro.rackReorder(moveDir(dirs, dirs.indexOf(from), gap))
     } else {
       const add: string[] = []
       for (let i = 0; i < e.dataTransfer.items.length; i++) {
@@ -236,7 +281,7 @@ export default function RackView() {
   }
 
   // A stale previewDir (its spine vanished) opens nothing; the panel slides back whenever this isn't its dir.
-  const openDir = previewDir !== null && rack.spines.some((s) => s.dir === previewDir) ? previewDir : null
+  const openDir = previewDir !== null && spines.some((s) => s.dir === previewDir) ? previewDir : null
   const closing = panel !== null && panel.dir !== openDir
   const text = textMetrics(fit.scale)
   const panelDir = panel?.dir ?? null
@@ -254,6 +299,9 @@ export default function RackView() {
     return () => clearTimeout(t)
   }, [closing])
 
+  const searchWidth = searching ? SEARCH_FIELD_W : SEARCH_BUTTON_W
+  const searchLeft = R.MINIMIZE.x + dw - 12 - searchWidth
+
   return (
     <div className="rk-stage" onDragOver={onDragOver} onDrop={onDrop} onDragEnd={() => { setGap(null); endDrag() }} onPointerDown={onStagePointerDown}>
       <style>{`@font-face { font-family: 'Montserrat'; src: url(${fontUrl}) format('truetype'); font-weight: 100 900; }`}</style>
@@ -262,24 +310,25 @@ export default function RackView() {
         <div
           className="rk-shelf"
           ref={shelfRef}
-          style={{ ...box({ ...SHELF, w: SHELF.w + dw, h: shelfH }), padding: SHELF_MARGIN, gap: SHELF_MARGIN / 2 }}
+          style={{ ...box({ ...SHELF, w: SHELF.w + dw, h: shelfH }), padding: SHELF_MARGIN, gap: SHELF_MARGIN / 2, clipPath: `inset(0 ${SHELF_MARGIN}px)` /* the box is the panel's outer rim; spines stop at its inner recess */ }}
           onWheel={(e) => { if (previewRef.current !== null) closePreview(); e.currentTarget.scrollLeft += e.deltaY }}
           onContextMenu={(e) => { e.preventDefault(); closePreview(); window.retro.rackMenu(null) }}
         >
+          {query && spines.length === 0 && <p className="rk-no-matches" role="status">No matching cassettes</p>}
           {rendered.map((i, at) => {
-            const s = rack.spines[i]
+            const s = spines[i]
             return (
             <Fragment key={s.dir}>
             {spacer(i - (at === 0 ? 0 : rendered[at - 1] + 1))}
             <div className="rk-spine-wrap">
             <button
               type="button"
-              className={`rk-spine${gap === i ? ' drop-before' : ''}${gap === i + 1 && i === rack.spines.length - 1 ? ' drop-after' : ''}${previewDir === s.dir ? ' previewing' : ''}${rack.nowPlaying === s.dir ? ' playing' : ''}`}
+              className={`rk-spine${gap === i ? ' drop-before' : ''}${gap === i + 1 && i === spines.length - 1 ? ' drop-after' : ''}${previewDir === s.dir ? ' previewing' : ''}${rack.nowPlaying === s.dir ? ' playing' : ''}`}
               aria-label={plainTitle(s.text)}
               data-index={i}
               data-dir={s.dir}
-              draggable={custom}
-              onDragStart={custom ? (e) => { dragRef.current = true; setDragging(s.dir); closePreview(); e.dataTransfer.setData(SPINE_MIME, s.dir); e.dataTransfer.effectAllowed = 'move'; setSpineDragImage(e) } : undefined}
+              draggable={canReorder}
+              onDragStart={canReorder ? (e) => { dragRef.current = true; setDragging(s.dir); closePreview(); e.dataTransfer.setData(SPINE_MIME, s.dir); e.dataTransfer.effectAllowed = 'move'; setSpineDragImage(e) } : undefined}
               style={{ width: spineW, ['--sw' as string]: `${spineW}px`, color: s.ink, background: s.image ? `${s.bg} url(${s.image}) center / cover no-repeat` : s.bg }}
               onDragEnd={endDrag}
               onClick={(e) => onSpineClick(e, s.dir)}
@@ -304,7 +353,7 @@ export default function RackView() {
             </Fragment>
             )
           })}
-          {spacer(rack.spines.length - (rendered.length ? rendered[rendered.length - 1] + 1 : 0))}
+          {spacer(spines.length - (rendered.length ? rendered[rendered.length - 1] + 1 : 0))}
           <button
             type="button"
             className="rk-add"
@@ -347,9 +396,31 @@ export default function RackView() {
             </div>
           )}
         </div>
-        {/* The only drag region: no children, ends left of the minimize button. */}
-        <div className="rk-count" style={{ left: 0, top: 0, width: R.MINIMIZE.x + dw - 12, height: SHADE.rack.barH }}>{notice ?? cassetteCount(rack.spines.length)}</div>
-        <div className="rk-titlebar" style={{ width: R.MINIMIZE.x + dw - 4, height: SHADE.rack.barH }} />
+        {!searching && <div className="rk-count" style={{ left: 0, top: 0, width: searchLeft - 4, height: SHADE.rack.barH }}>{notice ?? cassetteCount(rack.spines.length)}</div>}
+        {/* The only drag region ends before the interactive search and window controls. */}
+        <div className="rk-titlebar" style={{ width: searchLeft, height: SHADE.rack.barH }} />
+        <div className="rk-search" ref={searchRef} style={{ left: searchLeft, top: 0, width: searchWidth, height: SHADE.rack.barH }}>
+          {searching && (
+            <input
+              ref={inputRef}
+              type="text"
+              aria-label="Search by artist or album"
+              placeholder="Artist or album"
+              value={search}
+              onChange={(e) => setSearch(e.currentTarget.value)}
+            />
+          )}
+          <button
+            type="button"
+            ref={searchButton}
+            aria-label={searching ? 'Close search' : 'Search rack'}
+            onClick={() => setSearch(searching ? null : '')}
+          >
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
+              {searching ? <path d="m4 4 8 8m0-8-8 8" /> : <><circle cx="7" cy="7" r="4" /><path d="m10 10 4 4" /></>}
+            </svg>
+          </button>
+        </div>
         <button type="button" className={`rk-chrome${shaded ? ' shaded' : ''}`} aria-label={shaded ? 'Restore' : 'Roll up'} style={box(right(R.MINIMIZE, dw))} onClick={() => window.retro.toggleShade()} />
         <button type="button" className="rk-chrome" aria-label="Close cassette rack" style={box(right(R.CLOSE, dw))} onClick={() => window.retro.closeWindow()} />
       </div>

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
-import { hexRgb, inkFor, meanRgb, nameColor, clear, foldResume, parseRack, rackPlayCommands, record, remove, reorder, resumePlan, setSort, spineCrop, spineText, view, type RackFile } from '../src/main/rack.ts'
+import { hexRgb, inkFor, meanRgb, nameColor, clear, editAlbum, foldResume, parseRack, rackPlayCommands, record, remove, reorder, resumePlan, setSort, spineCrop, spineText, view, type RackFile } from '../src/main/rack.ts'
 import * as spineColor from '../src/shared/spineColor.ts'
 import { restoreStep } from '../src/main/session.ts'
 import { SPINE_ASPECT, type Spine } from '../src/shared/rack.ts'
@@ -25,6 +25,28 @@ test('parseRack preserves up to five J-Flap pages on reload', () => {
   assert.deepEqual(parseRack(f).entries[0].custom?.pages, pages.slice(0, 5))
 })
 
+test('parseRack removes legacy years from automatic album text and preserves custom titles', () => {
+  const f = file('/auto', '/styled', '/custom', '/undated', 'mixtape:mix')
+  f.sort = 'custom'
+  Object.assign(f.entries[0], { text: 'Artist - Album (1999)' })
+  Object.assign(f.entries[1], { text: 'Album (Live) (2004)', custom: { spineStyle: { bold: true } } })
+  Object.assign(f.entries[2], { text: '<b>My title (1987)</b>', custom: { text: '<b>My title (1987)</b>' } })
+  Object.assign(f.entries[3], { text: 'Album (Live 2004)' })
+  Object.assign(f.entries[4], { text: 'Mix (1999)', kind: 'mixtape' })
+
+  assert.deepEqual(view(parseRack(f)).spines.map((s) => s.text), [
+    'Artist - Album', 'Album (Live)', '<b>My title (1987)</b>', 'Album (Live 2004)', 'Mix (1999)',
+  ])
+})
+
+test('parseRack leaves a year in the album name after the legacy year suffix is migrated', () => {
+  const f = file('/album')
+  f.entries[0].text = 'Live (1999) (2020)'
+  const migrated = parseRack(f)
+  assert.equal(migrated.entries[0].text, 'Live (1999)')
+  assert.deepEqual(parseRack(migrated), migrated)
+})
+
 test('parseRack: keeps good entries, drops bad ones and duplicates, bad sort -> recent', () => {
   const good = { ...sp('/a'), lastUsed: 5 }
   const f = parseRack({
@@ -37,10 +59,10 @@ test('parseRack: keeps good entries, drops bad ones and duplicates, bad sort -> 
   assert.equal(f.entries[1].image, 'data:image/jpeg;base64,AA')
 })
 
-test('spineText: drops missing parts', () => {
+test('spineText: omits the year and drops missing parts', () => {
   const d = '/m/Some Album'
-  assert.equal(spineText({ dir: d, title: 'Al', artist: 'Ar', year: '1999' }), 'Ar - Al (1999)')
-  assert.equal(spineText({ dir: d, title: 'Al', artist: null, year: '1999' }), 'Al (1999)')
+  assert.equal(spineText({ dir: d, title: 'Al', artist: 'Ar', year: '1999' }), 'Ar - Al')
+  assert.equal(spineText({ dir: d, title: 'Al', artist: null, year: '1999' }), 'Al')
   assert.equal(spineText({ dir: d, title: 'Al', artist: 'Ar', year: null }), 'Ar - Al')
   assert.equal(spineText({ dir: d, title: 'Al', artist: ' ', year: '' }), 'Al')
 })
@@ -83,6 +105,12 @@ test('makeSpine: fallback colour ignores title markup and preserves the raw titl
     assert.equal(marked.bg, nameColor('X'))
     assert.equal(marked.ink, plain.ink)
     assert.equal(marked.text, '<b>X</b>')
+    const custom = { text: 'My title (1999)' }
+    const renamed = makeSpine({ ...album, artist: 'Artist', year: '1999' }, custom)
+    const saved = editAlbum(record(file(), renamed, 0), renamed.dir, renamed, 'red', custom)
+    const [spine] = view(parseRack(saved)).spines
+    assert.equal(spine.text, custom.text)
+    assert.equal(spine.searchText, 'Artist - X')
   } finally {
     hooks.deregister()
   }
@@ -274,4 +302,14 @@ test('clear: drops every entry (and with them their resume points), keeps the so
   f.entries[0].resume = { index: 1, path: '/a/2.flac', positionMs: 5 }
   f.sort = 'custom'
   assert.deepEqual(clear(f), { sort: 'custom', entries: [] })
+})
+
+test('parseRack year migration: metadata proves an album title that itself ends in a year', () => {
+  const f = file('/foo', '/auto', '/loose')
+  Object.assign(f.entries[0], { text: 'Artist - Foo (1999)', artist: 'Artist', album: 'Foo (1999)' })
+  Object.assign(f.entries[1], { text: 'Artist - Bar (2001)', artist: 'Artist', album: 'Bar' })
+  Object.assign(f.entries[2], { text: 'Artist - Baz (1999)', artist: 'Other', album: 'Baz' }) // text does not match its metadata
+  const m = parseRack(f)
+  assert.deepEqual(m.entries.map((e) => e.text), ['Artist - Foo (1999)', 'Artist - Bar', 'Artist - Baz (1999)'])
+  assert.deepEqual(parseRack(m), m)
 })

@@ -65,7 +65,7 @@ export function saveFlapText(file: RackFile, state: FlapState, authorized: boole
   const pages = [...(entry.custom?.pages ?? [])]
   if (!Number.isInteger(arg.index) || (arg.index as number) < 0 || (arg.index as number) > pages.length || (arg.index as number) >= FLAP_MAX_PAGES) throw new Error('Invalid page')
   const page = textPage(arg.page)
-  if (page === undefined) throw new Error('Title must be at most 60 characters and description at most 600')
+  if (page === undefined) throw new Error('Title must be at most 60 characters and description at most 1200')
   pages.splice(arg.index as number, 1, ...(page ? [page] : []))
   const custom: AlbumCustom = { ...entry.custom, pages }
   if (!pages.length) delete custom.pages

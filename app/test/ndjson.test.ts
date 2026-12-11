@@ -38,6 +38,7 @@ test('isValidCommand accepts every renderer command', () => {
     { v, type: 'play' },
     { v, type: 'pause' },
     { v, type: 'stop' },
+    { v, type: 'unload' },
     { v, type: 'seek', positionMs: 1000 },
     { v, type: 'seekRelative', deltaMs: -10000 },
     { v, type: 'playSound', name: 'click' },

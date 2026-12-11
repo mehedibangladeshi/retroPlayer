@@ -248,3 +248,34 @@ fn load_decoder_uses_the_already_opened_file() {
         Err(e) => assert_eq!(e.code, ErrorCode::NoOutputDevice),
     }
 }
+
+#[test]
+fn unload_when_empty_is_a_noop_that_emits_state() {
+    let (mut p, rx) = Player::new();
+    p.unload().unwrap();
+    let s = p.snapshot();
+    assert_eq!((s.status, s.position_ms, s.duration_ms), (Status::Empty, 0, None));
+    assert!(s.track.is_none());
+    assert!(matches!(rx.try_recv(), Ok(PlayerEvent::State(_))));
+}
+
+#[test]
+#[ignore = "needs an audio output device; run with --ignored"]
+fn device_unload_empties_and_keeps_prefs() {
+    let Some((mut p, rx)) = loaded() else { return };
+    p.set_volume(0.4);
+    p.set_boost_db(6.0);
+    p.seek(100);
+    p.play().unwrap();
+    while rx.try_recv().is_ok() {}
+    p.unload().unwrap();
+    let s = p.snapshot();
+    assert_eq!((s.status, s.position_ms, s.duration_ms), (Status::Empty, 0, None));
+    assert!(s.track.is_none());
+    assert_eq!((p.volume(), p.boost_db()), (0.4, 6.0));
+    let Some(PlayerEvent::State(ev)) = rx.try_iter().last() else { panic!("no state") };
+    assert_eq!(ev.status, Status::Empty);
+    p.unload().unwrap(); // Empty again: still fine
+    p.load(&fixture()).unwrap(); // and loadable afterwards
+    assert_eq!(p.snapshot().status, Status::Stopped);
+}

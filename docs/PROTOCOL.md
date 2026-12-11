@@ -54,6 +54,14 @@ Halts playback and resets the position to 0. The player moves to `Stopped`.
 {"v":1,"type":"stop"}
 ```
 
+### unload
+
+Stops playback, releases the loaded track and any album or playlist queue, and returns the player to `Empty`. The engine emits `state` with `status` `"empty"`, `positionMs` 0, `durationMs` null and `trackInfo` null, then `playlist` with `album` null (only if a queue was active), `lyrics` with kind `none` and `path` `""` for a fresh `loadId`, and `artwork` with a null cover (only if one was showing). The order of these events is not guaranteed: clients must treat each independently. Volume, boost, Loop Song and Shuffle are user preferences and are kept. `unload` while `Empty` is a no-op that still emits `state`. It never produces an error. Additive in protocol v1.
+
+```json
+{"v":1,"type":"unload"}
+```
+
 ### seek
 
 Absolute seek. The target is clamped to `[0, durationMs]`.
@@ -391,6 +399,7 @@ Empty --load--> Stopped --play--> Playing <--pause/play--> Paused
 - An unknown, malformed, or wrong-version line is logged to stderr and answered with an `error` with code `bad_message`. The engine never exits because of bad input.
 - `pause` while `Empty` or `Stopped` produces an `error` with code `invalid_state`.
 - `play` while `Playing` is a no-op. The engine re-emits `state`.
+- `unload` from any state goes to `Empty` (position 0, no duration, no track info), clearing the queue; options are kept.
 - `stop` while `Empty` is a no-op. The engine emits `state` with `status` `"empty"`, and the player stays empty.
 - `seek` and `seekRelative` while `Empty` are ignored, and produce no event.
 - After `ended`, or after an asynchronous `error`, `play` starts from position 0. A `seek` made after `ended` is kept, and the next `play` starts from that position.
