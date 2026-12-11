@@ -201,6 +201,7 @@ clarifications below. No other window's size, gap, drag, security or OS rules ch
    Main owns eligibility, target and visibility. The album's J-Flap tab toggles it independently of cover/lyric mode.
    Startup and Reset Windows always leave it folded, including with saved pages. Closing it, its fold control or
    Escape folds/hides it without deleting saved pages, and returns focus to the album tab when available.
+   Exception to the inactive-show rule: when the user opens the J-Flap (the album tab), it shows with `show()`, `moveTop()` and `focus()` so it comes on top and takes focus (`showsWithFocus`, `main/showFocus.ts`). Restores after a player minimize and the Linux restore path still use `showInactive`. Edit menus act on the window's own contents (`editMenu(params, webContents)`), not on whichever window holds OS focus.
    Closing, hiding or shading the album folds the J-Flap, clears its transient reveal/editor state and discards
    unsaved drafts. Showing/unshading the album does not reopen it; the user must open it again. Losing rack
    eligibility also folds it. Retargeting discards drafts and stale replies before showing the new target's pages.

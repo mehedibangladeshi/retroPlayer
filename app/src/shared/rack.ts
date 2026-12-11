@@ -5,7 +5,8 @@ import type { SpineStyle } from './spineStyle'
 export type SortMode = 'recent' | 'custom'
 export interface Spine {
   dir: string // album folder = identity
-  text: string // "Artist - Album (Year)"
+  text: string // "Artist - Album", or the user's title override
+  searchText?: string // automatic artist/album text, independent of a title override
   image: string | null // cropped strip, JPEG data URL; null = no cover
   bg: string // '#rrggbb'
   ink: string // '#rrggbb'

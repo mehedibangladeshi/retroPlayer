@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { PLAYLIST as P, type Rect } from '@shared/layout'
 import { playIndex, stepTrack } from '../engine/commands'
 import { openAlbum, openFile } from '../input/openFile'
@@ -16,6 +16,7 @@ import { useChromeFit } from './chromeFit'
 import { FREE_MIN_COMP } from '@shared/freeMin'
 import type { MixtapeRowEdit } from '@shared/api'
 import { missingRecheckInterval } from './trackRowName'
+import { headingLines, playlistHeading } from './playlistHeading'
 import './PlaylistView.css'
 
 const urls = import.meta.glob<string>('@assets/playlist/*.png', { query: '?url', import: 'default', eager: true })
@@ -32,7 +33,11 @@ const grow = (r: Rect, dw: number, dh: number): Rect => ({ ...r, w: r.w + dw, h:
 const right = (r: Rect, dw: number): Rect => ({ ...r, x: r.x + dw })
 
 // The song list scrolls below the album heading, so the heading stays on top.
-const LIST: Rect = { ...P.TEXT_AREA, y: P.LIST_TOP, h: P.TEXT_AREA.y + P.TEXT_AREA.h - P.LIST_TOP }
+// The heading may wrap to 3 lines, so the list leaves room for the extra lines it uses (1.25 line height, screen px).
+const listRect = (headingPx: number, lines: number): Rect => {
+  const extra = (lines - 1) * 1.25 * headingPx
+  return { ...P.TEXT_AREA, y: P.LIST_TOP + extra, h: P.TEXT_AREA.y + P.TEXT_AREA.h - P.LIST_TOP - extra }
+}
 
 export default function PlaylistView() {
   const { album, trackInfo, error: engineError } = useEngine()
@@ -93,8 +98,15 @@ export default function PlaylistView() {
   const slice = (id: string): React.CSSProperties => nineSlice(layerUrl(id), P.SLICE, P.ASSET_SCALE, fit)
   // Text keeps its screen size while the window (and so the artwork) is resized.
   const text = textMetrics(fit.scale)
-  const heading = album ? [album.artist, album.title].filter(Boolean).join(' – ') + (album.year ? ` (${album.year})` : '') : ''
+  const heading = album ? playlistHeading(album) : ''
   const ul = P.HEADING.underline
+  // Reserve list space only for the heading lines actually rendered.
+  const headingRef = useRef<HTMLDivElement>(null)
+  const [lines, setLines] = useState(1)
+  useLayoutEffect(() => {
+    const el = headingRef.current
+    if (el) setLines(headingLines(el.offsetHeight, ul.y - P.HEADING.y + ul.h, text.heading * 1.25))
+  }, [heading, text.heading, fit.w, ul.y, ul.h])
   // Selection is tied to the album it was made in, so a new album starts unselected.
   const [sel, setSel] = useState<{ album: unknown; i: number }>({ album: null, i: -1 })
   const selected = sel.album === album ? sel.i : -1
@@ -159,20 +171,21 @@ export default function PlaylistView() {
         {/* The underline is a border so it follows the heading's width, starting at the art's underline x. */}
         <div
           className="pl-heading"
+          ref={headingRef}
           style={{
             left: ul.x,
-            top: P.HEADING.y - text.heading,
+            top: P.HEADING.y - text.heading * 1.25, // line 1's bottom stays where the 1.0 line height put it, on the art's underline
             maxWidth: P.TEXT_AREA.x + P.TEXT_AREA.w + dw - ul.x - 20,
             padding: `0 12px ${ul.y - P.HEADING.y}px ${P.HEADING.x - ul.x}px`,
             borderBottom: `${ul.h}px solid #111`,
             fontSize: text.heading,
-            lineHeight: `${text.heading}px`
+            lineHeight: `${text.heading * 1.25}px`
           }}
         >
-          {heading}
+          <div className="pl-heading-text">{heading}</div>
         </div>
 
-        <div className="pl-rows" ref={rowsRef} style={rectStyle(grow(LIST, dw, dh))}>
+        <div className="pl-rows" ref={rowsRef} style={rectStyle(grow(listRect(text.heading, lines), dw, dh))}>
           {(editError || engineError) && <div role="alert">{editError || engineError?.message}</div>}
           {mixtape && count === 0 && <div className="pl-empty"><p>This Mixtape is empty. Add tracks to play it.</p></div>}
           {!album && (

@@ -56,11 +56,11 @@ test('empty page fits three stable squares to the album display with a flush hin
   assert.ok(one)
   assert.equal(one.x, 947)
   assert.equal(one.y + 34, 64) // glass top: album y + fixed bar + 9.5 design px
-  assert.equal(one.width, 794 + 20)
-  assert.equal(one.height, 794 + 26 + 20) // page + bar + two thick borders
+  assert.equal(one.width, 794 + 6)
+  assert.equal(one.height, 794 + 26 + 6) // page + bar + two 3px borders
   const small = flapBounds(album, { ...area, width: 1600 })!
-  assert.equal(small.width, 211 + 20) // page sized so three pages (shared 2px borders) plus two 10px borders fit in 653 DIP
-  assert.equal(small.height, 211 + 26 + 20)
+  assert.equal(small.width, 216 + 6) // page sized so three pages (shared 2px borders) plus two 3px borders fit in 653 DIP
+  assert.equal(small.height, 216 + 26 + 6)
   assert.equal(flapBounds(album, { ...area, width: 947 }), null)
 })
 
@@ -69,7 +69,7 @@ test('normal group nudge makes room for the preferred three-page spread before s
   const album = { x: 600, y: 100, width: 400, height: 408 }
   const group = [album]
   const area = { x: 0, y: 0, width: 1600, height: 1000 }
-  assert.deepEqual(flapGroupNudge(group, album, area), { dx: -435, dy: 0 })
+  assert.deepEqual(flapGroupNudge(group, album, area), { dx: -421, dy: 0 })
   // A group that cannot fit the preferred spread is kept intact; page fitting then shrinks only pages.
   assert.deepEqual(flapGroupNudge([{ x: 0, y: 100, width: 1000, height: 600 }, album], album, area), { dx: 0, dy: 0 })
 })
@@ -84,7 +84,7 @@ test('text saves authorize session target and revision, preserve customization a
   assert.throws(() => saveFlapText(f, flap.state(), true, { ...request, dir: '/b' }))
   assert.throws(() => saveFlapText(f, flap.state(), true, { ...request, revision: -1 }))
   assert.throws(() => saveFlapText(f, flap.state(), true, { ...request, page: { type: 'text', title: 'x'.repeat(61) } }))
-  assert.throws(() => saveFlapText(f, flap.state(), true, { ...request, page: { type: 'text', description: 'x'.repeat(601) } }))
+  assert.throws(() => saveFlapText(f, flap.state(), true, { ...request, page: { type: 'text', description: 'x'.repeat(1201) } }))
   let saved = saveFlapText(f, flap.state(), true, request)
   saved = saveFlapText(saved, flap.state(), true, { ...request, index: 1, page: { type: 'text', title: 'Two' } })
   saved = saveFlapText(saved, flap.state(), true, { ...request, index: 2, page: { type: 'text', description: 'Three' } })
@@ -101,10 +101,10 @@ test('visible spread bounds share borders and keep the same page scale for all c
   const { flapBounds } = await import('../src/main/jFlap.ts')
   const album = { x: 0, y: 0, width: 937, height: 909 }
   const area = { x: 0, y: 0, width: 3400, height: 1200 }
-  assert.equal(flapBounds(album, area, 2)!.width, 1586 + 20)
-  assert.equal(flapBounds(album, area, 3)!.width, 2378 + 20)
-  assert.equal(flapBounds(album, area, 3)!.height, 840)
-  assert.equal(flapBounds(album, area, 5)!.width, 2378 + 20)
+  assert.equal(flapBounds(album, area, 2)!.width, 1586 + 6)
+  assert.equal(flapBounds(album, area, 3)!.width, 2378 + 6)
+  assert.equal(flapBounds(album, area, 3)!.height, 826)
+  assert.equal(flapBounds(album, area, 5)!.width, 2378 + 6)
   const small = flapBounds(album, { ...area, width: 1600 }, 3)!
   assert.ok(small.x + small.width <= 1600)
   assert.equal(small.height, flapBounds(album, { ...area, width: 1600 }, 1)!.height)

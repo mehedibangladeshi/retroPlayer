@@ -100,7 +100,7 @@ test('planSave: preserves valid spine style and drops unsafe CSS', () => {
 test('editState: custom cover wins over the folder cover; default text ignores the override', () => {
   const album = { dir: '/m/a', title: 'T', artist: 'X', year: '2020', cover: 'data:folder', tracks: [] }
   const e = entry({ design: 'red', custom: { text: 'Mine', cover: 'aaaaaaaa.jpg' } })
-  assert.deepEqual(editState(e, album, 'data:custom', spineText), { dir: '/m/a', defaultText: 'X - T (2020)', cover: 'data:custom', defaultCover: 'data:folder', design: 'red', custom: { text: 'Mine', cover: 'aaaaaaaa.jpg' } })
+  assert.deepEqual(editState(e, album, 'data:custom', spineText), { dir: '/m/a', defaultText: 'X - T', cover: 'data:custom', defaultCover: 'data:folder', design: 'red', custom: { text: 'Mine', cover: 'aaaaaaaa.jpg' } })
   assert.equal(editState(e, album, null, spineText).cover, 'data:folder')
 })
 

@@ -58,7 +58,7 @@ export function receiveEventLine(line: string, receive: (event: EngineEvent) => 
 }
 
 // Commands the renderer may send. `loadSound` is main-process only, so it is not listed.
-const COMMAND_TYPES = new Set(['load', 'play', 'pause', 'stop', 'seek', 'seekRelative', 'playSound', 'stopSound', 'scanAlbum', 'scanPaths', 'loadAlbum', 'loadPaths', 'playIndex', 'setVolume', 'setLoop', 'setShuffle', 'setBoost', 'next', 'previous'])
+const COMMAND_TYPES = new Set(['load', 'play', 'pause', 'stop', 'unload', 'seek', 'seekRelative', 'playSound', 'stopSound', 'scanAlbum', 'scanPaths', 'loadAlbum', 'loadPaths', 'playIndex', 'setVolume', 'setLoop', 'setShuffle', 'setBoost', 'next', 'previous'])
 const validIndex = (index: unknown): boolean => Number.isSafeInteger(index) && (index as number) >= 0 && (index as number) < 1_000_000
 // Bound renderer requests to one day; the engine still clamps to the actual track duration.
 const validSeek = (ms: unknown): ms is number => Number.isSafeInteger(ms) && Math.abs(ms as number) <= 86_400_000

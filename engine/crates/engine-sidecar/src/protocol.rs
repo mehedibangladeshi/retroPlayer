@@ -14,6 +14,8 @@ pub enum Command {
     Play,
     Pause,
     Stop,
+    /// Releases the track and any album queue; back to `Empty`.
+    Unload,
     #[serde(rename_all = "camelCase")]
     Seek {
         #[serde(deserialize_with = "lenient_position")]

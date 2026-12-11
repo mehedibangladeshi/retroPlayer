@@ -1,16 +1,17 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { BUTTONS, BUTTON_SHADOW_PAD, CASSETTE, CHROME, LABEL, LAYERS, REELS, WINDOW, type ButtonId, type LayerId, type Rect } from '@shared/layout'
 import { pressPause, pressPlay, pressStop } from '../engine/commands'
 import { clearError } from '../engine/store'
 import { useDisplayPosition, useEngine } from '../engine/useEngine'
 import { ERROR_MESSAGES, formatTime } from '../format'
 import { openAlbum, openFile } from '../input/openFile'
-import { cassetteClick } from '@shared/api'
+import { cassetteClick, cassetteMenu, type CassetteMenuId } from '@shared/api'
 import { useFileDrop } from '../input/useFileDrop'
 import { useKeyboard } from '../input/useKeyboard'
 import { useSeekHold } from '../input/useSeekHold'
 import type { RackState } from '@shared/rack'
-import { titleInk, type CassetteDesign } from '@shared/cassettes'
+import { TITLE_BOXES, titleInkFor, type CassetteDesign } from '@shared/cassettes'
+import { fitTitle, type TitleFit } from '@shared/titleFit'
 import { cassetteFiles, nowPlayingDesign } from './cassetteDesign'
 import { transportDisabled } from './transport'
 import { useReels } from './useReels'
@@ -47,7 +48,7 @@ function useFitScale(): { scale: number; left: number; top: number } {
 const rectStyle = (r: Rect): React.CSSProperties => ({ left: r.x, top: r.y, width: r.w, height: r.h })
 const TOAST_INSET = 40
 // Popover sits at the bottom centre of the cassette window, above the "click to open" hint.
-const MENU = { x: CASSETTE.x + CASSETTE.w / 2 - 70, y: CASSETTE.y + CASSETTE.h - 96 }
+const MENU = { x: CASSETTE.x + CASSETTE.w / 2 - 85, y: CASSETTE.y + CASSETTE.h - 150 }
 const PROMPT = 'CLICK OR DROP A FILE'
 const STATIC_LAYERS: LayerId[] = ['bodyBase']
 const TOP_LAYERS: LayerId[] = ['bodyTopCover', 'bodyBottom']
@@ -76,7 +77,10 @@ function Reel({ circle, reelRef, design }: { design: CassetteDesign | null; circ
 export default function CassettePlayer() {
   const [menuOpen, setMenuOpen] = useState(false)
   const openBtn = useRef<HTMLButtonElement>(null)
-  const clickCassette = (): Promise<void> => cassetteClick(() => window.retro.editPlayingAlbum(), () => setMenuOpen(open => !open))
+  const [canEdit, setCanEdit] = useState(false)
+  const clickCassette = (): Promise<void> => menuOpen
+    ? Promise.resolve(setMenuOpen(false))
+    : cassetteClick(() => window.retro.canEditPlayingAlbum(), allowed => { setCanEdit(allowed); setMenuOpen(true) })
   useEffect(() => window.retro.onOpenRequest(kind => {
     setMenuOpen(false)
     openBtn.current?.focus()
@@ -109,6 +113,17 @@ export default function CassettePlayer() {
   const mixtape = album?.dir.startsWith('mixtape:')
   const title = (mixtape ? album?.title : trackInfo?.title) || PROMPT
 
+  // Custom designs draw the title in their own box and shrink/wrap it to fit; basic designs keep LABEL.title.
+  const box = design !== null && design in TITLE_BOXES ? TITLE_BOXES[design as keyof typeof TITLE_BOXES] : null
+  const measure = useRef<HTMLSpanElement>(null)
+  const [titleFit, setTitleFit] = useState<TitleFit | null>(null)
+  const coverPad = mixtape && artwork ? 34 : 0 // .with-cover's 38px left padding replaces the fit box's 4px, so 8 + 34 = 42 in all
+  useLayoutEffect(() => {
+    // 0.96 on boxW is slack: small sizes do not scale quite linearly. offsetWidth ignores the composition's scale transform, so this is in design px at the 19px base size.
+    if (box && measure.current) setTitleFit(fitTitle({ textWidthAtBase: measure.current.offsetWidth, boxW: (box.w - 8 - coverPad) * 0.96, boxH: box.h }))
+    else setTitleFit(null)
+  }, [title, box, coverPad])
+
   // Close on any press outside the menu (the Open button toggles it itself) or Escape.
   useEffect(() => {
     if (!menuOpen) return
@@ -128,17 +143,28 @@ export default function CassettePlayer() {
     }
   }, [menuOpen])
 
-  const choose = (run: () => Promise<void>): void => {
-    setMenuOpen(false)
-    openBtn.current?.focus()
-    void run()
+  const choose = (id: CassetteMenuId): void => {
+    if (id === 'file' || id === 'album') {
+      setMenuOpen(false)
+      openBtn.current?.focus()
+      void (id === 'file' ? openFile() : openAlbum())
+      return
+    }
+    // The album may have changed since the menu opened: re-check, and if editing is no longer allowed keep the menu open with the items disabled.
+    void window.retro.canEditPlayingAlbum().catch(() => false).then(allowed => {
+      setCanEdit(allowed)
+      if (!allowed) return
+      setMenuOpen(false)
+      openBtn.current?.focus()
+      void window.retro.editPlayingAlbum(id === 'face' ? 'cassette' : undefined)
+    })
   }
 
   // ArrowUp/ArrowDown move focus between the menu items (wraps at both ends).
   const menuKeys = (e: React.KeyboardEvent<HTMLDivElement>): void => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
     e.preventDefault()
-    const items = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
+    const items = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)'))
     const i = items.indexOf(document.activeElement as HTMLButtonElement)
     const step = e.key === 'ArrowDown' ? 1 : -1
     items[i < 0 ? 0 : (i + step + items.length) % items.length].focus()
@@ -186,10 +212,18 @@ export default function CassettePlayer() {
         />
       ))}
 
-      <div className={`cp-title${title === PROMPT ? ' empty' : ''}${mixtape && artwork ? ' with-cover' : ''}`} style={{ ...rectStyle(LABEL.title), color: titleInk(design) }}>
+      <div
+        className={`cp-title${title === PROMPT ? ' empty' : ''}${mixtape && artwork ? ' with-cover' : ''}${box ? ' fit' : ''}`}
+        style={{
+          ...rectStyle(box ?? LABEL.title),
+          color: titleInkFor(design),
+          ...(box && titleFit ? { fontSize: titleFit.fontPx, lineHeight: titleFit.lines === 2 ? 1.2 : `${box.h}px` } : {})
+        }}
+      >
         {mixtape && artwork && <img className="cp-cover" src={artwork} alt="Mixtape cover" draggable={false} />}
         {/* TODO: bundle a condensed display font for identical cross-OS rendering. */}
-        {title}
+        {box ? <span className={`cp-title-text${titleFit?.lines === 2 ? ' two' : ''}`}>{title}</span> : title}
+        {box && <span ref={measure} className="cp-title-measure" aria-hidden>{title}</span>}
       </div>
       {loaded && (
         <div className="cp-time" style={rectStyle(LABEL.time)}>
@@ -202,8 +236,9 @@ export default function CassettePlayer() {
       </button>
       {menuOpen && (
         <div className="cp-menu" role="menu" style={{ left: MENU.x, top: MENU.y }} onKeyDown={menuKeys}>
-          <button type="button" role="menuitem" autoFocus onClick={() => choose(openFile)}>Open file…</button>
-          <button type="button" role="menuitem" onClick={() => choose(openAlbum)}>Open album…</button>
+          {cassetteMenu(canEdit).map((item, i) => (
+            <button key={item.id} type="button" role="menuitem" autoFocus={i === (canEdit ? 0 : 2)} disabled={!item.enabled} aria-disabled={!item.enabled || undefined} onClick={() => choose(item.id)}>{item.label}</button>
+          ))}
         </div>
       )}
 

@@ -3,7 +3,7 @@ import { FLAP_MAX_PAGES, type FlapPage } from '@shared/jFlap'
 // J-Flap window = bar + border + page area + border. The border is the same thickness on all four edges (real px).
 // The window is sized by the main process (flapBounds) so the page area itself keeps its old size.
 export const FLAP_BAR = 26
-export const FLAP_BORDER = 10
+export const FLAP_BORDER = 3
 const PAGE = 794
 
 export function flapGeometry(windowH: number) {

@@ -24,3 +24,8 @@ export function mountedIndices(range: { start: number; end: number }, pinned: re
   }
   return [...indices].sort((a, b) => a - b)
 }
+
+/** scrollLeft that brings item `index` to the left edge of the shelf (past its padding), so it is inside visibleRange. */
+export function scrollLeftForIndex(index: number, { itemWidth, gap, padding }: { itemWidth: number; gap: number; padding: number }): number {
+  return Math.max(0, padding + index * (itemWidth + gap) - padding)
+}

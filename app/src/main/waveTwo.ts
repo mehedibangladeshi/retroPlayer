@@ -15,3 +15,9 @@ export function parseFlapMove(value: unknown, state: { dir: string | null; revis
 }
 
 export const canRevealFlap = (count: number): boolean => count > 0 && count < FLAP_MAX_PAGES
+
+/** Reset player: unloads the engine (clears track, playlist, artwork, lyrics) and forgets the saved session. */
+export function resetPlayer(send: (cmd: { v: 1; type: 'unload' }) => void, forgetSession: () => void): void {
+  send({ v: 1, type: 'unload' })
+  forgetSession()
+}

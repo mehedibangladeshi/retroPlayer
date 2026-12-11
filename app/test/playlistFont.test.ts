@@ -17,11 +17,13 @@ test('playlist text has fixed screen sizes, picked from a preview: heading 16 px
   assert.deepEqual(PLAYLIST.TEXT_PX, { heading: 16, row: 13, lineHeight: 1.3 })
 })
 
+const headingCode = readFileSync(new URL('../src/renderer/src/views/playlistHeading.ts', import.meta.url), 'utf8')
 test('playlist joins artist and title with an en dash, not a hyphen', () => {
+  assert.equal(headingCode.includes("' – '"), true)
+  assert.equal(headingCode.includes("' - '"), false)
   assert.equal(code.includes("' - '"), false)
   assert.equal(code.includes('` - `'), false)
   assert.equal(code.includes('${artist} - '), false)
-  assert.equal(code.includes('–'), true)
 })
 
 test('playlist font stack falls back to sans-serif', () => {

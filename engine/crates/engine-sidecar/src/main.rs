@@ -154,6 +154,12 @@ fn publish_art(art: &mut Option<Cover>, cover: Option<Cover>, send: &dyn Fn(Even
     }
 }
 
+/// Shared by loads and unloads so lyric identities never repeat.
+fn next_load_id() -> u64 {
+    static LOAD_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    LOAD_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1
+}
+
 /// Load a track, then publish its art (file's own, else the album's) before playing.
 /// A failed load counts as no art.
 fn load_track(
@@ -167,8 +173,7 @@ fn load_track(
 ) -> Result<(), PlayerError> {
     // All track-loading paths (single file, album navigation and repeat) share this reset.
     // Separate from Player's audio generation: failed loads also invalidate lyric work.
-    static LOAD_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let load_id = LOAD_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+    let load_id = next_load_id();
     send(Event::Lyrics { path: path.to_string_lossy().into_owned(), load_id, lyrics: protocol::WireLyrics::None });
     let r = match opened {
         Some(d) => player.load_decoder(d),
@@ -439,6 +444,17 @@ fn dispatch(
         Command::Play => player.play(),
         Command::Pause => player.pause(),
         Command::Stop => player.stop(),
+        Command::Unload => {
+            if playlist.take().is_some() {
+                send(Event::Playlist { album: None, skipped: vec![] });
+            }
+            player.unload()?;
+            // Lyrics and artwork belong to the dropped track.
+            let load_id = next_load_id();
+            send(Event::Lyrics { path: String::new(), load_id, lyrics: protocol::WireLyrics::None });
+            publish_art(art, None, send);
+            Ok(())
+        }
         Command::Seek { position_ms } => {
             player.seek(position_ms);
             Ok(())

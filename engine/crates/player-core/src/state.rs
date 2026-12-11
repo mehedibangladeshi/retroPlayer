@@ -35,6 +35,11 @@ impl Transport {
         self.duration_ms = duration_ms;
     }
 
+    /// Drops the loaded track: back to `Empty` at 0 with no duration.
+    pub fn unload(&mut self) {
+        *self = Self::new();
+    }
+
     pub fn play(&mut self) -> Result<(), PlayerError> {
         match self.status {
             Status::Empty => Err(invalid("cannot play: no track loaded")),
@@ -101,6 +106,20 @@ mod tests {
 
     fn is_invalid<T: std::fmt::Debug>(r: Result<T, PlayerError>) -> bool {
         matches!(r, Err(e) if e.code == ErrorCode::InvalidState)
+    }
+
+    #[test]
+    fn unload_returns_to_empty_from_every_state() {
+        let mut t = loaded(Some(1000));
+        t.play().unwrap();
+        t.set_position(400);
+        t.unload();
+        assert_eq!(t, Transport::new());
+        t.unload(); // already Empty: harmless
+        assert_eq!(t, Transport::new());
+        let mut t = loaded(Some(1000));
+        t.unload();
+        assert_eq!(t.status, Status::Empty);
     }
 
     #[test]

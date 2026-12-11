@@ -1,7 +1,9 @@
 import { saveFlapAccent } from './jFlapAccent'
+import { oneShot, showsWithFocus } from './showFocus'
 import { editMenu } from './editMenu'
 import { parseLyricsSize } from '@shared/lyricsSize'
-import { canRevealFlap, editPlayingAlbum, parseFlapMove } from './waveTwo'
+import { parseFlapTextSize } from '@shared/flapTextSize'
+import { canRevealFlap, editPlayingAlbum, parseFlapMove, resetPlayer } from './waveTwo'
 import { imageDataCache } from './imageDataCache'
 import { sweepImages } from './sweepImages'
 import { writeRack } from './writeRack'
@@ -34,7 +36,7 @@ import { isValidCommand } from './ndjson'
 import { contextMenu, setHidden } from './contextMenu'
 import { loadSettings, saveSettings, type WindowState } from './settings'
 import { AWAITING, optionsCommands, optionsStep } from './options'
-import { restoreCommands, restoreStep, shouldSaveSession, type Session } from './session'
+import { pendingAfterPlaylist, resetStep, restoreCommands, restoreStep, shouldSaveSession, type Session } from './session'
 import { foldAlbumProgress } from './albumDone'
 import { FREE_MIN_COMP, freeMinWindow } from '@shared/freeMin'
 import { clampToLimits, defaultPlayerHeight, displayLimits, fitsWorkArea, fitSize, initialHeight, limitsFor, proportional, type Limits } from './windowSize'
@@ -305,7 +307,17 @@ let loopSong = false
 let sessionSavedAt = 0
 let restoreLeft = 0 // restore states still to come (restoreStep)
 let clearedAlbum: string | null = null // album still loaded when the rack was cleared: its progress stays unsaved (shouldSaveSession)
+let resetSince: number | null = null
 let clearing = false // the confirm dialog is open
+// Reset player: the engine drops the track; the saved session goes too, or a relaunch would bring the album back.
+function resetPlayerAction(): void {
+  resetPlayer((c) => sidecar.send(c), () => {
+    session = undefined
+    resetSince = Date.now() // in-flight states of the old track must not rebuild the session (resetStep)
+    restoreLeft = 0; albumEndPending = null; pendingMixtape = null; clearedAlbum = null
+    saveSettings({ session }) // JSON drops the undefined key
+  })
+}
 function saveSession(): void {
   if (!session || !shouldSaveSession(nowPlaying, clearedAlbum)) return
   saveSettings({ session })
@@ -376,7 +388,7 @@ const sidecar = new Sidecar(
     if (evt.type === 'playlist') {
       const mixtape = evt.album?.dir === '' ? mixtapeStore.list().find(m => m.id === pendingMixtape) : undefined
       if (mixtape && evt.album) evt.album = playingMixtapeAlbum(evt.album, mixtape, customCover(mixtape.id))
-      pendingMixtape = null
+      pendingMixtape = pendingAfterPlaylist(pendingMixtape, evt.album?.dir)
       const notice = skippedNotice(evt.skipped)
       if (notice) rackNotice(notice)
       sessionAlbum = evt.album
@@ -426,6 +438,10 @@ const sidecar = new Sidecar(
       evt.cover = albumArtwork.artwork(evt.cover).cover
       accentCover = evt.cover
       pushFlap()
+    }
+    if (resetSince !== null) {
+      resetSince = resetStep(resetSince, evt, Date.now())
+      if (resetSince !== null) return o.forward
     }
     restoreLeft = restoreStep(restoreLeft, evt)
     if (restoreLeft > 0) return o.forward
@@ -480,7 +496,7 @@ async function editStateFor(dir: string): Promise<AlbumEditState | null> {
 /** Editable targets get native clipboard roles; other targets keep their window menu. */
 function installEditMenu(w: BrowserWindow, fallback?: () => void): void {
   w.webContents.on('context-menu', (_e, params) => {
-    const edit = editMenu(params)
+    const edit = editMenu(params, w.webContents)
     if (edit?.length) Menu.buildFromTemplate(edit).popup({ window: w })
     else fallback?.()
   })
@@ -897,7 +913,10 @@ function hideSatellite(w: BrowserWindow): void {
   w.hide()
 }
 
+// Set by openSatellite for a user's open, consumed by the next showSatellite (also after ready-to-show).
+const userOpen = oneShot() // a one-shot flag: take() reads and clears it
 function showSatellite(s: Satellite): void {
+  const restoring = !userOpen.take() // consume first: an early return must not leave it set for a later restore
   if (!live(s.win)) return
   if (s.win.isVisible()) { if (s === jflap) deriveFlap(undefined, true); return }
   if (s.win.isMinimized()) s.win.restore()
@@ -905,7 +924,8 @@ function showSatellite(s: Satellite): void {
   if (s === jflap && !flapAt) return
   if (s !== jflap) dockOnShow(s)
   if (flapAt && !flapReducedMotion) resizeFixed(s.win, { ...flapAt, width: 1 }, [1, 1], false)
-  s.win.showInactive()
+  const focus = showsWithFocus(s.hash, restoring)
+  if (focus) { s.win.show(); s.win.moveTop(); s.win.focus() } else s.win.showInactive()
   if (flapAt) sizeFlap(flapAt, true)
   parentDocked() // macOS attaches child windows only once they are visible
 }
@@ -1161,7 +1181,7 @@ function createWindow(): void {
     const boost = { db: loadSettings().options?.boostDb ?? 0, set: (boostDb: number) => sidecar.send({ v: 1, type: 'setBoost', boostDb }) }
     const playing = nowPlaying
     const editAction = playing && rackFile.entries.some((x) => x.dir === playing) ? () => openAlbumEdit(playing) : undefined
-    Menu.buildFromTemplate(contextMenu(items, toggle, { reset: () => void resetWindows(), fillGaps: fillGapsAction, toggleLock: () => setLocked(!locked), openFile: () => w.webContents.send(IPC.openRequest, 'file'), openAlbum: () => w.webContents.send(IPC.openRequest, 'album'), editAlbum: editAction, editCassetteFace: editAction ? () => openAlbumEdit(playing!, 'cassette') : undefined }, boost, locked, canLock(openIds(), docks))).popup({ window: w })
+    Menu.buildFromTemplate(contextMenu(items, toggle, { reset: () => void resetWindows(), fillGaps: fillGapsAction, toggleLock: () => setLocked(!locked), openFile: () => w.webContents.send(IPC.openRequest, 'file'), openAlbum: () => w.webContents.send(IPC.openRequest, 'album'), editAlbum: editAction, editCassetteFace: editAction ? () => openAlbumEdit(playing!, 'cassette') : undefined, resetPlayer: resetPlayerAction }, boost, locked, canLock(openIds(), docks))).popup({ window: w })
   })
   // A right-click on a drag region also fires 'system-context-menu' (Windows, Linux) first, on the button press: only
   // suppress the OS window menu there. A menu shown from it is closed by the release, and two menus left none open on Windows.
@@ -1384,6 +1404,7 @@ function createSatellite(s: Satellite): BrowserWindow {
 // Create the satellite on first use (it shows itself on ready-to-show), or show it if it already exists.
 function openSatellite(s: Satellite): void {
   s.wanted = true
+  userOpen.set()
   if (s !== jflap) saveSettings({ hiddenWindows: setHidden(loadSettings().hiddenWindows, s.hash, false) })
   if (!live(s.win)) createSatellite(s)
   else showSatellite(s)
@@ -1482,6 +1503,7 @@ if (relaunch) {
       for (const w of allWindows()) w.webContents.send(IPC.event, { v: 1, type: 'error', code: 'file_not_found', message })
       return
     }
+    if (command.type === 'unload') return resetPlayerAction() // same path as the menu's Reset player: also forgets the session
     sidecar.send(command)
   })
   ipcMain.handle(IPC.openDialog, async (e): Promise<string | null> => {
@@ -1526,7 +1548,13 @@ if (relaunch) {
     const mode = parseVisualizerMode(m)
     if (fromAppWindow(e) && mode) saveSettings({ visualizerMode: mode })
   })
-  ipcMain.handle(IPC.editPlayingAlbum, (e) => editPlayingAlbum(fromAppWindow(e), live(win) && editPlayback.path !== null, nowPlaying, rackFile.entries, openAlbumEdit))
+  ipcMain.handle(IPC.editPlayingAlbum, (e, section?: unknown) => editPlayingAlbum(fromAppWindow(e), live(win) && editPlayback.path !== null, nowPlaying, rackFile.entries, (dir) => openAlbumEdit(dir, section === 'cassette' ? 'cassette' : undefined)))
+  // Same test as editPlayingAlbum, without opening: the cassette menu greys its edit entries with it.
+  ipcMain.handle(IPC.canEditPlayingAlbum, (e) => editPlayingAlbum(fromAppWindow(e), live(win) && editPlayback.path !== null, nowPlaying, rackFile.entries, () => {}))
+  ipcMain.handle(IPC.getFlapTextSize, (e) => isFrom(jflap.win, e) ? parseFlapTextSize(loadSettings().flapTextSize) : parseFlapTextSize(undefined))
+  ipcMain.on(IPC.setFlapTextSize, (e, step: unknown) => {
+    if (isFrom(jflap.win, e)) saveSettings({ flapTextSize: parseFlapTextSize(step) })
+  })
   ipcMain.handle(IPC.getLyricsSize, (e) => fromAppWindow(e) ? parseLyricsSize(loadSettings().lyricsSize) : 0)
   ipcMain.on(IPC.setLyricsSize, (e, step: unknown) => {
     if (fromAppWindow(e)) saveSettings({ lyricsSize: parseLyricsSize(step) })

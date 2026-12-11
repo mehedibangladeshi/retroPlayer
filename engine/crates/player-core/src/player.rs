@@ -145,6 +145,8 @@ enum Command {
     Load { decoder: Box<Decoder>, resampler: Resampler, reply: Sender<()> },
     Seek { ms: u64, reply: Sender<()> },
     Stop { reply: Sender<Result<(), PlayerError>> },
+    /// Drop the decoder and empty the ring; the transport goes back to Empty.
+    Unload { reply: Sender<()> },
     /// No-op that ends the worker's idle wait (sent when the transport flips to Playing).
     Wake,
     Shutdown,
@@ -342,6 +344,21 @@ impl Player {
             return Ok(());
         }
         self.rewind()?;
+        self.emit_state();
+        Ok(())
+    }
+
+    /// Release the loaded track and return to `Empty`. Volume and boost stay (user prefs).
+    /// Harmless when already Empty (the output may not even be open).
+    pub fn unload(&mut self) -> Result<(), PlayerError> {
+        if lock(&self.inner).transport.status != Status::Empty {
+            if let Some(h) = &self.handle {
+                h.set_playing(false);
+            }
+            let (reply, wait) = mpsc::channel();
+            self.send(Command::Unload { reply })?;
+            wait.recv().map_err(|_| worker_gone())?;
+        }
         self.emit_state();
         Ok(())
     }
@@ -681,6 +698,22 @@ impl WorkerState {
                     g.needs_rewind = false;
                 }
                 let _ = reply.send(result);
+            }
+            Command::Unload { reply } => {
+                self.handle.set_playing(false);
+                self.track = None;
+                // With no track this clears the ring through the normal ack protocol
+                // and leaves `feeding` false.
+                self.restart_at(0);
+                let mut g = lock(&self.inner);
+                g.transport.unload();
+                g.track = None;
+                g.base_ms = 0;
+                g.needs_rewind = false;
+                // A pending Ended from the old track must not match the current generation.
+                g.generation += 1;
+                drop(g);
+                let _ = reply.send(());
             }
             Command::Wake => {}
             Command::Shutdown => return false,
