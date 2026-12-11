@@ -63,7 +63,7 @@ test('album:setCover takes no renderer argument and checks the sender', () => {
 
 test('Cover art window: the edit button shows only with an album loaded and calls setAlbumCover', () => {
   const view = src('renderer/src/views/AlbumView.tsx')
-  assert.match(view, /\{album && showCoverButtons\(mode, !!flap\?\.open\) && \(\s*<button type="button" className="al-coveredit" aria-label="Change cover art"/)
+  assert.match(view, /\{album && showCoverButtons\(mode, !!flap\?\.open\) && \(\s*<div className="al-cover-controls"[^\n]*>\s*<button[\s\S]*?<button type="button" className="al-coveredit" aria-label="Change cover art"/)
   assert.match(view, /window\.retro\.setAlbumCover\(\)/)
   assert.doesNotMatch(view, /app-region|WebkitAppRegion/)
 })

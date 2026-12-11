@@ -55,3 +55,17 @@ export function parseSession(raw: unknown): Session | undefined {
     typeof r.positionMs === 'number' && Number.isFinite(r.positionMs) && r.positionMs >= 0
   return ok ? { path: r.path as string, album: r.album as string | null, index: r.index as number, positionMs: r.positionMs as number } : undefined
 }
+
+/** How long a Reset player ignores session events at most, in case the engine's empty state never arrives. */
+export const RESET_GUARD_MS = 3000
+
+/** Reset guard: `since` (ms) while events must be ignored, null once the engine reports no track or the guard times out. */
+export function resetStep(since: number | null, evt: EngineEvent, now: number): number | null {
+  if (since === null || now - since > RESET_GUARD_MS) return null
+  return evt.type === 'state' && !evt.trackInfo ? null : since
+}
+
+/** The pending Mixtape id after a playlist event: only a loadPaths reply (empty dir) uses it up; a folder album's reply (e.g. a startup restore still in flight) must not. */
+export function pendingAfterPlaylist(pending: string | null, albumDir: string | undefined): string | null {
+  return albumDir === '' ? null : pending
+}

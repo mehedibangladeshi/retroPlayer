@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mountedIndices, visibleRange } from '../src/renderer/src/views/rackWindow.ts'
+import { mountedIndices, scrollLeftForIndex, visibleRange } from '../src/renderer/src/views/rackWindow.ts'
 
 const shelf = { scrollLeft: 0, viewportWidth: 350, itemWidth: 100, gap: 12, padding: 24, count: 200, overscan: 2 }
 
@@ -57,4 +57,11 @@ test('mountedIndices: negative and out-of-range pins are dropped', () => {
 
 test('mountedIndices: indices are sorted numerically ascending and range clamps to count', () => {
   assert.deepEqual(mountedIndices({ start: 8, end: 15 }, [12, 2, 6, 0], 13), [0, 2, 6, 8, 9, 10, 11, 12])
+})
+
+test('scrollLeftForIndex puts a far spine inside the visible range', () => {
+  const left = scrollLeftForIndex(150, shelf)
+  const r = visibleRange({ ...shelf, scrollLeft: left })
+  assert.ok(r.start <= 150 && 150 < r.end)
+  assert.equal(scrollLeftForIndex(0, shelf), 0)
 })

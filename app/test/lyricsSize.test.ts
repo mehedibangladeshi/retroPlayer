@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { LYRICS_SIZES, lyricsFontSize, parseLyricsSize, stepLyricsSize } from '../src/shared/lyricsSize.ts'
 import { imagePickOptions, imagePickerDir } from '../src/main/pickerDir.ts'
 
-test('step 0 is today\'s 19px and sizes grow', () => {
-  assert.equal(lyricsFontSize(0), 19)
-  assert.deepEqual([...LYRICS_SIZES].sort((a, b) => a - b), [...LYRICS_SIZES])
+test('step 0 is the shared 25px default and each step is larger', () => {
+  assert.equal(lyricsFontSize(0), 25)
+  assert.ok(LYRICS_SIZES.every((size, step) => step === 0 || size > LYRICS_SIZES[step - 1]))
 })
 
 test('parseLyricsSize clamps and defaults', () => {

@@ -21,9 +21,15 @@ body { background: transparent; overflow: hidden; }
 .cp-btn[aria-label="pause"]:disabled, .cp-btn[aria-label="stop"]:disabled, .cp-btn:active, .cp-btn.pressed, .cp-btn.latched, .cp-btn:not(:disabled):active:hover, .cp-btn.pressed:hover, .cp-btn.latched:hover { filter: var(--key-dark); }
 
 .cp-title { position: absolute; box-sizing: border-box; padding: 0 8px; pointer-events: none; font-size: 19px; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 30px; text-align: center; }
+.cp-title.fit { display: flex; align-items: center; justify-content: center; padding: 0 4px; }
+.cp-title-text { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-title-text.two { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+/* Off-screen copy at the 19px base size, so the fit logic can measure the unshrunk width. */
+.cp-title-measure { position: absolute; visibility: hidden; white-space: nowrap; font-size: 19px; line-height: 1; padding: 0; }
 .cp-title.empty { opacity: 0.55; }
 .cp-title.with-cover { padding-left: 38px; }
-.cp-cover { position: absolute; left: 8px; top: 2px; width: 26px; height: 26px; object-fit: cover; }
+/* Square, at most 26px, never taller than the box, centred vertically (custom title boxes can be 15px high). */
+.cp-cover { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); height: min(26px, calc(100% - 2px)); aspect-ratio: 1; object-fit: cover; }
 .cp-time { position: absolute; pointer-events: none; text-align: right; color: #a4a6ad; font-size: 13px; line-height: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .cp-open { background: transparent; border-radius: 6px; transition: box-shadow 120ms, background-color 120ms; }
@@ -39,6 +45,7 @@ body { background: transparent; overflow: hidden; }
 .cp-chrome:hover { background: rgba(255, 255, 255, 0.18); }
 @media (prefers-reduced-motion: reduce) { .cp-btn, .cp-open, .cp-hint { transition: none; } .cp-spring:active { animation: none; } }
 
-.cp-menu { position: absolute; width: 140px; box-sizing: border-box; padding: 4px; border-radius: 6px; background: #2c2f38; border: 1px solid rgba(255, 255, 255, 0.18); box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5); -webkit-app-region: no-drag; z-index: 20; }
+.cp-menu { position: absolute; width: 170px; box-sizing: border-box; padding: 4px; border-radius: 6px; background: #2c2f38; border: 1px solid rgba(255, 255, 255, 0.18); box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5); -webkit-app-region: no-drag; z-index: 20; }
 .cp .cp-menu button { position: static; display: block; width: 100%; padding: 6px 10px; border-radius: 4px; background: transparent; color: #e8e8ec; font-size: 13px; text-align: left; }
+.cp .cp-menu button:disabled { opacity: 0.4; pointer-events: none; }
 .cp .cp-menu button:hover, .cp .cp-menu button:focus-visible { background: rgba(255, 255, 255, 0.12); outline: none; }

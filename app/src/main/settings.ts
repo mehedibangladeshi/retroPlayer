@@ -4,6 +4,7 @@ import { app } from 'electron'
 import { parseVisualizerMode, type VisualizerMode } from '@shared/api'
 import { parseHidden, parseLocked } from './contextMenu'
 import { parseLyricsSize } from '@shared/lyricsSize'
+import { parseFlapTextSize } from '@shared/flapTextSize'
 import { parseOptions, type Options } from './options'
 import { parseSession, type Session } from './session'
 import { LAYOUT_VERSION, migrateSettings } from './windowSize'
@@ -11,7 +12,7 @@ import { LAYOUT_VERSION, migrateSettings } from './windowSize'
 export { LAYOUT_VERSION, migrateSettings }
 
 export interface WindowState { x: number; y: number; width: number; height: number }
-export interface Settings { layoutVersion?: number; lastOpenDir?: string; lastImageDir?: string; lyricsSize?: number; window?: WindowState; playlistWindow?: WindowState; albumWindow?: WindowState; rackWindow?: WindowState; powerWindow?: WindowState; hiddenWindows?: string[]; session?: Session; options?: Options; windowsLocked?: boolean; visualizerMode?: VisualizerMode }
+export interface Settings { layoutVersion?: number; lastOpenDir?: string; lastImageDir?: string; lyricsSize?: number; flapTextSize?: number; window?: WindowState; playlistWindow?: WindowState; albumWindow?: WindowState; rackWindow?: WindowState; powerWindow?: WindowState; hiddenWindows?: string[]; session?: Session; options?: Options; windowsLocked?: boolean; visualizerMode?: VisualizerMode }
 
 let cache: Settings | null = null
 
@@ -38,6 +39,7 @@ function parse(raw: unknown): Settings {
   if (typeof r.lastOpenDir === 'string' && r.lastOpenDir) out.lastOpenDir = r.lastOpenDir
   if (typeof r.lastImageDir === 'string' && r.lastImageDir) out.lastImageDir = r.lastImageDir
   if (r.lyricsSize !== undefined) out.lyricsSize = parseLyricsSize(r.lyricsSize)
+  if (r.flapTextSize !== undefined) out.flapTextSize = parseFlapTextSize(r.flapTextSize)
   const win = parseWindow(r.window)
   if (win) out.window = win
   const pl = parseWindow(r.playlistWindow)

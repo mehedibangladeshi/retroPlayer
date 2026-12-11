@@ -209,7 +209,7 @@ The album view draws its Cassette Box / J-Flap / Lyric plates in code with bundl
 
 ### J-Flap text pages (ticket 05)
 
-`AlbumCustom.pages` in `rack.json` holds up to three ordered `{ type: 'text', title?, description? }` pages. Main's `parseAlbumCustom` validates persisted pages, trims values, discards invalid/empty pages and caps the count. The shared text parser bounds title/description at 60/600 characters; live saves reject invalid input instead of truncating it. React renders plain text, never HTML.
+`AlbumCustom.pages` in `rack.json` holds up to three ordered `{ type: 'text', title?, description? }` pages. Main's `parseAlbumCustom` validates persisted pages, trims values, discards invalid/empty pages and caps the count. The shared text parser bounds title/description at 60/1200 characters; live saves reject invalid input instead of truncating it. React renders plain text, never HTML.
 
 The typed `saveJFlapText({ dir, revision, index, page })` preload method invokes `jflap:saveText`. Main authorizes the J-Flap sender and verifies the open session, current target, rack membership, revision and index before replacing only `custom.pages` against current rack state. Empty values remove that page and compact later pages; absent pages clear the field. Each successful save invalidates old replies and broadcasts pages with the transient session. Album Edit preserves this field through its existing scoped save. Folding, removal and retargeting discard drafts; startup stays folded while saved pages survive. The single-square selector is transitional until ticket 06 implements the unfolding spread.
 

@@ -22,6 +22,14 @@ body { background: transparent; overflow: hidden; }
 .rk-shelf::-webkit-scrollbar-thumb:active { background: #d0d0d0; }
 /* Cassette count in the title bar: not a drag region, clicks fall through to the bar. */
 .rk-count { position: absolute; display: flex; align-items: center; justify-content: flex-end; font: 300 13px 'Montserrat', sans-serif; color: #e0e0e0; pointer-events: none; }
+.rk-search { position: absolute; display: flex; align-items: center; color: #e0e0e0; }
+.rk-search input { flex: 1; min-width: 0; height: 34px; box-sizing: border-box; padding: 0 7px; border: 1px solid #787880; border-radius: 4px; background: #24252c; color: inherit; font: 400 18px 'Montserrat', sans-serif; }
+.rk-search input::placeholder { color: #bdbdc3; }
+.rk-search button { flex: 0 0 36px; height: 34px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 4px; background: transparent; color: inherit; cursor: pointer; }
+.rk-search button:hover { background: rgba(255, 255, 255, 0.12); }
+.rk-search :focus-visible { outline: 2px solid #e0e0e0; outline-offset: -2px; }
+.rk-search svg { width: 22px; height: 22px; }
+.rk-no-matches { align-self: center; flex: none; margin: 0; color: #e0e0e0; font: 400 23px 'Montserrat', sans-serif; }
 /* A cassette spine: sizes are fractions of the spine width --sw (211 px in the design), measured from 2 bg.png (corner radius 22 px) and 3 bg outer line.png (inset 8 px sides / 13 px top / 14 px bottom, 4 px stroke, #e0e0e0). */
 .rk .rk-spine, .rk .rk-add { position: relative; flex: none; margin: 0; padding: 0; border: 0; border-radius: calc(var(--sw) * 0.104); overflow: hidden; cursor: pointer; font: inherit; }
 .rk .rk-spine::after, .rk .rk-add::after { content: ''; position: absolute; inset: calc(var(--sw) * 0.063) calc(var(--sw) * 0.038); border: max(1px, calc(var(--sw) * 0.019)) solid #e0e0e0; border-radius: calc(var(--sw) * 0.06); pointer-events: none; }

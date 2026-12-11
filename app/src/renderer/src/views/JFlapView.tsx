@@ -3,6 +3,7 @@ import { clampCrop, cropPixels, panCrop, zoomCrop, type Crop } from '@shared/jFl
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { flapClamp, flapGeometry, flapMoveTarget, flapPageKey, flapScrollLeft, flapSelect, flapSettle, flapShownPages, FLAP_BAR, FLAP_BORDER } from '@shared/flapGeometry'
 import { FLAP_MAX_PAGES, flapHinges } from '@shared/jFlap'
+import { FLAP_TEXT_DEFAULT, FLAP_TEXT_SIZES, flapTextSizes, stepFlapTextSize } from '@shared/flapTextSize'
 import type { FlapPendingMove } from '@shared/flapGeometry'
 import type { FlapImagePick, FlapState, TextPage } from '@shared/jFlap'
 import { useJFlap } from '../useJFlap'
@@ -68,7 +69,7 @@ function TextEditor({ state, index, page, cancel }: { state: FlapState; index: n
   return <div className="jf-editor" role="group" aria-label="Text editor" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); cancel() } }}>
     <h2>Edit text</h2>
     <div className="jf-field"><label htmlFor="jf-title">Title (optional)<span className={title.length >= 54 ? 'warn' : ''}>{title.length} / 60</span></label><input autoFocus id="jf-title" maxLength={60} autoComplete="off" value={title} onChange={(e) => setTitle(e.target.value)} /></div>
-    <div className="jf-field"><label htmlFor="jf-description">Description (optional)<span className={description.length >= 540 ? 'warn' : ''}>{description.length} / 600</span></label><textarea id="jf-description" maxLength={600} value={description} onChange={(e) => setDescription(e.target.value)} /></div>
+    <div className="jf-field grow"><label htmlFor="jf-description">Description (optional)<span className={description.length >= 1080 ? 'warn' : ''}>{description.length} / 1200</span></label><textarea id="jf-description" maxLength={1200} value={description} onChange={(e) => setDescription(e.target.value)} /></div>
     {error && <p role="alert">{error}</p>}
     <div className="jf-actions"><span>Both empty removes this page</span><button className="jf-btn" onClick={cancel} disabled={saving}>Cancel</button><button className="jf-btn primary" onClick={() => void save()} disabled={saving}>Save</button></div>
   </div>
@@ -215,6 +216,13 @@ function Spread({ state, scale, reduced, selected, onSelect }: { state: FlapStat
   </div>
 }
 
+function SizeButtons({ step, onStep }: { step: number; onStep: (dir: 1 | -1) => void }) {
+  return <>
+    <button className="jf-chrome jf-size jf-size-down" aria-label="Smaller text" title="Smaller text" disabled={step <= 0} onClick={() => onStep(-1)}>A−</button>
+    <button className="jf-chrome jf-size jf-size-up" aria-label="Larger text" title="Larger text" disabled={step >= FLAP_TEXT_SIZES.length - 1} onClick={() => onStep(1)}>A+</button>
+  </>
+}
+
 function MoveButtons({ state, selected, busy, onMove }: { state: FlapState; selected: number; busy: boolean; onMove: (delta: -1 | 1) => void }) {
   const arrow = (delta: -1 | 1, label: string, path: string): React.ReactNode => <button className={`jf-chrome jf-move jf-move-${delta < 0 ? 'left' : 'right'}`} aria-label={label} title={label} disabled={busy || flapMoveTarget(selected, state.pages.length, delta) === null} onClick={() => onMove(delta)}><svg viewBox="0 0 10 18"><path d={path} /></svg></button>
   return <>{arrow(-1, 'Move page left', 'm7 3-5 6 5 6')}{arrow(1, 'Move page right', 'm3 3 5 6-5 6')}</>
@@ -243,6 +251,10 @@ export default function JFlapView() {
     setPending({ dir: state.dir, from: selected, target, revision: state.revision, keys: state.pages.map(flapPageKey) })
     window.retro.moveJFlapPage({ dir: state.dir, revision: state.revision, index: selected, delta }).catch(() => setPending(null))
   }
+  const [textStep, setTextStep] = useState(FLAP_TEXT_DEFAULT)
+  useEffect(() => { void window.retro.getFlapTextSize().then(setTextStep, () => {}) }, [])
+  const stepText = (dir: 1 | -1): void => { const next = stepFlapTextSize(textStep, dir); setTextStep(next); window.retro.setFlapTextSize(next) }
+  const t = flapTextSizes(textStep)
   const [pageSize, setPageSize] = useState(Math.max(1, flapGeometry(window.innerHeight).page))
   const [reduced, setReduced] = useState(matchMedia('(prefers-reduced-motion: reduce)').matches)
   useEffect(() => {
@@ -259,9 +271,9 @@ export default function JFlapView() {
     window.addEventListener('keydown', key)
     return () => { window.removeEventListener('resize', resize); window.removeEventListener('keydown', key) }
   }, [])
-  return <div className="jf-stage" style={{ '--jf-accent': state?.accent ?? ACCENT_FALLBACK, '--jf-page': `${pageSize}px`, '--jf-border': `${FLAP_BORDER}px` } as CSSProperties}>
+  return <div className="jf-stage" style={{ '--jf-accent': state?.accent ?? ACCENT_FALLBACK, '--jf-page': `${pageSize}px`, '--jf-border': `${FLAP_BORDER}px`, '--jf-body': `${t.body}px`, '--jf-body-only': `${t.bodyOnly}px`, '--jf-title': `${t.title}px`, '--jf-title-only': `${t.titleOnly}px`, '--jf-label': `${t.label}px`, '--jf-btn-font': `${t.button}px`, '--jf-btn-h': `${t.buttonHeight}px`, '--jf-btn-pad': `${t.buttonPad}px` } as CSSProperties}>
     <style>{`@font-face { font-family: 'Montserrat'; src: url(${fontUrl}) format('truetype'); font-weight: 100 900; }`}</style>
-    <div className="jf-bar"><div className="jf-titlebar" />{state?.open && <MoveButtons state={state} selected={selected} busy={!!pending} onMove={move} />}{state?.open && <AccentPalette key={`${state.dir}:${state.revision}`} state={state} />}<button className="jf-chrome jf-close" aria-label="Close J-Flap" onClick={() => window.retro.closeWindow()} /></div>
+    <div className="jf-bar"><div className="jf-titlebar" />{state?.open && <SizeButtons step={textStep} onStep={stepText} />}{state?.open && <MoveButtons state={state} selected={selected} busy={!!pending} onMove={move} />}{state?.open && <AccentPalette key={`${state.dir}:${state.revision}`} state={state} />}<button className="jf-chrome jf-close" aria-label="Close J-Flap" onClick={() => window.retro.closeWindow()} /></div>
     {state && <Spread key={state.dir} state={state} scale={pageSize / 794} reduced={reduced} selected={selected} onSelect={setSelected} />}
   </div>
 }

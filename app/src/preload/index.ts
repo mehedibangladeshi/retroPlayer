@@ -115,9 +115,12 @@ const api: RetroApi = {
   closeAlbumEdit: () => ipcRenderer.send(IPC.closeAlbumEdit),
   setAlbumCover: () => ipcRenderer.invoke(IPC.setAlbumCover) as Promise<{ ok: boolean }>,
   clearAlbumCover: () => ipcRenderer.invoke(IPC.setAlbumCover, true) as Promise<{ ok: boolean }>,
-  editPlayingAlbum: () => ipcRenderer.invoke(IPC.editPlayingAlbum) as Promise<boolean>,
+  editPlayingAlbum: (section) => ipcRenderer.invoke(IPC.editPlayingAlbum, section) as Promise<boolean>,
+  canEditPlayingAlbum: () => ipcRenderer.invoke(IPC.canEditPlayingAlbum) as Promise<boolean>,
   getLyricsSize: () => ipcRenderer.invoke(IPC.getLyricsSize) as Promise<number>,
   setLyricsSize: (step) => ipcRenderer.send(IPC.setLyricsSize, step),
+  getFlapTextSize: () => ipcRenderer.invoke(IPC.getFlapTextSize) as Promise<number>,
+  setFlapTextSize: (step) => ipcRenderer.send(IPC.setFlapTextSize, step),
   moveJFlapPage: (args) => ipcRenderer.invoke(IPC.moveJFlapPage, args) as Promise<void>
 }
 
