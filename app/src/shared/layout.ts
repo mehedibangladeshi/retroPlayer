@@ -1,8 +1,8 @@
 // Generated from assets/ui/source by task 2.3. All values are CSS px, origin = top-left of the window content area.
 // PNGs under assets/ui/png are ASSET_SCALE (2x) of their rect. To regenerate, follow "How png/ was derived" in assets/ui/MANIFEST.md.
 // No image imports here: this file is shared with the Electron main process; the renderer resolves the files itself.
-import { CHROME_BTN_PX, chromePair } from '@shared/chrome'
-import type { SoundName } from '@shared/sounds'
+import { CHROME_BTN_PX, chromePair } from './chrome.ts'
+import type { SoundName } from './sounds'
 export interface Rect { x: number; y: number; w: number; h: number }
 export interface Circle { cx: number; cy: number; r: number }
 
