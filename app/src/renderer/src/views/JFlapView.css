@@ -1,4 +1,5 @@
-.jf-stage { position: fixed; inset: 0; overflow: hidden; background: var(--jf-accent, #42c3e6); color: #e8e8ec; font-family: Montserrat, sans-serif; user-select: none; }
+.jf-stage { position: fixed; inset: 0; overflow: hidden; color: #e8e8ec; font-family: Montserrat, sans-serif; user-select: none; }
+.jf-stage.framed { background: var(--jf-accent, #42c3e6); }
 .jf-bar { position: absolute; inset: 0 0 auto; height: 26px; background: #2f3138; border-radius: 3px 3px 0 0; }
 .jf-titlebar { position: absolute; inset: 0 176px 0 0; -webkit-app-region: drag; }
 .jf-chrome { position: absolute; top: 4px; width: 18px; height: 18px; padding: 0; border: 1px solid #555861; background: #303239; color: #9d9fa9; cursor: pointer; }

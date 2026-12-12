@@ -176,9 +176,19 @@ Fields: `index` (integer, zero-based position in the album's `tracks`).
 {"v":1,"type":"playIndex","index":2}
 ```
 
+### setSoundVolume
+
+Sets the linear gain for key sounds, including sounds already playing or looping. The engine clamps `volume` to `[0, 1]`. The default is `1` (full level), and `0` mutes key sounds. The setting is kept across track changes and `unload`. This command does not open the audio device or emit an event on success. Additive in protocol v1.
+
+Fields: `volume` (finite number, 0 to 1).
+
+```json
+{"v":1,"type":"setSoundVolume","volume":0.5}
+```
+
 ### setVolume
 
-Sets the output volume. The engine clamps `volume` to `[0, 1]`. It maps the knob position to gain: `0` is silence; any other value gives `10^(2*(volume-1))`, so the low end is -40 dB and `1` is 0 dB. The gain applies to the whole output, including key sounds. Default `1`.
+Sets the music volume. The engine clamps `volume` to `[0, 1]`. It maps the knob position to gain: `0` mutes music; any other value gives `10^(2*(volume-1))`, so the low end is -40 dB and `1` is 0 dB. The engine applies this gain before mixing in key sounds at their own level. Default `1`.
 
 Fields: `volume` (number, knob position 0 to 1).
 
@@ -409,7 +419,7 @@ Empty --load--> Stopped --play--> Playing <--pause/play--> Paused
 - If the engine panics while handling a command, it emits `error` with code `internal` and a message starting with `engine panic:`. It then resets the player, loads the key sounds again on the fresh player, and emits a fresh `state` (empty).
 - The audio device is opened on the first `load` or `playSound`. With no device, `load` fails with `no_output_device` and playback state is unchanged. Track-identified lyrics metadata is still published before the error.
 - `loadSound` and `playSound` never produce events, including `error`: a missing file, an unknown name or no audio device is logged to stderr only, so a key sound can't put an error message in front of the user. A sound that can't play is skipped.
-- The Electron main process forwards a renderer command only if it passes validation: `load` needs a path with a supported audio extension (`flac`, `wav`, `mp3`, `m4a`, `aac`, `ogg`, `oga`, any case), and `playSound` needs a known sound name. `loadSound` is sent by main only. `setVolume` and `setBoost` need a finite number, and `setLoop` and `setShuffle` need a boolean `on`. Main logs a dropped command and sends no reply.
+- The Electron main process forwards a renderer command only if it passes validation: `load` needs a path with a supported audio extension (`flac`, `wav`, `mp3`, `m4a`, `aac`, `ogg`, `oga`, any case), and `playSound` needs a known sound name. `loadSound` is sent by main only. `setVolume`, `setSoundVolume` and `setBoost` need a finite number, and `setLoop` and `setShuffle` need a boolean `on`. Main logs a dropped command and sends no reply.
 
 ## Changing the protocol
 

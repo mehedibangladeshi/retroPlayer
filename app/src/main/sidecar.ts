@@ -136,6 +136,10 @@ export class Sidecar {
     return this.lastState?.type === 'state' ? this.lastState.trackInfo?.path ?? null : null
   }
 
+  setSoundVolume(volume: number): void {
+    this.send({ v: PROTOCOL_VERSION, type: 'setSoundVolume', volume })
+  }
+
   private receiveLyrics(evt: LyricsEvent): void {
     if (!this.lyrics.accept(evt)) return
     const revision = ++this.lyricsRevision

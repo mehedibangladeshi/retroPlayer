@@ -1013,3 +1013,7 @@ Decision: during a first launch or Reset Windows, `launchGate` (`app/src/main/la
 
 Why: the e2e check `first launch: the designed default layout` failed intermittently on all three OSes with the album exactly on top of the playlist. A side window is created at the player's right edge and shown on its own `ready-to-show`; while its anchor (the power deck for the album) is not shown, it stays there. Any OS move or resize event of it in that window (no `programmatic()` record exists for a fresh window) was read as a user change, `settle` inferred docks from that geometry and docked the album to the player on the playlist's side, for good. Reproduced locally by delaying the power deck's show and nudging the album's size once (album and playlist at the same x, rack beside the album); with the gate the same run lays out correctly.
 
+## 2026-12-12 — Independent key-sound volume
+
+The Rust output applies music boost, limiting and knob gain before mixing key sounds. The additive v1 `setSoundVolume` command controls linear gain for key sounds, including active loops. It defaults to full level and uses zero to mute. The meter tap reads the final mix. Music can be turned down or muted while button feedback stays at the chosen level.
+

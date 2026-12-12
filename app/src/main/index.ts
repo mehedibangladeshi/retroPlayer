@@ -200,7 +200,7 @@ function foldFlap(focus = false, message: string | null = null): void {
     const w = jflap.win
     // Explicit folds play the reverse hinges; owner hide/shade still hides immediately.
     if (focus && !message && !flapReducedMotion && w.isVisible()) {
-      sizeFlap({ ...w.getBounds(), width: 1 }, true)
+      // The window keeps its full width while the hinges fold; shrinking it on its own clock raced them (and left the accent bar).
       flapHideTimer = setTimeout(() => { cancelFlapResize(); if (live(w) && !flap.state().open) hideSatellite(w) }, 500 + Math.max(0, visible - 1) * 300)
     } else hideSatellite(w)
   }
@@ -940,10 +940,9 @@ function showSatellite(s: Satellite): void {
   const flapAt = s === jflap ? deriveFlap(flapAnchor) : null
   if (s === jflap && !flapAt) return
   if (s !== jflap) dockOnShow(s)
-  if (flapAt && !flapReducedMotion) resizeFixed(s.win, { ...flapAt, width: 1 }, [1, 1], false)
+  if (flapAt) sizeFlap(flapAt) // full width before it shows: the hinges alone play the unfold
   const focus = showsWithFocus(s.hash, restoring)
   if (focus) { s.win.show(); s.win.moveTop(); s.win.focus() } else s.win.showInactive()
-  if (flapAt) sizeFlap(flapAt, true)
   parentDocked() // macOS attaches child windows only once they are visible
   if (launching?.shown(s.hash)) endLaunch()
 }

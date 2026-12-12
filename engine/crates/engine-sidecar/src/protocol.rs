@@ -33,6 +33,8 @@ pub enum Command {
         looped: bool,
     },
     StopSound { name: String },
+    /// Linear gain for key sounds; the engine clamps it.
+    SetSoundVolume { volume: f64 },
     /// Reads an album folder without touching playback; answered by `AlbumInfo`.
     ScanAlbum { path: String },
     /// Reads explicit paths without touching playback; answered by `PathsInfo`.

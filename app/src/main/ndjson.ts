@@ -58,7 +58,7 @@ export function receiveEventLine(line: string, receive: (event: EngineEvent) => 
 }
 
 // Commands the renderer may send. `loadSound` is main-process only, so it is not listed.
-const COMMAND_TYPES = new Set(['load', 'play', 'pause', 'stop', 'unload', 'seek', 'seekRelative', 'playSound', 'stopSound', 'scanAlbum', 'scanPaths', 'loadAlbum', 'loadPaths', 'playIndex', 'setVolume', 'setLoop', 'setShuffle', 'setBoost', 'next', 'previous'])
+const COMMAND_TYPES = new Set(['load', 'play', 'pause', 'stop', 'unload', 'seek', 'seekRelative', 'playSound', 'stopSound', 'scanAlbum', 'scanPaths', 'loadAlbum', 'loadPaths', 'playIndex', 'setVolume', 'setSoundVolume', 'setLoop', 'setShuffle', 'setBoost', 'next', 'previous'])
 const validIndex = (index: unknown): boolean => Number.isSafeInteger(index) && (index as number) >= 0 && (index as number) < 1_000_000
 // Bound renderer requests to one day; the engine still clamps to the actual track duration.
 const validSeek = (ms: unknown): ms is number => Number.isSafeInteger(ms) && Math.abs(ms as number) <= 86_400_000
@@ -84,7 +84,7 @@ export function isValidCommand(x: unknown): boolean {
     return ok && (c.index === undefined || validIndex(c.index)) && (c.play === undefined || typeof c.play === 'boolean') && (c.keepPlaying === undefined || typeof c.keepPlaying === 'boolean')
   }
   if (c.type === 'playIndex') return validIndex(c.index)
-  if (c.type === 'setVolume') return typeof c.volume === 'number' && Number.isFinite(c.volume)
+  if (c.type === 'setVolume' || c.type === 'setSoundVolume') return typeof c.volume === 'number' && Number.isFinite(c.volume)
   if (c.type === 'setBoost') return typeof c.boostDb === 'number' && Number.isFinite(c.boostDb)
   if (c.type === 'setLoop' || c.type === 'setShuffle') return typeof c.on === 'boolean'
   if (c.type === 'seek') return validSeek(c.positionMs) && c.positionMs >= 0

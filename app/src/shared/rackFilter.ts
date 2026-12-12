@@ -9,7 +9,8 @@ export function filterSpines(spines: Spine[], query: string): Spine[] {
 
 /** Whether an event closes the rack search. A `click` (after the spine's own handler) closes it, never `pointerdown`,
  *  which would swap the filtered spines out from under the cursor before the click lands; `blur` never does. */
-export function closesSearch(e: { type: string; key?: string }, insideBox: boolean): boolean {
-  if (e.type === 'click') return !insideBox
+export function closesSearch(e: { type: string; key?: string }, insideBox: boolean, onSpine = false): boolean {
+  // A spine click (load/preview) keeps the query and the filtered shelf; only other outside clicks close it.
+  if (e.type === 'click') return !insideBox && !onSpine
   return e.type === 'keydown' && e.key === 'Escape'
 }

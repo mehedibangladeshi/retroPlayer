@@ -423,6 +423,10 @@ fn dispatch(
             send(options_event(player, opts));
             Ok(())
         }
+        Command::SetSoundVolume { volume } => {
+            player.set_sound_volume(volume as f32);
+            Ok(())
+        }
         Command::SetBoost { boost_db } => {
             player.set_boost_db(boost_db as f32);
             send(options_event(player, opts));
@@ -566,6 +570,7 @@ fn main() {
                 // The player may be left half-updated (locks, streams), so discard it
                 // and start fresh rather than trust it; announce the fresh state.
                 let volume = player.volume();
+                let sound_volume = player.sound_volume();
                 let boost = player.boost_db();
                 let old = std::mem::replace(&mut player, {
                     let (p, ev) = Player::new();
@@ -584,6 +589,7 @@ fn main() {
                     }
                 }));
                 player.set_volume(volume);
+                player.set_sound_volume(sound_volume);
                 player.set_boost_db(boost);
                 send(player.snapshot().into());
             }

@@ -2,7 +2,7 @@ import { ACCENT_FALLBACK, ACCENT_PRESETS } from '@shared/jFlapAccent'
 import { clampCrop, cropPixels, panCrop, zoomCrop, type Crop } from '@shared/jFlapCrop'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { flapClamp, flapGeometry, flapMoveTarget, flapPageKey, flapScrollLeft, flapSelect, flapSettle, flapShownPages, FLAP_BAR, FLAP_BORDER } from '@shared/flapGeometry'
-import { FLAP_MAX_PAGES, flapHinges } from '@shared/jFlap'
+import { FLAP_MAX_PAGES, flapFrameShown, flapHinges, flapScrollBehavior, flapStrip, flapTextCanScroll, flapVisiblePages, flapWheelDelta } from '@shared/jFlap'
 import { FLAP_TEXT_DEFAULT, FLAP_TEXT_SIZES, flapTextSizes, stepFlapTextSize } from '@shared/flapTextSize'
 import type { FlapPendingMove } from '@shared/flapGeometry'
 import type { FlapImagePick, FlapState, TextPage } from '@shared/jFlap'
@@ -184,10 +184,26 @@ function Spread({ state, scale, reduced, selected, onSelect }: { state: FlapStat
   // A move or a new selection scrolls its page into view (declared first so the newest-page scroll below wins on open).
   useEffect(() => {
     const el = scroller.current
-    if (el && visible > 3) el.scrollTo({ left: flapScrollLeft(selected, el.scrollLeft, el.clientWidth, scale), behavior: 'smooth' })
-  }, [selected, scale, visible])
+    if (el && flapStrip(visible)) el.scrollTo({ left: flapScrollLeft(selected, el.scrollLeft, el.clientWidth, scale), behavior: flapScrollBehavior(reduced) })
+  }, [selected, scale, visible, reduced])
   // The window shows three pages; bring the newest one into view when there are more.
-  useEffect(() => { scroller.current?.scrollTo({ left: Math.max(0, visible - 3) * 792 * scale, behavior: 'smooth' }) }, [visible, scale])
+  useEffect(() => { scroller.current?.scrollTo({ left: Math.max(0, visible - 3) * 792 * scale, behavior: flapScrollBehavior(reduced) }) }, [visible, scale, reduced])
+  // Vertical wheel scrolls the strip sideways, unless the pointer is over page text that can still scroll that way.
+  useEffect(() => {
+    const el = scroller.current
+    if (!el || !flapStrip(visible)) return
+    const wheel = (e: WheelEvent): void => {
+      if (e.defaultPrevented || (e.target as Element).closest('.jf-editor, textarea, input')) return
+      const text = (e.target as Element).closest('.jf-text')
+      if (text && flapTextCanScroll(text.scrollTop, text.clientHeight, text.scrollHeight, e.deltaY) && text.scrollHeight > text.clientHeight) return
+      const d = flapWheelDelta(e.deltaX, e.deltaY, e.deltaMode, el.scrollLeft, el.scrollWidth - el.clientWidth)
+      if (d === null) return
+      e.preventDefault()
+      el.scrollBy({ left: d, behavior: flapScrollBehavior(reduced) })
+    }
+    el.addEventListener('wheel', wheel, { passive: false })
+    return () => el.removeEventListener('wheel', wheel)
+  }, [visible, reduced])
   const hinges = flapHinges(motion.previous, motion.visible, reduced)
   const hinge = (index: number): { angle: number; delay: number } => index < 3 ? hinges[index] : { angle: index < motion.visible ? 0 : index % 2 ? -172 : 172, delay: 0 }
   const page = (index: number): React.ReactNode => {
@@ -204,7 +220,7 @@ function Spread({ state, scale, reduced, selected, onSelect }: { state: FlapStat
       {index < FLAP_MAX_PAGES - 1 && page(index + 1)}
     </div>
   }
-  const strip = visible > 3
+  const strip = flapStrip(visible)
   const choose = (e: React.SyntheticEvent): void => {
     const index = flapSelect(Number((e.target as Element).closest('.jf-face')?.getAttribute('data-index')), state.pages.length)
     if (index !== null) onSelect(index)
@@ -256,6 +272,8 @@ export default function JFlapView() {
   const stepText = (dir: 1 | -1): void => { const next = stepFlapTextSize(textStep, dir); setTextStep(next); window.retro.setFlapTextSize(next) }
   const t = flapTextSizes(textStep)
   const [pageSize, setPageSize] = useState(Math.max(1, flapGeometry(window.innerHeight).page))
+  const [innerWidth, setInnerWidth] = useState(window.innerWidth)
+  const framed = !!state && flapFrameShown(state.open, innerWidth, pageSize, flapVisiblePages(state.open, state.pages.length, state.reveal), FLAP_BORDER)
   const [reduced, setReduced] = useState(matchMedia('(prefers-reduced-motion: reduce)').matches)
   useEffect(() => {
     const media = matchMedia('(prefers-reduced-motion: reduce)')
@@ -267,11 +285,13 @@ export default function JFlapView() {
   useEffect(() => {
     const resize = (): void => { if (window.innerHeight > FLAP_BAR + 2 * FLAP_BORDER) setPageSize(flapGeometry(window.innerHeight).page) }
     window.addEventListener('resize', resize)
+    const width = (): void => setInnerWidth(window.innerWidth)
+    window.addEventListener('resize', width)
     const key = (e: KeyboardEvent): void => { if (e.key === 'Escape') window.retro.foldJFlap() }
     window.addEventListener('keydown', key)
-    return () => { window.removeEventListener('resize', resize); window.removeEventListener('keydown', key) }
+    return () => { window.removeEventListener('resize', resize); window.removeEventListener('resize', width); window.removeEventListener('keydown', key) }
   }, [])
-  return <div className="jf-stage" style={{ '--jf-accent': state?.accent ?? ACCENT_FALLBACK, '--jf-page': `${pageSize}px`, '--jf-border': `${FLAP_BORDER}px`, '--jf-body': `${t.body}px`, '--jf-body-only': `${t.bodyOnly}px`, '--jf-title': `${t.title}px`, '--jf-title-only': `${t.titleOnly}px`, '--jf-label': `${t.label}px`, '--jf-btn-font': `${t.button}px`, '--jf-btn-h': `${t.buttonHeight}px`, '--jf-btn-pad': `${t.buttonPad}px` } as CSSProperties}>
+  return <div className={`jf-stage${framed ? ' framed' : ''}`} style={{ '--jf-accent': state?.accent ?? ACCENT_FALLBACK, '--jf-page': `${pageSize}px`, '--jf-border': `${FLAP_BORDER}px`, '--jf-body': `${t.body}px`, '--jf-body-only': `${t.bodyOnly}px`, '--jf-title': `${t.title}px`, '--jf-title-only': `${t.titleOnly}px`, '--jf-label': `${t.label}px`, '--jf-btn-font': `${t.button}px`, '--jf-btn-h': `${t.buttonHeight}px`, '--jf-btn-pad': `${t.buttonPad}px` } as CSSProperties}>
     <style>{`@font-face { font-family: 'Montserrat'; src: url(${fontUrl}) format('truetype'); font-weight: 100 900; }`}</style>
     <div className="jf-bar"><div className="jf-titlebar" />{state?.open && <SizeButtons step={textStep} onStep={stepText} />}{state?.open && <MoveButtons state={state} selected={selected} busy={!!pending} onMove={move} />}{state?.open && <AccentPalette key={`${state.dir}:${state.revision}`} state={state} />}<button className="jf-chrome jf-close" aria-label="Close J-Flap" onClick={() => window.retro.closeWindow()} /></div>
     {state && <Spread key={state.dir} state={state} scale={pageSize / 794} reduced={reduced} selected={selected} onSelect={setSelected} />}
