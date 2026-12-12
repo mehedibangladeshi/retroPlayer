@@ -81,6 +81,13 @@ export default function AlbumView() {
   const lyricsTheme = useLyricsTheme(flap)
   const [themeOpen, setThemeOpen] = useState(false)
   const themeButton = useRef<HTMLButtonElement>(null)
+  const flapSound = useRef<number | undefined>(undefined)
+  const flapOpen = !!flap?.open
+  const firstFlap = useRef(true)
+  useEffect(() => { // main toggled the flap after a tab press (not Escape or a fold): play its sound once
+    if (firstFlap.current) { firstFlap.current = false; return }
+    if (flapSound.current !== undefined) { clearTimeout(flapSound.current); flapSound.current = undefined; playSound('flapTab') }
+  }, [flapOpen])
   const [mode, setMode] = useState<AlbumMode>('cover')
   useEffect(() => window.retro.onJFlapFocus(() => flapTab.current?.focus()), [])
   useEffect(() => {
@@ -136,7 +143,11 @@ export default function AlbumView() {
                 aria-expanded={t.id === 'jflap' ? !!flap?.open : undefined}
                 disabled={t.id === 'jflap' && !flap?.eligible}
                 title={t.id === 'jflap' && !flap?.eligible ? 'J-Flap is available for albums in the cassette rack' : undefined}
-                onClick={() => { playSound(t.sound); setMode(albumTab(mode, t.id)); if (t.id === 'jflap') window.retro.toggleJFlap() }}
+                onClick={() => {
+                  if (t.id === 'jflap') { flapSound.current = window.setTimeout(() => { flapSound.current = undefined }, 1000); window.retro.toggleJFlap() } // sound waits for main to report the flap opening or closing
+                  else if (mode !== t.id) playSound(t.sound) // re-pressing the selected tab does nothing
+                  setMode(albumTab(mode, t.id))
+                }}
               >{t.label}</button>
             })}
             {flap?.message && <p className="al-flap-message" role="status">{flap.message}</p>}

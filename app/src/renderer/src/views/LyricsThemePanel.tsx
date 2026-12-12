@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { DEFAULT_LYRICS_THEME, LYRICS_THEME_PRESETS, lyricsReadability, parseLyricsTheme, type LyricsTheme, type LyricsThemeSave } from '@shared/lyricsTheme'
+import { DEFAULT_LYRICS_THEME, activeLyricsDraft, type LyricsDraft, LYRICS_THEME_PRESETS, lyricsReadability, parseLyricsTheme, type LyricsTheme, type LyricsThemeSave } from '@shared/lyricsTheme'
 import type { FlapState } from '@shared/jFlap'
 import { latestSave } from '../latestSave'
 
 /** The saved theme plus an optimistic draft, so a pick shows at once and a failed save falls back to the stored value. */
 export function useLyricsTheme(flap: FlapState | null): { theme: LyricsTheme | undefined; error: string; choose: (theme: LyricsTheme | null) => void } {
-  const [draft, setDraft] = useState<{ theme: LyricsTheme | null }>()
+  const [stored, setDraft] = useState<LyricsDraft>()
+  const draft = activeLyricsDraft(stored, flap?.dir, flap?.revision)
   const [error, setError] = useState('')
   // The target album travels with each value, so a queued save never reads a stale closure.
   const [save] = useState(() => latestSave(async (save: LyricsThemeSave): Promise<void> => {
@@ -15,7 +16,7 @@ export function useLyricsTheme(flap: FlapState | null): { theme: LyricsTheme | u
   const choose = (theme: LyricsTheme | null): void => {
     const pair = theme && parseLyricsTheme(theme)
     if (pair === undefined || !flap?.dir) return
-    const choice = { theme: pair }
+    const choice = { dir: flap.dir, revision: flap.revision, theme: pair }
     setDraft(choice)
     void save({ dir: flap.dir, revision: flap.revision, theme: pair }).then(() => setDraft(current => current === choice ? undefined : current))
   }

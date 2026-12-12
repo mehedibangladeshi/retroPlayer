@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parseRack } from '../src/main/rack.ts'
 import { saveLyricsTheme } from '../src/main/lyricsTheme.ts'
-import { DEFAULT_LYRICS_THEME, LYRICS_THEME_PRESETS, lyricsReadability, lyricsThemeVars, parseLyricsTheme } from '../src/shared/lyricsTheme.ts'
-import { isReadable } from '../src/shared/flapTheme.ts'
+import { DEFAULT_LYRICS_THEME, LYRICS_THEME_PRESETS, activeLyricsDraft, lyricsErrorColour, lyricsReadability, lyricsThemeVars, parseLyricsTheme } from '../src/shared/lyricsTheme.ts'
+import { contrastRatio, isReadable } from '../src/shared/flapTheme.ts'
 import type { FlapState } from '../src/shared/jFlap.ts'
 
 const theme = { bg: '#0f1014', h: '#f1f1f4', sub: '#8c8f99', cur: '#ffffff', up: '#9a9da8', past: '#474a54' }
@@ -38,7 +38,7 @@ test('readability lists current, upcoming and past against the background', () =
 
 test('css variables are fixed names with validated hex values and a derived rule', () => {
   const vars = lyricsThemeVars(theme)
-  assert.deepEqual(Object.keys(vars), ['--ly-bg', '--ly-h', '--ly-sub', '--ly-cur', '--ly-up', '--ly-past', '--ly-rule'])
+  assert.deepEqual(Object.keys(vars), ['--ly-bg', '--ly-h', '--ly-sub', '--ly-cur', '--ly-up', '--ly-past', '--ly-rule', '--ly-error'])
   assert.equal(vars['--ly-bg'], theme.bg)
   assert.match(vars['--ly-rule'], /^#[0-9a-f]{6}$/)
   assert.equal(lyricsThemeVars(DEFAULT_LYRICS_THEME)['--ly-rule'], '#33353b')
@@ -75,4 +75,31 @@ test('the save is wired through IPC, preload and main with the album window as t
   assert.match(src('shared/api.ts'), /saveLyricsTheme\(save: LyricsThemeSave\): Promise<void>/)
   assert.match(src('preload/index.ts'), /saveLyricsTheme: \(save\) => ipcRenderer\.invoke\(IPC\.lyricsSaveTheme, save\)/)
   assert.match(src('main/index.ts'), /saveLyricsTheme\(rackFile, flap\.state\(\), isFrom\(album\.win, e\), arg\)/)
+})
+
+test('every preset keeps past lines at 3:1 (they are clickable), current and upcoming at AA, and the header readable', () => {
+  for (const { name, ...t } of LYRICS_THEME_PRESETS) {
+    const ratio = (text: string): number => contrastRatio({ bg: t.bg, text })
+    assert.ok(ratio(t.past) >= 3, name + ' past')
+    assert.ok(ratio(t.cur) >= 4.5 && ratio(t.up) >= 4.5 && ratio(t.h) >= 4.5 && ratio(t.sub) >= 4.5, name)
+    assert.ok(t.past !== t.up, name)
+  }
+})
+
+test('the error colour reaches AA on every preset background and the default', () => {
+  for (const bg of [...LYRICS_THEME_PRESETS.map(p => p.bg), DEFAULT_LYRICS_THEME.bg, '#808080', '#ffffff', '#000000']) {
+    const c = lyricsErrorColour(bg)
+    assert.match(c, /^#[0-9a-f]{6}$/)
+    if (bg !== '#808080') assert.ok(contrastRatio({ bg, text: c }) >= 4.5, bg)
+  }
+  assert.equal(lyricsThemeVars(theme)['--ly-error'], lyricsErrorColour(theme.bg))
+})
+
+test('an optimistic draft applies only to the album and revision it was made for', () => {
+  const draft = { dir: '/a', revision: 2, theme }
+  assert.equal(activeLyricsDraft(draft, '/a', 2), draft)
+  assert.equal(activeLyricsDraft(draft, '/b', 2), undefined)
+  assert.equal(activeLyricsDraft(draft, '/a', 3), undefined)
+  assert.equal(activeLyricsDraft(undefined, '/a', 2), undefined)
+  assert.equal(activeLyricsDraft({ ...draft, theme: null }, '/a', 2)?.theme, null)
 })

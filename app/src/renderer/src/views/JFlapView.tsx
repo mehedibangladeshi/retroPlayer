@@ -22,9 +22,11 @@ function DescriptionTheme({ cover, description, theme, onChange }: { cover?: Fla
   const preview = theme ?? DEFAULT_FLAP_THEME
   const ratio = contrastRatio(preview)
   const grade = contrastGrade(ratio)
+  const [tooLow, setTooLow] = useState(false)
   const matches = (pair: FlapTheme): boolean => theme?.bg === pair.bg && theme.text === pair.text
   const setColour = (field: keyof FlapTheme, value: string): void => {
     const pair = parseFlapTheme({ ...preview, [field]: value })
+    setTooLow(!pair)
     if (pair) onChange(pair)
   }
 
@@ -41,6 +43,7 @@ function DescriptionTheme({ cover, description, theme, onChange }: { cover?: Fla
       <span>Background / Text</span>
     </div>
     <p className="jf-theme-preview" aria-label="Description preview" style={themeStyle(preview)}>{description ?? 'Aa body text'}</p>
+    {tooLow && <p className="jf-theme-low" role="alert">Too low to read: not saved.</p>}
     <div className="jf-theme-readability">Readability <output className={isReadable(ratio) ? 'ok' : grade === 'Low' ? 'bad' : 'mid'} title={`Contrast ${ratio.toFixed(1)}:1`}>{ratio.toFixed(1)}:1 {grade}</output></div>
     <p className="jf-palette-note">Saved for this album. <button className="jf-auto jf-theme-reset" disabled={!theme} onClick={() => onChange(null)}>Reset to default</button></p>
   </section>

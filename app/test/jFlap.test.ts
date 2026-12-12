@@ -55,7 +55,7 @@ test('empty page fits three stable squares to the album display with a flush hin
   const one = flapBounds(album, area)
   assert.ok(one)
   assert.equal(one.x, 947)
-  assert.equal(one.y + 34, 64) // glass top: album y + fixed bar + 9.5 design px
+  assert.equal(one.y + 34, 20 + 34 + 70) // glass top: album y + fixed bar + (FRAME_TOP - bar) = 70 design px at scale 1
   assert.equal(one.width, 794 + 6)
   assert.equal(one.height, 794 + 26 + 6) // page + bar + two 3px borders
   const small = flapBounds(album, { ...area, width: 1600 })!

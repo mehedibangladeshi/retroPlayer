@@ -17,12 +17,16 @@ export const FLAP_THEME_PAIRS: readonly (FlapTheme & { name: string })[] = [
 const hexColour = (value: unknown): string | undefined =>
   typeof value === 'string' && value.length === 7 ? accentColour(value) : undefined
 
+/** Below this ratio the description is effectively invisible; such pairs are refused (the badge still grades the rest). */
+export const MIN_THEME_CONTRAST = 2
+export const isStorable = (pair: FlapTheme): boolean => contrastRatio(pair) >= MIN_THEME_CONTRAST
+
 export function parseFlapTheme(value: unknown): FlapTheme | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
   const pair = value as Record<string, unknown>
   const bg = hexColour(pair.bg)
   const text = hexColour(pair.text)
-  return bg && text ? { bg, text } : undefined
+  return bg && text && isStorable({ bg, text }) ? { bg, text } : undefined
 }
 
 export function contrastRatio({ bg, text }: FlapTheme): number {

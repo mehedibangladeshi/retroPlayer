@@ -60,3 +60,13 @@ test('saving and resetting a description theme affects only the open, authorised
   assert.throws(() => saveFlapTheme(rack, state, true, { ...request, theme: { ...theme, bg: 'black' } }))
   assert.throws(() => saveFlapTheme(rack, state, true, { ...request, theme: undefined }))
 })
+
+test('pairs below 2:1 are never stored or loaded, presets and cover themes are unaffected', () => {
+  assert.equal(parseFlapTheme({ bg: '#336699', text: '#336699' }), undefined)
+  assert.equal(parseFlapTheme({ bg: '#ffffff', text: '#eeeeee' }), undefined)
+  assert.deepEqual(parseFlapTheme({ bg: '#000000', text: '#777777' }), { bg: '#000000', text: '#777777' })
+  for (const pair of FLAP_THEME_PAIRS) assert.ok(parseFlapTheme({ bg: pair.bg, text: pair.text }))
+  assert.equal(parseRack({ entries: [{ ...entry, custom: { flapTheme: { bg: '#123456', text: '#123456' } } }] }).entries[0].custom, undefined)
+  const rack = parseRack({ entries: [{ ...entry }] })
+  assert.throws(() => saveFlapTheme(rack, state, true, { dir: state.dir, revision: state.revision, theme: { bg: '#123456', text: '#123456' } }), /too low/i)
+})

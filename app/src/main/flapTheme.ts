@@ -8,7 +8,7 @@ export function saveFlapTheme(file: RackFile, state: FlapState, authorized: bool
   const entry = file.entries.find(e => e.dir === state.dir)
   if (!entry || arg.dir !== state.dir || arg.revision !== state.revision) throw Error('Album changed; reopen the palette')
   const theme = parseFlapTheme(arg.theme)
-  if (arg.theme !== null && !theme) throw Error('Choose background and text colours in #rrggbb format')
+  if (arg.theme !== null && !theme) throw Error('Choose background and text colours in #rrggbb format that are not too low to read')
   const custom = { ...entry.custom }
   if (theme) custom.flapTheme = theme
   else delete custom.flapTheme

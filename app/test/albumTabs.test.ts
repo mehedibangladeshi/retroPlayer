@@ -39,15 +39,22 @@ test('tabs do not overlap each other', () => {
   for (let i = 0; i < 2; i++) assert.ok(tabRect(i, true).x + tabRect(i, true).w < tabRect(i + 1, true).x)
 })
 
-test('tab labels are 13.5 px on screen at any scale, bold, and fit their plates at the default window scale', () => {
-  const size = parseFloat(decl('.al-tab', 'font-size').match(/calc\(([\d.]+)px \/ var\(--s/)![1])
-  assert.ok(size >= 13, `font ${size} px on screen`)
+test('tab labels are 13.5 px on screen when they fit, bold, and never overflow their plates down to the minimum window', () => {
+  const m = decl('.al-tab', 'font-size').match(/^min\(calc\(([\d.]+)px \/ var\(--s[^)]*\)\), ([\d.]+)px\)$/)
+  assert.ok(m, 'font-size is min(screen size / scale, design cap)')
+  const [screen, cap] = [parseFloat(m[1]), parseFloat(m[2])]
+  assert.ok(screen >= 13)
+  assert.ok(cap <= tabRect(0, false).h * 0.85, 'label fits the plate height')
   assert.ok(parseInt(decl('.al-tab', 'font-weight'), 10) >= 600)
   assert.ok(parseInt(decl('.al-tab[aria-pressed=true]', 'font-weight'), 10) >= 700)
   const spacing = parseFloat(decl('.al-tab', 'letter-spacing')) // em
-  const DEFAULT_SCALE = 0.38 // measured: the first-open album window is ~355 px wide
-  // Conservative Montserrat 700 mixed-case estimate: 0.64 em per glyph plus tracking, 12 px padding.
-  for (const t of ALBUM.TABS) assert.ok(t.label.length * (0.64 + spacing) * size + 12 <= t.w * DEFAULT_SCALE, `${t.label} fits ${t.w * DEFAULT_SCALE}`)
+  const MIN_SCALE = (200 - 34) * (937 / 935) / 937 // supported minimum window height 200 minus the bar
+  for (const scale of [0.38, MIN_SCALE]) {
+    const size = Math.min(screen / scale, cap) // design px
+    // Conservative Montserrat 700 mixed-case estimate: 0.68 em per glyph plus tracking, 12 design px padding.
+    for (const t of ALBUM.TABS) assert.ok(t.label.length * (0.68 + spacing) * size + 12 <= t.w, `${t.label} at scale ${scale}: ${t.label.length * (0.68 + spacing) * size + 12} vs ${t.w}`)
+    if (scale === 0.38) assert.ok(Math.abs(size - screen / scale) < 1e-9, 'full 13.5 px at the default size')
+  }
 })
 
 test('tab text meets AA when idle and stays legible (>= 3:1) but dimmer when disabled', () => {
@@ -75,6 +82,7 @@ test('tab sounds: Cassette Box -> boxTab, J-Flap -> flapTab, Lyric -> lyricTab',
 
 test('AlbumView plays the tab sound only from the click of an enabled tab', () => {
   const view = readFileSync(new URL('../src/renderer/src/views/AlbumView.tsx', import.meta.url), 'utf8')
-  assert.match(view, /playSound\(t\.sound\)/)
+  assert.match(view, /mode !== t\.id\) playSound\(t\.sound\)/)
+  assert.match(view, /playSound\('flapTab'\)/)
   assert.match(view, /disabled=\{t\.id === 'jflap' && !flap\?\.eligible\}/)
 })

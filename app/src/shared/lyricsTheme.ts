@@ -11,13 +11,14 @@ const ROLES = ['bg', 'h', 'sub', 'cur', 'up', 'past'] as const
 /** Automatic: the colours the page had before it could be themed. */
 export const DEFAULT_LYRICS_THEME: Readonly<LyricsTheme> = { bg: '#212329', h: '#e8e8ec', sub: '#8c8f99', cur: '#e8e8ec', up: '#8a8d98', past: '#51545e' }
 
+/** Presets keep past lines at 3:1 or more: they are still clickable seek targets. Automatic (the default) stays dimmer, as before. */
 export const LYRICS_THEME_PRESETS: readonly (LyricsTheme & { name: string })[] = [
-  { name: 'Slate', ...DEFAULT_LYRICS_THEME },
-  { name: 'Midnight', bg: '#0f1014', h: '#f1f1f4', sub: '#8c8f99', cur: '#ffffff', up: '#9a9da8', past: '#474a54' },
-  { name: 'Paper', bg: '#f3ecdc', h: '#2b2118', sub: '#6b5d4c', cur: '#14100b', up: '#5d5040', past: '#b7a98f' },
-  { name: 'Terminal', bg: '#0d1610', h: '#b8f0b4', sub: '#6fa66b', cur: '#8fcf8a', up: '#5b8a58', past: '#2f4a2e' },
-  { name: 'Amber', bg: '#2a1d0e', h: '#f6d9a0', sub: '#b08a4c', cur: '#e3b04b', up: '#b59463', past: '#6a5434' },
-  { name: 'Cloud', bg: '#e7edf3', h: '#1d2430', sub: '#5b6677', cur: '#0e1520', up: '#4c586a', past: '#a5b0bf' }
+  { name: 'Slate', ...DEFAULT_LYRICS_THEME, past: '#6d707b' },
+  { name: 'Midnight', bg: '#0f1014', h: '#f1f1f4', sub: '#8c8f99', cur: '#ffffff', up: '#9a9da8', past: '#656873' },
+  { name: 'Paper', bg: '#f3ecdc', h: '#2b2118', sub: '#6b5d4c', cur: '#14100b', up: '#5d5040', past: '#8c806a' },
+  { name: 'Terminal', bg: '#0d1610', h: '#b8f0b4', sub: '#6fa66b', cur: '#8fcf8a', up: '#5b8a58', past: '#4f7a4d' },
+  { name: 'Amber', bg: '#2a1d0e', h: '#f6d9a0', sub: '#b08a4c', cur: '#e3b04b', up: '#b59463', past: '#8a6f43' },
+  { name: 'Cloud', bg: '#e7edf3', h: '#1d2430', sub: '#5b6677', cur: '#0e1520', up: '#4c586a', past: '#78859a' }
 ]
 
 /** Strict: every role a #rrggbb string, anything else is ignored whole. */
@@ -46,8 +47,19 @@ const mix = (a: string, b: string, t: number): string => {
   return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('')
 }
 
+/** Optimistic pick shown while its save is pending; it belongs to one album revision only. */
+export interface LyricsDraft { dir: string; revision: number; theme: LyricsTheme | null }
+export const activeLyricsDraft = (draft: LyricsDraft | undefined, dir: string | null | undefined, revision: number | undefined): LyricsDraft | undefined =>
+  draft && draft.dir === dir && draft.revision === revision ? draft : undefined
+
+/** Light salmon or dark red, whichever reads better on the page background. */
+export function lyricsErrorColour(bg: string): string {
+  const [light, dark] = ['#ffb1a8', '#8f1d12']
+  return contrastRatio({ bg, text: light }) >= contrastRatio({ bg, text: dark }) ? light : dark
+}
+
 /** Fixed variable names with validated hex values: the only way a theme reaches the DOM. */
 export function lyricsThemeVars(t: LyricsTheme | undefined): Record<string, string> {
   if (!t) return {}
-  return { '--ly-bg': t.bg, '--ly-h': t.h, '--ly-sub': t.sub, '--ly-cur': t.cur, '--ly-up': t.up, '--ly-past': t.past, '--ly-rule': mix(t.bg, t.h, 0.09) }
+  return { '--ly-bg': t.bg, '--ly-h': t.h, '--ly-sub': t.sub, '--ly-cur': t.cur, '--ly-up': t.up, '--ly-past': t.past, '--ly-rule': mix(t.bg, t.h, 0.09), '--ly-error': lyricsErrorColour(t.bg) }
 }
