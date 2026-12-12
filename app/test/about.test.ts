@@ -24,7 +24,8 @@ for (const view of ['About', 'Donate']) {
     assert.deepEqual(css.match(/[^{}]+\{[^{}]*-webkit-app-region[^{}]*\}/g)?.map((rule) => rule.trim()), [
       `.${strip} { -webkit-app-region: drag; }`,
     ])
-    assert.match(source, new RegExp(`<div className="${strip}"[^>]*/>\\s*<button[^>]*aria-label=\\{shaded`))
+    assert.match(source, new RegExp(`<div className="${strip}"[^>]*/>\\s*<button[^>]*aria-label="Close`))
+    assert.doesNotMatch(source, /toggleShade/) // dialogs do not shade
     assert.doesNotMatch(source, /WebkitAppRegion|onDoubleClick/)
   })
 }

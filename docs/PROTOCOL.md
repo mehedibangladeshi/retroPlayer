@@ -89,7 +89,7 @@ Decodes a short UI sound (a key click) into memory under `name`, replacing any s
 Fields: `name` (string), `path` (string, absolute path to the audio file).
 
 ```json
-{"v":1,"type":"loadSound","name":"stop","path":"/opt/app/resources/sounds/stop_button.mp3"}
+{"v":1,"type":"loadSound","name":"stop","path":"/opt/app/resources/sounds/stop_sound.mp3"}
 ```
 
 ### playSound

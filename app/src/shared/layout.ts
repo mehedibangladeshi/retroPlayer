@@ -1,6 +1,7 @@
 // Generated from assets/ui/source by task 2.3. All values are CSS px, origin = top-left of the window content area.
 // PNGs under assets/ui/png are ASSET_SCALE (2x) of their rect. To regenerate, follow "How png/ was derived" in assets/ui/MANIFEST.md.
 // No image imports here: this file is shared with the Electron main process; the renderer resolves the files itself.
+import { CHROME_BTN_PX, chromePair } from '@shared/chrome'
 export interface Rect { x: number; y: number; w: number; h: number }
 export interface Circle { cx: number; cy: number; r: number }
 
@@ -42,8 +43,8 @@ export const BUTTONS: Record<ButtonId, Rect> = {
 export const BUTTON_SHADOW_PAD = { right: 5, bottom: 7 }
 
 export const CHROME: { minimize: Rect; close: Rect } = {
-  minimize: { x: 719, y: 7, w: 19, h: 19 },
-  close: { x: 741, y: 7, w: 19, h: 19 },
+  minimize: { x: 719, y: 7, w: CHROME_BTN_PX, h: CHROME_BTN_PX },
+  close: { x: 741, y: 7, w: CHROME_BTN_PX, h: CHROME_BTN_PX },
 }
 
 /** A window title drawn by code in Liberation Sans (TitleText): left edge and cap top (design px, flat letters), cap
@@ -98,8 +99,8 @@ export const RACK = {
     { id: 'top', file: 'rack/rack-top.png', rect: { x: 0, y: 0, w: 1623, h: 936 } },
   ],
   // Connected components of the top layer (2x 3081,22 59x59 and 3148,22 59x59).
-  MINIMIZE: { x: 1540.5, y: 11, w: 29.5, h: 29.5 },
-  CLOSE: { x: 1574, y: 11, w: 29.5, h: 29.5 },
+  MINIMIZE: chromePair({ x: 1540.5, y: 11, w: 29.5, h: 29.5 }, { x: 1574, y: 11, w: 29.5, h: 29.5 }).minimize,
+  CLOSE: chromePair({ x: 1540.5, y: 11, w: 29.5, h: 29.5 }, { x: 1574, y: 11, w: 29.5, h: 29.5 }).close,
   /** Nine-slice borders (design px) for free resizing: they hold the title and top scratch (2x x<=679, y<=118), buttons,
    *  lamps, grip and the panel's rounded corners (panel 2x 35,130 3172x1690); only plain frame and panel stretch. */
   SLICE: { top: 90, right: 100, bottom: 60, left: 360 },
@@ -129,8 +130,8 @@ export const PLAYLIST = {
   // Preview "Side A and B Included" left x 127, baseline 1840; grey sampled from the glyphs.
   FOOTER: { x: 47.5, y: 916, fontSize: 10, color: '#5d5f66' },
   // Connected-component bboxes in playlist-top.png: minimize 2x 1724,40 60x60; close 1791,40 60x60.
-  MINIMIZE: { x: 862, y: 14.5, w: 30, h: 30 },
-  CLOSE: { x: 895.5, y: 14.5, w: 30, h: 30 },
+  MINIMIZE: chromePair({ x: 862, y: 14.5, w: 30, h: 30 }, { x: 895.5, y: 14.5, w: 30, h: 30 }).minimize,
+  CLOSE: chromePair({ x: 862, y: 14.5, w: 30, h: 30 }, { x: 895.5, y: 14.5, w: 30, h: 30 }).close,
   /** Nine-slice borders (design px) for free resizing: they hold "Track List" and its dashes (x<=228), the buttons,
    *  footer, lamps and grip, and every edge of TEXT_AREA, COVER and the paper, so those grow exactly with the window. */
   SLICE: { top: 100, right: 100, bottom: 75, left: 240 },
@@ -156,8 +157,8 @@ export const POWER = {
     { id: 'top', file: 'power/power-top.png', rect: { x: 0, y: 0, w: 451, h: 934 } },
   ],
   // Columns of the top layer (2x 750..809 and 816..876, rows 24..83).
-  MINIMIZE: { x: 375, y: 12, w: 30, h: 30 },
-  CLOSE: { x: 408, y: 12, w: 30.5, h: 30 },
+  MINIMIZE: chromePair({ x: 375, y: 12, w: 30, h: 30 }, { x: 408, y: 12, w: 30.5, h: 30 }).minimize,
+  CLOSE: chromePair({ x: 375, y: 12, w: 30, h: 30 }, { x: 408, y: 12, w: 30.5, h: 30 }).close,
   // Controls, design px, measured from the layers (see assets/ui/MANIFEST.md, "Power deck").
   /** The inner disc of the volume knob (rim included) that rotates; the baked pointer sits at 3 o'clock (volume 0.8333). */
   KNOB: { cx: 229, cy: 206.75, r: 104 },

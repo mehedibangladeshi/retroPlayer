@@ -1,7 +1,8 @@
-import type { FlapAccentSave, FlapEntry, FlapState, FlapTextSave, FlapImageScope, FlapImageSave, FlapImagePick, FlapImageChoice, FlapImageDecode } from './jFlap'
+import type { FlapAccentSave, FlapThemeSave, FlapEntry, FlapState, FlapTextSave, FlapImageScope, FlapImageSave, FlapImagePick, FlapImageChoice, FlapImageDecode } from './jFlap'
 import type { Album, Command, EngineEvent } from './protocol'
 import type { AlbumCustom, AlbumEditCustom, RackState } from './rack'
 import type { CassetteDesign } from './cassettes'
+import type { SoundSettings } from './soundSettings'
 export type VisualizerMode = 'bars' | 'wave'
 export const parseVisualizerMode = (v: unknown): VisualizerMode | undefined => (v === 'bars' || v === 'wave' ? v : undefined)
 // Shared by main and the renderer's edit-section navigation.
@@ -37,6 +38,7 @@ export interface RetroApi {
   pickLyricsFile(): Promise<string | null>
   saveLyrics(text: string): Promise<void>
   saveJFlapAccent(save: FlapAccentSave): Promise<void>
+  saveJFlapTheme(save: FlapThemeSave): Promise<void>
   editJFlapImage(scope: FlapImageScope): Promise<FlapImagePick | null>
   pickJFlapImage(scope: FlapImageScope): Promise<FlapImageChoice | null>
   decodeJFlapImage(reply: FlapImageDecode): Promise<FlapImagePick>
@@ -93,5 +95,9 @@ export interface RetroApi {
   getFlapTextSize(): Promise<number>
   setFlapTextSize(step: number): void
   moveJFlapPage(args: { dir: string; revision: number; index: number; delta: -1 | 1 }): Promise<void>
+  getSoundSettings(): Promise<SoundSettings>
+  setSoundSettings(s: SoundSettings): void              // main validates (volume clamped to 0..1) and ignores invalid input
+  onSoundSettings(cb: (s: SoundSettings) => void): () => void // pushed to every window when the settings change
+  openDonate(): void                                    // About window: opens or focuses the Donate window
 }
-export const IPC = { openRequest: 'dialog:openRequest', mixtapeList: 'mixtape:list', mixtapeAddTrack: 'mixtape:addTrack', jFlapSaveAccent: 'jflap:saveAccent', jFlapEditImage: 'jflap:editImage', jFlapPickImage: 'jflap:pickImage', jFlapDecodeImage: 'jflap:decodeImage', jFlapSaveImage: 'jflap:saveImage', jFlapReveal: 'jflap:reveal', jFlapMotion: 'jflap:motion', jFlapSaveText: 'jflap:saveText', jFlapGet: 'jflap:get', jFlapChanged: 'jflap:changed', jFlapToggle: 'jflap:toggle', jFlapFold: 'jflap:fold', jFlapEntry: 'jflap:entry', jFlapFocus: 'jflap:focus', command: 'engine:command', event: 'engine:event', openDialog: 'dialog:open', openFolderDialog: 'dialog:openFolder', minimize: 'window:minimize', close: 'window:close', showPlaylist: 'window:showPlaylist', toggleShade: 'window:toggleShade', shaded: 'window:shaded', windowLocked: 'window:locked', getLocked: 'window:getLocked', quit: 'app:quit', rackGet: 'rack:get', rackChanged: 'rack:changed', rackPlay: 'rack:play', rackAdd: 'rack:add', rackNotice: 'rack:notice', rackReorder: 'rack:reorder', rackMenu: 'rack:menu', rackTracks: 'rack:tracks', getVisualizerMode: 'ui:getVisualizerMode', setVisualizerMode: 'ui:setVisualizerMode', doubleClickMs: 'os:doubleClickMs', openAlbumEdit: 'edit:open', getAlbumEdit: 'edit:get', albumEditChanged: 'edit:changed', pickAlbumCover: 'edit:pickCover', saveAlbumEdit: 'edit:save', closeAlbumEdit: 'edit:close', albumEditCover: 'edit:cover', setAlbumCover: 'album:setCover', editPlayingAlbum: 'album:editPlaying', canEditPlayingAlbum: 'album:canEditPlaying', getFlapTextSize: 'jflap:getTextSize', setFlapTextSize: 'jflap:setTextSize', getLyricsSize: 'lyrics:getSize', setLyricsSize: 'lyrics:setSize', moveJFlapPage: 'jflap:movePage' } as const
+export const IPC = { openRequest: 'dialog:openRequest', mixtapeList: 'mixtape:list', mixtapeAddTrack: 'mixtape:addTrack', jFlapSaveAccent: 'jflap:saveAccent', jFlapSaveTheme: 'jflap:saveTheme', jFlapEditImage: 'jflap:editImage', jFlapPickImage: 'jflap:pickImage', jFlapDecodeImage: 'jflap:decodeImage', jFlapSaveImage: 'jflap:saveImage', jFlapReveal: 'jflap:reveal', jFlapMotion: 'jflap:motion', jFlapSaveText: 'jflap:saveText', jFlapGet: 'jflap:get', jFlapChanged: 'jflap:changed', jFlapToggle: 'jflap:toggle', jFlapFold: 'jflap:fold', jFlapEntry: 'jflap:entry', jFlapFocus: 'jflap:focus', command: 'engine:command', event: 'engine:event', openDialog: 'dialog:open', openFolderDialog: 'dialog:openFolder', minimize: 'window:minimize', close: 'window:close', showPlaylist: 'window:showPlaylist', toggleShade: 'window:toggleShade', shaded: 'window:shaded', windowLocked: 'window:locked', getLocked: 'window:getLocked', quit: 'app:quit', rackGet: 'rack:get', rackChanged: 'rack:changed', rackPlay: 'rack:play', rackAdd: 'rack:add', rackNotice: 'rack:notice', rackReorder: 'rack:reorder', rackMenu: 'rack:menu', rackTracks: 'rack:tracks', getVisualizerMode: 'ui:getVisualizerMode', setVisualizerMode: 'ui:setVisualizerMode', doubleClickMs: 'os:doubleClickMs', openAlbumEdit: 'edit:open', getAlbumEdit: 'edit:get', albumEditChanged: 'edit:changed', pickAlbumCover: 'edit:pickCover', saveAlbumEdit: 'edit:save', closeAlbumEdit: 'edit:close', albumEditCover: 'edit:cover', setAlbumCover: 'album:setCover', editPlayingAlbum: 'album:editPlaying', canEditPlayingAlbum: 'album:canEditPlaying', getFlapTextSize: 'jflap:getTextSize', setFlapTextSize: 'jflap:setTextSize', getLyricsSize: 'lyrics:getSize', setLyricsSize: 'lyrics:setSize', moveJFlapPage: 'jflap:movePage', getSound: 'sound:get', setSound: 'sound:set', soundChanged: 'sound:changed', openDonate: 'info:openDonate' } as const

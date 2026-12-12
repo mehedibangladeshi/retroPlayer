@@ -18,6 +18,8 @@ import { previewPlacement } from './rackPreview'
 import { mountedIndices, scrollLeftForIndex, visibleRange } from './rackWindow'
 import { textMetrics } from './playlistText'
 import TrackRows from './TrackRows'
+import { playSound } from '../engine/commands'
+import { hoverGate } from './soundThrottle'
 import type { Album } from '@shared/protocol'
 import fontUrl from '@assets/playlist/fonts/Montserrat-VariableFont_wght.ttf?url'
 import './RackView.css'
@@ -174,6 +176,7 @@ export default function RackView() {
     window.addEventListener('blur', closePreview)
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('blur', closePreview); if (pending.current) clearTimeout(pending.current) }
   }, [])
+  const hoverOk = useRef(hoverGate(120)).current
   const playSpine = (dir: string): void => { closePreview(); window.retro.rackPlay(dir) }
   const togglePreview = (dir: string): void => {
     if (pending.current) clearTimeout(pending.current)
@@ -183,7 +186,7 @@ export default function RackView() {
   }
   const onSpineClick = (e: React.MouseEvent, dir: string): void => {
     const act = spineClick(e.detail, dragRef.current)
-    if (act === 'play') playSpine(dir)
+    if (act === 'play') { playSound('spineDouble'); playSpine(dir) }
     else if (act === 'preview') {
       if (previewDir === dir) { closePreview(); return }
       if (pending.current) clearTimeout(pending.current)
@@ -332,6 +335,7 @@ export default function RackView() {
               onDragStart={canReorder ? (e) => { dragRef.current = true; setDragging(s.dir); closePreview(); e.dataTransfer.setData(SPINE_MIME, s.dir); e.dataTransfer.effectAllowed = 'move'; setSpineDragImage(e) } : undefined}
               style={{ width: spineW, ['--sw' as string]: `${spineW}px`, color: s.ink, background: s.image ? `${s.bg} url(${s.image}) center / cover no-repeat` : s.bg }}
               onDragEnd={endDrag}
+              onPointerEnter={(e) => { if (hoverOk(e.timeStamp, dragRef.current || e.buttons !== 0)) playSound('spineHover') }}
               onClick={(e) => onSpineClick(e, s.dir)}
               onKeyDown={(e) => onSpineKey(e, s.dir)}
               onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); closePreview(); window.retro.rackMenu(s.dir) }}

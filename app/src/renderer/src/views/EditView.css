@@ -5,7 +5,7 @@ body { background: transparent; overflow: hidden; }
 .ed::after { content: ''; position: absolute; inset: 8px; border: 1px solid #c9c9c2; pointer-events: none; }
 .ed-titlebar { position: absolute; left: 0; top: 0; right: 40px; height: 32px; -webkit-app-region: drag; }
 .ed-title { position: absolute; left: 20px; top: 16px; font-size: 21px; font-weight: 700; pointer-events: none; }
-.ed-close { position: absolute; right: 12px; top: 8px; z-index: 1; width: 22px; height: 22px; padding: 0; border: 0; background: transparent; color: #1b2a33; font-size: 18px; line-height: 20px; cursor: pointer; }
+.ed-close { position: absolute; right: 12px; top: 8px; z-index: 1; width: 19px; height: 19px; padding: 0; border: 0; background: transparent; color: #1b2a33; font-size: 18px; line-height: 20px; cursor: pointer; }
 .ed-close:hover { background: #c9c9c2; }
 .ed-body { position: absolute; left: 9px; right: 9px; top: 54px; bottom: 66px; display: grid; grid-template-columns: 154px minmax(0, 1fr) 200px; min-height: 0; }
 .ed-sidebar { padding: 10px 6px; display: flex; flex-direction: column; gap: 2px; background: #d2d2cb; border-right: 1px solid #c9c9c2; }

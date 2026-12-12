@@ -22,3 +22,6 @@ Non-goals: shortcut rebinding, other Settings sections (documented as proposal o
 - Scout a38e1e7653d226a79 done (report in session).
 - Baseline git status --porcelain: only `?? docs/plans/2026-12-12-feedback-batch-2.md`
 - Status Executing (wave 1). Launched: 1.1 codex sol (bm1xy9s53), 1.4 codex sol (bhirlmrxt), 1.2 claude sonnet (ad282466140350475), 1.3 claude sonnet (ace0b1f6030209de0), 1.5 claude sonnet (a00ae7e1d7cc8b7eb)
+- Wave 1 verified (verifier clean; codex reviewer: 1.3 blocker + minors fixed, 1.2 minor fixed). Committed a60ff4f on dev (mockups not yet committed).
+- Mockup fix 1.5b launched (a083bc8f6550c8f45) per user request "use impeccable, fix the pages".
+- Wave 2 launched: 2.1 ab5a8e34f0402fd03, 2.3 a9480f130b229a933, 2.4 ad3c65f95d54b2d57 (all claude sonnet). 2.2 (codex) waits for 2.1.

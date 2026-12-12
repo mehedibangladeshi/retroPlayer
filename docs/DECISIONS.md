@@ -1017,3 +1017,11 @@ Why: the e2e check `first launch: the designed default layout` failed intermitte
 
 The Rust output applies music boost, limiting and knob gain before mixing key sounds. The additive v1 `setSoundVolume` command controls linear gain for key sounds, including active loops. It defaults to full level and uses zero to mute. The meter tap reads the final mix. Music can be turned down or muted while button feedback stays at the chosen level.
 
+
+## 2026-12-12: About, Donate and Settings are dialogs, key-sound settings live in main
+
+About, Donate and Settings follow the Album Edit dialog pattern (not satellites), so they never dock or shade and need no change to the docking rules. Key-sound settings (`sound: {enabled, volume}`) are validated by `parseSoundSettings`, saved in `settings.json`, kept by the `Sidecar` and re-sent to the engine as `setSoundVolume` (0 when disabled) after every start, and pushed to all windows as `sound:changed`.
+
+## 2026-12-12 — Per-album J-Flap description colours
+
+The J-Flap palette includes the B1 description theme pairs, two custom colour inputs, a live preview and a WCAG contrast grade. Main validates and saves the pair as `custom.flapTheme` on the album's rack entry. Automatic from cover samples the current cover and saves the resulting pair without changing the accent. Reset removes the pair and restores the original description appearance. Only description paragraphs receive the two theme CSS variables.

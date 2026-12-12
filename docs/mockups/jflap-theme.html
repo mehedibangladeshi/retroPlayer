@@ -1,0 +1,51 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Mockups B: J-Flap description theme</title><link rel="stylesheet" href="mock.css"></head><body>
+<nav><a href="index.html">Index</a><a href="album.html">A: Album window</a><a href="jflap-theme.html" aria-current="page">B: J-Flap theme</a><a href="lyrics-theme.html">C: Lyrics theme</a></nav>
+<h1>B. J-Flap description theme</h1>
+<p class="lede">Sets the background and text colour of the description text area only. Independent of the Album, Lyrics and other windows, saved per album like the accent. The picker opens from the same palette button as the accent picker. All three are live: click around. Contrast is WCAG 2.x (AA = 4.5:1 for body text).</p>
+<div id="out"></div>
+<script src="mock.js"></script>
+<script>
+const DESC = 'Recorded over one rainy week in a borrowed garage, <b>Neon Tape</b> mixes drum machines with a battered four-track. Side A is the driving half; side B slows down and lets the hiss in.<br><br>Mastered from the original cassette, so expect a little warmth and a little wow and flutter.'
+const BG = ['#212329', '#2f3138', '#14151a', '#f3ecdc', '#e7edf3', '#3b2f2a']
+const FG = ['#e0e1e6', '#ffffff', '#f3ecdc', '#1d1e22', '#2b2118', '#8fcf8a']
+const PAIRS = [['Slate', '#212329', '#e0e1e6'], ['Midnight', '#0f1014', '#c9cad1'], ['Paper', '#f3ecdc', '#2b2118'], ['Terminal', '#101a14', '#8fcf8a'], ['Amber', '#2a1d0e', '#e3b04b'], ['Cloud', '#e7edf3', '#1d2430']]
+const flap = id => `<div class="flap" id="${id}"><h4>Neon Tape</h4><div class="desc">${DESC}</div><div class="meta"><span>Side A / B</span><span class="rd"></span></div></div>`
+const paint = (id, bg, fg) => { const f = document.querySelector('#' + id); f.querySelector('.desc').style.cssText = `--dbg:${bg};--dfg:${fg}`; f.querySelector('.rd').innerHTML = 'Readability ' + badge(fg, bg) }
+const hook = (root, fn) => root.addEventListener('click', e => { const b = e.target.closest('[data-c],[data-pair],[data-act]'); if (b) fn(b) })
+let o = ''
+// B1 ---- ready-made pairs
+o += `<h2><span class="tag">B1</span>Theme pairs <small>fewest decisions</small></h2><p class="note">Pick a ready-made background and text pair. Every pair is pre-checked for AA, so the user cannot make it unreadable. Custom pairs open a two-colour editor.</p><div class="stack">${flap('f1')}
+<div class="pal" id="p1"><h5>Description theme</h5><div class="themes">${PAIRS.map(([n, b, f], i) => `<button class="theme" data-pair="${i}" aria-pressed="${i === 0}" style="background:${b};color:${f}">${n}<small>Aa body text</small></button>`).join('')}</div>
+<button class="auto" data-act="auto" aria-pressed="false">Automatic from cover</button>
+<h5>Custom</h5><div class="custom"><input type="color" id="c1b" value="#212329" aria-label="Background"><input type="color" id="c1f" value="#e0e1e6" aria-label="Text"><span>Background / Text</span></div>
+<p class="foot">Saved for this album. Reset returns to Slate.</p></div></div>`
+// B2 ---- two swatch rows + custom
+o += `<h2><span class="tag">B2</span>Separate background and text <small>most control, mirrors the accent picker</small></h2><p class="note">Two swatch rows plus custom inputs, in the same layout as the accent palette. A readability meter shows the ratio and offers a one-click fix when it drops under AA.</p><div class="stack">${flap('f2')}
+<div class="pal" id="p2"><h5>Background</h5>${swatchRow('bg', BG, BG[0])}<h5>Text</h5>${swatchRow('fg', FG, FG[0])}
+<button class="auto" data-act="auto" aria-pressed="false">Automatic from cover</button>
+<h5>Custom</h5><div class="custom"><input type="color" id="c2b" value="#212329" aria-label="Custom background"><input type="color" id="c2f" value="#e0e1e6" aria-label="Custom text"></div>
+<h5>Readability <span id="r2"></span></h5><div class="meter"><i id="m2"></i></div><div class="ticks"><span style="left:25%">3</span><span style="left:37.5%">4.5 AA</span><span style="left:58%">7 AAA</span></div><button class="auto" data-act="fix" id="fix2" style="display:none">Make text readable</button><p class="foot">Saved for this album.</p></div></div>`
+// B3 ---- accent tint slider
+o += `<h2><span class="tag">B3</span>Accent tint <small>fewest controls, follows the album</small></h2><p class="note">Background is the dark card colour tinted with the album accent; one slider sets the tint. Text colour is chosen automatically (light or dark, whichever passes), with an optional override. Colours follow the cover when the accent is automatic.</p><div class="stack">${flap('f3')}
+<div class="pal" id="p3"><h5>Tint from accent</h5><input type="range" id="s3" min="0" max="100" value="12" aria-label="Tint"><div class="cap" style="display:flex;justify-content:space-between"><span>Neutral</span><span id="t3">12%</span><span>Strong</span></div>
+<h5 style="margin-top:14px">Light or dark card</h5><div class="themes"><button class="theme" data-act="dark" aria-pressed="true" style="background:#212329;color:#e0e1e6">Dark</button><button class="theme" data-act="light" aria-pressed="false" style="background:#f3f3f6;color:#1d1e22">Light</button></div>
+<h5>Text colour</h5><button class="auto" data-act="tauto" aria-pressed="true">Automatic (best contrast)</button><div class="custom"><input type="color" id="c3f" value="#e0e1e6" aria-label="Text override"><span>Override</span></div><p>Readability <span id="r3"></span></p></div></div>`
+document.getElementById('out').innerHTML = o
+const grp = (root, sel, c) => root.querySelectorAll(sel).forEach(b => b.setAttribute('aria-pressed', b.dataset.c === c))
+// B1
+{ let [bg, fg] = [PAIRS[0][1], PAIRS[0][2]]; const root = document.getElementById('p1'), up = () => paint('f1', bg, fg); up()
+  hook(root, b => { if (b.dataset.pair) { [, bg, fg] = PAIRS[b.dataset.pair]; root.querySelectorAll('.theme').forEach(t => t.setAttribute('aria-pressed', t === b)) } else { bg = '#2a1a40'; fg = '#f3e9ff'; root.querySelectorAll('.theme').forEach(t => t.setAttribute('aria-pressed', false)) } up() })
+  root.querySelector('#c1b').oninput = e => { bg = e.target.value; up() }; root.querySelector('#c1f').oninput = e => { fg = e.target.value; up() } }
+// B2
+{ let [bg, fg] = [BG[0], FG[0]]; const root = document.getElementById('p2')
+  const up = () => { paint('f2', bg, fg); const g = grade(fg, bg); r2.innerHTML = badge(fg, bg); m2.style.left = Math.min(96, g.r / 12 * 100) + '%'; fix2.style.display = g.r < 4.5 ? '' : 'none' }
+  hook(root, b => { if (b.dataset.act === 'fix') fg = ratio('#ffffff', bg) > ratio('#14151a', bg) ? '#ffffff' : '#14151a'
+    else if (b.dataset.act === 'auto') { bg = '#2a1a40'; fg = '#f3e9ff' } else if (b.parentNode.dataset.for === 'bg') bg = b.dataset.c; else fg = b.dataset.c
+    grp(root, '[data-for=bg] button', bg); grp(root, '[data-for=fg] button', fg); c2b.value = bg; c2f.value = fg; up() })
+  c2b.oninput = e => { bg = e.target.value; up() }; c2f.oninput = e => { fg = e.target.value; up() }; up() }
+// B3
+{ let dark = true, over = null; const root = document.getElementById('p3'), acc = '#42c3e6'
+  const up = () => { const base = dark ? '#212329' : '#f3f3f6', bg = mix(base, acc, s3.value / 100 * (dark ? .55 : .5)), fg = over || (ratio('#ffffff', bg) > ratio('#14151a', bg) ? '#f4f4f7' : '#14151a'); t3.textContent = s3.value + '%'; r3.innerHTML = badge(fg, bg); paint('f3', bg, fg) }
+  s3.oninput = up; c3f.oninput = e => { over = e.target.value; up() }
+  hook(root, b => { const a = b.dataset.act; if (a === 'dark' || a === 'light') { dark = a === 'dark'; root.querySelectorAll('.theme').forEach(t => t.setAttribute('aria-pressed', t === b)) } else if (a === 'tauto') over = null; up() }); up() }
+</script></body></html>

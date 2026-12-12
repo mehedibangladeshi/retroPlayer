@@ -37,6 +37,7 @@ export class Sidecar {
   private lyrics = lyricsCache()
   private lyricsRevision = 0
   private lastState: EngineEvent | null = null
+  private soundVolume: number | null = null // key-sound volume to re-apply on every (re)start
 
   private lastPlaylist: EngineEvent | null = null
   private lastArtwork: EngineEvent | null = null
@@ -120,6 +121,7 @@ export class Sidecar {
     })
     // Every (re)started engine needs the key sounds; stdin buffers these until it reads them.
     for (const [name, file] of Object.entries(SOUNDS)) this.send({ v: PROTOCOL_VERSION, type: 'loadSound', name, path: soundPath(file) })
+    if (this.soundVolume !== null) this.send({ v: PROTOCOL_VERSION, type: 'setSoundVolume', volume: this.soundVolume })
   }
 
   send(cmd: Command): void {
@@ -137,6 +139,7 @@ export class Sidecar {
   }
 
   setSoundVolume(volume: number): void {
+    this.soundVolume = volume
     this.send({ v: PROTOCOL_VERSION, type: 'setSoundVolume', volume })
   }
 

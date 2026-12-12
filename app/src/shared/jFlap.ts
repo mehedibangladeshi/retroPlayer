@@ -1,3 +1,5 @@
+import type { FlapTheme } from './flapTheme'
+
 export interface TextPage { type: 'text'; title?: string; description?: string }
 export interface ImagePage { type: 'image'; image: string; source: string; crop: { x: number; y: number; width: number; height: number }; dataUrl?: string | null }
 export type FlapPage = TextPage | ImagePage
@@ -10,8 +12,10 @@ export interface FlapImagePick { token: string; dataUrl: string; size: { width: 
 export type AlbumMode = 'cover' | 'lyric'
 export type FlapEntry = 'image' | 'text'
 export interface FlapAccentSave { dir: string; revision: number; colour: string | null }
+export interface FlapThemeSave { dir: string; revision: number; theme: FlapTheme | null }
 export interface FlapState {
   accent?: string
+  flapTheme?: FlapTheme
   coverSwatches?: string[]
   accentAutomatic?: boolean
   reveal: boolean

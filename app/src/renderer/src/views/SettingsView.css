@@ -1,0 +1,140 @@
+.settings-body {
+  padding: 14px 18px 18px;
+  font-size: 13px;
+}
+
+.settings-section + .settings-section {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #4a4d56;
+}
+
+.settings-section h2 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+}
+
+.settings-toggle {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  margin-left: auto;
+  padding: 0;
+  border: 1px solid #707480;
+  border-radius: 12px;
+  background: #303239;
+  color: #e8e8ec;
+  cursor: pointer;
+}
+
+.settings-toggle::before {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: currentColor;
+  content: '';
+}
+
+.settings-body .settings-toggle[aria-checked='true'] {
+  border-color: #42c3e6;
+  background: #216079;
+}
+
+.settings-toggle[aria-checked='true']::before {
+  left: 19px;
+}
+
+.settings-volume input {
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.settings-volume input::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: #737784;
+}
+
+.settings-volume input::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border: 1px solid #25272c;
+  border-radius: 50%;
+  background: #42c3e6;
+}
+
+.settings-volume input:focus-visible {
+  outline: 2px solid #42c3e6;
+  outline-offset: 1px;
+  border-radius: 4px;
+}
+
+.settings-percent {
+  min-width: 4.5ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-preview {
+  padding: 3px 10px;
+}
+
+.settings-body :is(button, input):disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.settings-body button:disabled:hover {
+  background: #373a41;
+  color: inherit;
+  transform: none;
+}
+
+.settings-shortcuts {
+  margin: 0;
+}
+
+.settings-shortcuts .settings-row {
+  display: grid;
+  grid-template-columns: 124px minmax(0, 1fr);
+  gap: 3px 10px;
+  min-height: 0;
+  padding: 5px 0;
+  border-bottom: 1px solid #363943;
+}
+
+.settings-shortcuts dd {
+  grid-column: 2;
+  margin: 0;
+}
+
+.settings-shortcuts dt {
+  align-self: start;
+}
+
+.settings-shortcuts kbd {
+  display: inline-block;
+  padding: 1px 6px;
+  border: 1px solid #555861;
+  border-radius: 4px;
+  background: #2f3138;
+  font: inherit;
+  font-size: 12px;
+}

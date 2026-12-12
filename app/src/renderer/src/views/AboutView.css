@@ -1,3 +1,6 @@
+/* The dialogs are transparent windows; .info-window draws the rounded frame. */
+body:has(.info-window) { background: transparent; }
+
 .info-window {
   position: fixed;
   inset: 0;
@@ -43,8 +46,8 @@
 .info-chrome {
   position: relative;
   box-sizing: border-box;
-  width: 18px;
-  height: 18px;
+  width: 19px;
+  height: 19px;
   padding: 0;
   border: 1px solid #555861;
   border-radius: 3px;

@@ -1,4 +1,5 @@
 import type { FlapPage } from './jFlap'
+import type { FlapTheme } from './flapTheme'
 import type { CassetteDesign } from './cassettes'
 import type { SpineStyle } from './spineStyle'
 
@@ -16,6 +17,7 @@ export interface Spine {
 /** User overrides for one album; every field optional. */
 export interface AlbumCustom {
   accent?: string // explicit J-Flap accent; absent follows the effective cover
+  flapTheme?: FlapTheme
   pages?: FlapPage[]
   cover?: string // file name inside userData/covers/ (never a path)
   spineOffset?: number // 0..1; 0.5 = centred
