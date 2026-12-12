@@ -12,6 +12,7 @@ const api: RetroApi = {
   saveLyrics: (text) => ipcRenderer.invoke(LYRICS_IPC.save, text),
   saveJFlapAccent: (save) => ipcRenderer.invoke(IPC.jFlapSaveAccent, save),
   saveJFlapTheme: (save) => ipcRenderer.invoke(IPC.jFlapSaveTheme, save),
+  saveLyricsTheme: (save) => ipcRenderer.invoke(IPC.lyricsSaveTheme, save),
   editJFlapImage: (scope) => ipcRenderer.invoke(IPC.jFlapEditImage, scope),
   pickJFlapImage: (scope) => ipcRenderer.invoke(IPC.jFlapPickImage, scope),
   decodeJFlapImage: (reply) => ipcRenderer.invoke(IPC.jFlapDecodeImage, reply),

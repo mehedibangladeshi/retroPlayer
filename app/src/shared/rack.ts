@@ -1,5 +1,6 @@
 import type { FlapPage } from './jFlap'
 import type { FlapTheme } from './flapTheme'
+import type { LyricsTheme } from './lyricsTheme'
 import type { CassetteDesign } from './cassettes'
 import type { SpineStyle } from './spineStyle'
 
@@ -18,6 +19,7 @@ export interface Spine {
 export interface AlbumCustom {
   accent?: string // explicit J-Flap accent; absent follows the effective cover
   flapTheme?: FlapTheme
+  lyricsTheme?: LyricsTheme
   pages?: FlapPage[]
   cover?: string // file name inside userData/covers/ (never a path)
   spineOffset?: number // 0..1; 0.5 = centred

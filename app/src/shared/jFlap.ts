@@ -1,4 +1,5 @@
 import type { FlapTheme } from './flapTheme'
+import type { LyricsTheme } from './lyricsTheme'
 
 export interface TextPage { type: 'text'; title?: string; description?: string }
 export interface ImagePage { type: 'image'; image: string; source: string; crop: { x: number; y: number; width: number; height: number }; dataUrl?: string | null }
@@ -16,6 +17,7 @@ export interface FlapThemeSave { dir: string; revision: number; theme: FlapTheme
 export interface FlapState {
   accent?: string
   flapTheme?: FlapTheme
+  lyricsTheme?: LyricsTheme
   coverSwatches?: string[]
   accentAutomatic?: boolean
   reveal: boolean

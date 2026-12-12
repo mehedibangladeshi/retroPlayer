@@ -2,6 +2,8 @@ import { openInfoWindow, infoWindows } from './aboutWindow'
 import { DEFAULT_SOUND, engineSoundVolume, parseSoundSettings } from '@shared/soundSettings'
 import { saveFlapAccent } from './jFlapAccent'
 import { saveFlapTheme } from './flapTheme'
+import { saveLyricsTheme } from './lyricsTheme'
+import { parseLyricsTheme } from '@shared/lyricsTheme'
 import { parseFlapTheme } from '@shared/flapTheme'
 import { oneShot, showsWithFocus } from './showFocus'
 import { launchGate } from './launchGate'
@@ -185,7 +187,7 @@ function flapState() {
   const custom = rackFile.entries.find(e => e.dir === state.dir)?.custom
   const explicit = custom?.accent
   const swatches = sampleAccent(state.dir !== null && state.dir === nowPlaying ? customCover(state.dir) ?? accentCover : null)
-  return { ...state, accent: albumAccent(explicit, swatches), coverSwatches: swatches, accentAutomatic: !explicit, flapTheme: parseFlapTheme(custom?.flapTheme), pages: custom?.pages?.map(page => {
+  return { ...state, accent: albumAccent(explicit, swatches), coverSwatches: swatches, accentAutomatic: !explicit, flapTheme: parseFlapTheme(custom?.flapTheme), lyricsTheme: parseLyricsTheme(custom?.lyricsTheme), pages: custom?.pages?.map(page => {
     if (page.type !== 'image') return page
     const dataUrl = imageData(flapImageDir(), page.image)
     return { ...page, dataUrl }
@@ -1831,6 +1833,10 @@ if (relaunch) {
   })
   ipcMain.handle(IPC.jFlapSaveTheme, (e, arg: unknown) => {
     setRack(saveFlapTheme(rackFile, flap.state(), isFrom(jflap.win, e), arg), true)
+    pushFlap()
+  })
+  ipcMain.handle(IPC.lyricsSaveTheme, (e, arg: unknown) => {
+    setRack(saveLyricsTheme(rackFile, flap.state(), isFrom(album.win, e), arg), true)
     pushFlap()
   })
   ipcMain.handle(IPC.jFlapGet, (e) => (isFrom(album.win, e) || isFrom(jflap.win, e) ? flapState() : null))

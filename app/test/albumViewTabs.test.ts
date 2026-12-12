@@ -16,6 +16,6 @@ const background = (selector: string): string => {
   return hit[1]
 }
 
-test('album tabs: a pressed tab is darker than an idle one', () => {
-  assert.ok(lum(background('.al-tab[aria-pressed=true]')) < lum(background('.al-tab')))
+test('album tabs: a pressed tab is lighter than an idle one (a lifted folder tab joined to the rule)', () => {
+  assert.ok(lum(background('.al-tab[aria-pressed=true]')) > lum(background('.al-tab')))
 })

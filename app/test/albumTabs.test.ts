@@ -1,0 +1,80 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { ALBUM, tabRect } from '../src/shared/layout.ts'
+import { CHROME_BTN_PX, CHROME_SCALE } from '../src/shared/chrome.ts'
+import { SOUNDS } from '../src/shared/sounds.ts'
+
+const css = readFileSync(new URL('../src/renderer/src/views/AlbumView.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+const decl = (selector: string, prop: string): string => {
+  const rule = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].find(([, s]) => s.trim() === selector)
+  const hit = rule?.[2].match(new RegExp(`(?:^|[\\s;{])${prop}\\s*:\\s*([^;]+);`))
+  assert.ok(hit, `${selector} sets ${prop}`)
+  return hit[1].trim()
+}
+const lum = (hex: string): number => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((u) => (u <= 0.03928 ? u / 12.92 : ((u + 0.055) / 1.055) ** 2.4))
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+const contrast = (a: string, b: string): number => { const [hi, lo] = [lum(a), lum(b)].sort((p, q) => q - p); return (hi + 0.05) / (lo + 0.05) }
+
+test('album window is the old body plus the tab strip', () => {
+  assert.deepEqual(ALBUM.WINDOW, { w: 937, h: 937 + ALBUM.STRIP })
+  assert.equal(ALBUM.COVER.y, 84.5 + ALBUM.STRIP)
+})
+
+test('tabs sit in a strip over the art width and stay 12 design px clear of the art frame', () => {
+  const frameTop = ALBUM.FRAME_TOP
+  for (let i = 0; i < 3; i++) for (const active of [false, true]) {
+    const r = tabRect(i, active)
+    assert.ok(r.y + r.h <= frameTop - 12, `tab ${i} active=${active} bottom ${r.y + r.h} vs frame ${frameTop}`)
+    assert.ok(r.y >= 62, 'below the title bar')
+    assert.ok(r.x >= ALBUM.RULE.x && r.x + r.w <= ALBUM.RULE.x + ALBUM.RULE.w, 'within the art width')
+  }
+  assert.ok(ALBUM.RULE.y + ALBUM.RULE.h <= frameTop - 12)
+  assert.ok(tabRect(0, true).y < tabRect(0, false).y, 'the active tab is lifted')
+})
+
+test('tabs do not overlap each other', () => {
+  for (let i = 0; i < 2; i++) assert.ok(tabRect(i, true).x + tabRect(i, true).w < tabRect(i + 1, true).x)
+})
+
+test('tab labels are 13.5 px on screen at any scale, bold, and fit their plates at the default window scale', () => {
+  const size = parseFloat(decl('.al-tab', 'font-size').match(/calc\(([\d.]+)px \/ var\(--s/)![1])
+  assert.ok(size >= 13, `font ${size} px on screen`)
+  assert.ok(parseInt(decl('.al-tab', 'font-weight'), 10) >= 600)
+  assert.ok(parseInt(decl('.al-tab[aria-pressed=true]', 'font-weight'), 10) >= 700)
+  const spacing = parseFloat(decl('.al-tab', 'letter-spacing')) // em
+  const DEFAULT_SCALE = 0.38 // measured: the first-open album window is ~355 px wide
+  // Conservative Montserrat 700 mixed-case estimate: 0.64 em per glyph plus tracking, 12 px padding.
+  for (const t of ALBUM.TABS) assert.ok(t.label.length * (0.64 + spacing) * size + 12 <= t.w * DEFAULT_SCALE, `${t.label} fits ${t.w * DEFAULT_SCALE}`)
+})
+
+test('tab text meets AA when idle and stays legible (>= 3:1) but dimmer when disabled', () => {
+  const plate = decl('.al-tab', 'background')
+  const idle = decl('.al-tab', 'color'), on = decl('.al-tab[aria-pressed=true]', 'color'), off = decl('.al-tab:disabled', 'color')
+  assert.ok(contrast(idle, plate) >= 4.5, `idle ${contrast(idle, plate)}`)
+  assert.ok(contrast(on, decl('.al-tab[aria-pressed=true]', 'background')) >= 4.5)
+  assert.ok(contrast(off, plate) >= 3 && contrast(off, plate) < contrast(idle, plate))
+})
+
+test('the active tab differs by more than colour: lifted, bolder, with an accent bar', () => {
+  assert.ok(css.includes('.al-tab[aria-pressed=true]::after'))
+  assert.notEqual(tabRect(1, true).h, tabRect(1, false).h)
+})
+
+test('album minimize and close are CHROME_BTN_PX on screen and do not overlap', () => {
+  for (const b of [ALBUM.MINIMIZE, ALBUM.CLOSE]) assert.ok(Math.abs(b.w * CHROME_SCALE - CHROME_BTN_PX) < 1e-9 && Math.abs(b.h * CHROME_SCALE - CHROME_BTN_PX) < 1e-9)
+  assert.ok(ALBUM.MINIMIZE.x + ALBUM.MINIMIZE.w < ALBUM.CLOSE.x)
+})
+
+test('tab sounds: Cassette Box -> boxTab, J-Flap -> flapTab, Lyric -> lyricTab', () => {
+  assert.deepEqual(ALBUM.TABS.map((t) => [t.id, t.sound]), [['cover', 'boxTab'], ['jflap', 'flapTab'], ['lyric', 'lyricTab']])
+  for (const t of ALBUM.TABS) assert.ok(t.sound in SOUNDS)
+})
+
+test('AlbumView plays the tab sound only from the click of an enabled tab', () => {
+  const view = readFileSync(new URL('../src/renderer/src/views/AlbumView.tsx', import.meta.url), 'utf8')
+  assert.match(view, /playSound\(t\.sound\)/)
+  assert.match(view, /disabled=\{t\.id === 'jflap' && !flap\?\.eligible\}/)
+})

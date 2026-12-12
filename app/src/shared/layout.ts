@@ -2,6 +2,7 @@
 // PNGs under assets/ui/png are ASSET_SCALE (2x) of their rect. To regenerate, follow "How png/ was derived" in assets/ui/MANIFEST.md.
 // No image imports here: this file is shared with the Electron main process; the renderer resolves the files itself.
 import { CHROME_BTN_PX, chromePair } from '@shared/chrome'
+import type { SoundName } from '@shared/sounds'
 export interface Rect { x: number; y: number; w: number; h: number }
 export interface Circle { cx: number; cy: number; r: number }
 
@@ -66,27 +67,41 @@ export const TEXT_MARKS: { brand: Rect; highQualityAudio: Rect } = {
   highQualityAudio: { x: 564, y: 434, w: 113, h: 14 },
 }
 
-/** Album (cover-art) window. CSS px, art files are ASSET_SCALE (2x); measured with ImageMagick, see "Album cover deck" in assets/ui/MANIFEST.md. */
+/** Album (cover-art) window. CSS px, art files are ASSET_SCALE (2x); measured with ImageMagick, see "Album cover deck" in assets/ui/MANIFEST.md.
+ *  The art is 937x937; the window is STRIP design px taller: a folder-tab strip under the title bar, drawn by stretching the art's empty rows
+ *  above the frame (AlbumView), so the art below the strip is shifted down by STRIP and nothing is redrawn. */
+const STRIP = 60
 export const ALBUM = {
-  WINDOW: { w: 937, h: 937 },
+  STRIP,
+  WINDOW: { w: 937, h: 937 + STRIP },
   ASSET_SCALE: 2,
-  /** Paint order: base, cover, buttons, top. */
+  /** Paint order: base, cover, buttons, top. Rects are the art files' own size (unshifted). */
   LAYERS: [
     { id: 'base', file: 'album/album-base.png', rect: { x: 0, y: 0, w: 937, h: 937 } },
     { id: 'top', file: 'album/album-top.png', rect: { x: 0, y: 0, w: 937, h: 937 } },
   ],
-  // Alpha bbox of the artist's sample art (2x 165,169 1540x1540), the intended cover placement.
-  COVER: { x: 82.5, y: 84.5, w: 770, h: 770 },
-  // Connected components of the top layer (2x 1705,47 59x58 and 1772,47 58x58).
-  MINIMIZE: { x: 852.5, y: 23.5, w: 29.5, h: 29 },
-  CLOSE: { x: 886, y: 23.5, w: 29, h: 29 },
-  // Code-drawn tab plates from option-a-final.html; the baked buttons layer is no longer shipped.
+  // Alpha bbox of the artist's sample art (2x 165,169 1540x1540), the intended cover placement, shifted down by STRIP.
+  COVER: { x: 82.5, y: 84.5 + STRIP, w: 770, h: 770 },
+  /** Top of the glass frame (art y 72) in window design px. */
+  FRAME_TOP: 72 + STRIP,
+  // Connected components of the top layer (2x 1705,47 59x58 and 1772,47 58x58), resized to CHROME_BTN_PX on screen.
+  MINIMIZE: chromePair({ x: 852.5, y: 23.5, w: 29.5, h: 29 }, { x: 886, y: 23.5, w: 29, h: 29 }).minimize,
+  CLOSE: chromePair({ x: 852.5, y: 23.5, w: 29.5, h: 29 }, { x: 886, y: 23.5, w: 29, h: 29 }).close,
+  /** Folder tabs over the art width (x 70..867): idle plates; the active one is lifted onto RULE (see tabRect). Labels are 13.5 px on screen at any window size (AlbumView divides by the body scale); Cassette Box gets the wider plate. */
   TABS: [
-    { x: 74.5, y: 878.5, w: 130.5, h: 37 },
-    { x: 212.5, y: 878.5, w: 130.5, h: 37 },
-    { x: 350.5, y: 878.5, w: 130.5, h: 37 },
-  ],
+    { id: 'cover', label: 'Cassette Box', sound: 'boxTab', x: 70, y: 74, w: 380, h: 44 },
+    { id: 'jflap', label: 'J-Flap', sound: 'flapTab', x: 455, y: 74, w: 190, h: 44 },
+    { id: 'lyric', label: 'Lyric', sound: 'lyricTab', x: 650, y: 74, w: 190, h: 44 },
+  ] as const satisfies readonly { id: string; label: string; sound: SoundName; x: number; y: number; w: number; h: number }[],
+  /** The 2 px rule the active tab sits on, 12 design px above the frame. */
+  RULE: { x: 70, y: 118, w: 797, h: 2 },
 } as const
+
+/** Tab `i`'s box: idle plates end at the rule, the active one is 8 px taller and reaches down over it. */
+export const tabRect = (i: number, active: boolean): Rect => {
+  const { x, y, w, h } = ALBUM.TABS[i]
+  return active ? { x, y: y - 8, w, h: h + 10 } : { x, y, w, h }
+}
 
 /** Cassette rack window. CSS px, art files are ASSET_SCALE (2x); measured with ImageMagick, see "Cassette rack" in assets/ui/MANIFEST.md. */
 export const RACK = {
