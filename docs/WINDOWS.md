@@ -275,6 +275,10 @@ The Album Edit window is a dialog, not a side window. It edits the customisation
    default cover while keeping the cassette design. It does not save. Cancel discards the form; Save after Reset removes
    an existing saved custom cover unless a new cover was picked after Reset.
 
+## About, Donate and Settings windows
+
+These three are dialogs like Album Edit, not side windows (hashes `#about`, `#donate`, `#settings`; `app/src/main/aboutWindow.ts`). Frameless, non-resizable, parented to the player, `skipTaskbar`, centred over the player. They never dock, count toward the lock, save bounds or get engine events, and have no shade button. One instance each; opening an open one focuses it. Each has one childless drag strip left of its close button. They are opened from the player's right-click menu (`Settings…`, `About`, `Donate (bKash)…`); About's Donate button opens Donate. They may close themselves and use the sound-settings IPC.
+
 ## OS rules (keep these when you change window code)
 
 ## OS rules (keep these when you change window code)
@@ -314,4 +318,4 @@ The Album Edit window is a dialog, not a side window. It edits the customisation
 
 ## Known bugs
 
-- **Power deck size on Linux (openbox, X11), found 2026-11-21.** When the power deck's size is set from code, openbox can leave it up to about 6 px off its body aspect: a requested height of 330 lands at 155x336, and after a width drag 220x468 (the whole-window ratio of the previous height) instead of about 225 wide. Re-locking the native aspect at the corrected height after a resize (`keepProportion`, `app/src/main/resizeEnd.ts`) did not change it. Windows and macOS are not affected. The dock E2E allows 8 px for the two power-deck checks on Linux only (`POWER_TOL` in `scripts/e2e/dock.mjs`) until this is traced with a local Xvfb + openbox repro.
+- **Power deck size on Linux (openbox, X11), found 2026-11-21.** When the power deck's size is set from code, openbox can leave it up to about 6 px off its body aspect: a requested height of 330 lands at 155x336, and after a width drag 220x468 (the whole-window ratio of the previous height) instead of about 225 wide. Re-locking the native aspect at the corrected height after a resize (`keepProportion`, `app/src/main/resizeEnd.ts`) did not change it. Windows and macOS are not affected. Since the Album window became a taller bar window (2026-12, top tab strip) it is hit too: openbox reverts the album to the size its previous whole-window aspect lock gives (338 -> 334 -> 338 in a Docker Xvfb + openbox repro), so the album and power deck can end 3-5 px off flush. The dock E2E allows 8 px on Linux only for the album and power-deck checks (`BAR_TOL` and `flushTopBar` in `scripts/e2e/dock.mjs`; Windows and macOS stay exact) until a stable relock under openbox is found. Relocking before `setBounds`, or only on a size change, did not fix it.

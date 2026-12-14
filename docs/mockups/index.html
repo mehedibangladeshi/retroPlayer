@@ -1,0 +1,17 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Design mockups</title><link rel="stylesheet" href="mock.css"></head><body>
+<h1>Design mockups</h1>
+<p class="lede">Static pages, no build: open any file in a browser. Each page shows the shipped design next to numbered variants. Tell me which letter-number you want (for example "A2, B1, C3").</p>
+<div class="cards">
+<a class="card" href="album.html"><div class="thumb" id="t1"></div><h2><span>A</span>Album window</h2><p>Where the Cassette Box, J-Flap and Lyric buttons sit, so they stop crowding the art border. Round 2 (A5-A8) puts the buttons in a top bar; round 1 (shipped, A1-A4) is kept below. Each in cover, lyrics and no-lyrics states.</p>
+<ul><li><b>A5</b> Folder tabs under the title bar</li><li><b>A6</b> Segmented control in the title bar</li><li><b>A7</b> Small plates in the title bar line</li><li><b>A8</b> Tall bar, icon plates, accent underline</li><li><b>A1</b> Centred row with gaps (smallest change)</li><li><b>A2</b> Segmented bar in a recessed track</li><li><b>A3</b> Vertical rail beside the art</li><li><b>A4</b> Overlay chips inside the art</li></ul></a>
+<a class="card" href="jflap-theme.html"><div class="thumb" id="t2"></div><h2><span>B</span>J-Flap description theme</h2><p>Choosing background and text colour for the description area. Interactive, with a live readability badge.</p>
+<ul><li><b>B1</b> Ready-made, pre-checked pairs</li><li><b>B2</b> Separate swatch rows plus contrast meter</li><li><b>B3</b> Accent tint slider, automatic text colour</li></ul></a>
+<a class="card" href="lyrics-theme.html"><div class="thumb" id="t3"></div><h2><span>C</span>Lyrics page theme</h2><p>Theming the synced-lyrics page (background, header, current, upcoming, past), previewed in the Album window. Interactive.</p>
+<ul><li><b>C1</b> Curated presets plus Automatic from cover</li><li><b>C2</b> One swatch row and badge per colour role</li><li><b>C3</b> Base tone and accent intensity, roles derived</li></ul></a>
+</div>
+<script src="mock.js"></script>
+<script>
+t1.innerHTML = albumTop('a5', 'cover', .3)
+t2.innerHTML = '<div class="flap" style="width:260px;height:190px;padding:12px;gap:6px"><h4 style="font-size:14px">Neon Tape</h4><div class="desc" style="--dbg:#f3ecdc;--dfg:#2b2118;font-size:11px;line-height:1.5;padding:8px 10px">Recorded over one rainy week in a borrowed garage, <b>Neon Tape</b> mixes drum machines with a battered four-track.</div></div>'
+t3.innerHTML = albumWindow('cur', 'lyrics', '--bg:#0d1610;--h:#b8f0b4;--sub:#6fa66b;--cur:#8fcf8a;--up:#5b8a58;--past:#2f4a2e;--rule:#1f3a22', '', .3)
+</script></body></html>

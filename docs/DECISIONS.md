@@ -1013,3 +1013,26 @@ Decision: during a first launch or Reset Windows, `launchGate` (`app/src/main/la
 
 Why: the e2e check `first launch: the designed default layout` failed intermittently on all three OSes with the album exactly on top of the playlist. A side window is created at the player's right edge and shown on its own `ready-to-show`; while its anchor (the power deck for the album) is not shown, it stays there. Any OS move or resize event of it in that window (no `programmatic()` record exists for a fresh window) was read as a user change, `settle` inferred docks from that geometry and docked the album to the player on the playlist's side, for good. Reproduced locally by delaying the power deck's show and nudging the album's size once (album and playlist at the same x, rack beside the album); with the gate the same run lays out correctly.
 
+## 2026-12-12 — Independent key-sound volume
+
+The Rust output applies music boost, limiting and knob gain before mixing key sounds. The additive v1 `setSoundVolume` command controls linear gain for key sounds, including active loops. It defaults to full level and uses zero to mute. The meter tap reads the final mix. Music can be turned down or muted while button feedback stays at the chosen level.
+
+
+## 2026-12-12: About, Donate and Settings are dialogs, key-sound settings live in main
+
+About, Donate and Settings follow the Album Edit dialog pattern (not satellites), so they never dock or shade and need no change to the docking rules. Key-sound settings (`sound: {enabled, volume}`) are validated by `parseSoundSettings`, saved in `settings.json`, kept by the `Sidecar` and re-sent to the engine as `setSoundVolume` (0 when disabled) after every start, and pushed to all windows as `sound:changed`.
+
+## 2026-12-12 — Per-album J-Flap description colours
+
+The J-Flap palette includes the B1 description theme pairs, two custom colour inputs, a live preview and a WCAG contrast grade. Main validates and saves the pair as `custom.flapTheme` on the album's rack entry. Automatic from cover samples the current cover and saves the resulting pair without changing the accent. Reset removes the pair and restores the original description appearance. Only description paragraphs receive the two theme CSS variables.
+
+## 2026-12-12 — Album window: folder-tab strip (mockup A5)
+
+The Cassette Box / J-Flap / Lyric tabs moved into a strip under the title bar, over the art width, the active tab lifted onto a 2 px rule 12 design px above the glass frame. The album window is now 937x997 design px (`ALBUM.STRIP` = 60 taller); `index.ts`, docking and the aspect lock derive from `ALBUM.WINDOW`, so no other constant changed. The shipped 937x937 PNGs are reused: the art's empty rows 56..61 above the frame are stretched over the strip and the rest is shifted down by 60 (`ArtLayer` in `AlbumView.tsx`). The first-open album is ~355 px wide (body scale ~0.38, not 0.55), so tab labels are sized in screen px (13.5 px, weight 600/700, divided by the body scale) instead of design px, and Cassette Box gets the wider plate. Tabs play boxTab / flapTab / lyricTab on an enabled press. Album minimize and close use `chromePair` (19 px on screen). Because the window is taller at the same width, a height-matched first-open album is ~6% narrower than before; J-Flap still aligns to the album's top.
+
+## 2026-12-12 — Lyrics page theme (mockup C1)
+
+The Lyric tab's page colours are themable per album: background, header title and subtitle, and the current, upcoming and past lines (six roles, `app/src/shared/lyricsTheme.ts`). The picker is a palette button beside A-/A+ on the lyrics page that opens the C1 panel: six preset cards, "Automatic (default colours)" (today's hard-coded Slate colours, stored as no theme) and readability badges. The badges reuse `contrastRatio` and `contrastGrade` from `flapTheme.ts`; current and upcoming lines are meant to reach AA, past lines are dim by design so their badge is informational. Main validates and stores the theme as `custom.lyricsTheme` on the album's rack entry (`parseLyricsTheme` is strict, garbage is dropped on load) and delivers it in the J-Flap state next to `flapTheme`. Unlike the J-Flap palette, the save (`lyrics:saveTheme`, `saveLyricsTheme` in `main/lyricsTheme.ts`) needs only a rack album and the album window as sender, not an open J-Flap. The renderer applies it only as fixed `--ly-*` CSS variables on `.al-lyrics`, so it cannot affect the J-Flap theme, the accent, the cover page or other windows. The header rule colour is derived (9% from background toward the title colour). A required one-line addition to `FlapState` in `shared/jFlap.ts` carries the field.
+
+## 2026-12-14: Linux dock E2E tolerates openbox's stale aspect lock for bar windows
+The taller Album window made the openbox bug listed under "Power deck size on Linux" (docs/WINDOWS.md) show in the album checks of `scripts/e2e/dock.mjs`. `POWER_TOL` became `BAR_TOL` (8 px on Linux, 2 px elsewhere) and covers the album and the power deck; "flush above" uses `flushTopBar`. App code is unchanged. Rejected: relocking the aspect before `setBounds` or only when the size changes (did not fix it, and broke the side-resize check). Open: a stable relock under openbox.

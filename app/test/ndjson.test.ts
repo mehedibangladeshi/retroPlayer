@@ -209,6 +209,15 @@ test('isValidCommand rejects bad setVolume values', () => {
   assert.equal(isValidCommand({ v, type: 'setVolume' }), false)
 })
 
+test('isValidCommand accepts setSoundVolume with a finite number only', () => {
+  for (const volume of [0, 0.5, 1, -1, 2]) {
+    assert.equal(isValidCommand({ v, type: 'setSoundVolume', volume }), true, String(volume))
+  }
+  for (const volume of [NaN, Infinity, '0.5', null, undefined]) {
+    assert.equal(isValidCommand({ v, type: 'setSoundVolume', volume }), false, String(volume))
+  }
+})
+
 test('isValidCommand rejects non-boolean setLoop and setShuffle values', () => {
   for (const type of ['setLoop', 'setShuffle']) {
     for (const on of [1, 'yes', null]) {

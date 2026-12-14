@@ -1,4 +1,10 @@
+import { openInfoWindow, infoWindows } from './aboutWindow'
+import { DEFAULT_SOUND, engineSoundVolume, parseSoundSettings } from '@shared/soundSettings'
 import { saveFlapAccent } from './jFlapAccent'
+import { saveFlapTheme } from './flapTheme'
+import { saveLyricsTheme } from './lyricsTheme'
+import { parseLyricsTheme } from '@shared/lyricsTheme'
+import { parseFlapTheme } from '@shared/flapTheme'
 import { oneShot, showsWithFocus } from './showFocus'
 import { launchGate } from './launchGate'
 import { editMenu } from './editMenu'
@@ -178,9 +184,10 @@ function sampleAccent(cover: string | null): string[] {
 }
 function flapState() {
   const state = flap.state()
-  const explicit = rackFile.entries.find(e => e.dir === state.dir)?.custom?.accent
+  const custom = rackFile.entries.find(e => e.dir === state.dir)?.custom
+  const explicit = custom?.accent
   const swatches = sampleAccent(state.dir !== null && state.dir === nowPlaying ? customCover(state.dir) ?? accentCover : null)
-  return { ...state, accent: albumAccent(explicit, swatches), coverSwatches: swatches, accentAutomatic: !explicit, pages: rackFile.entries.find((e) => e.dir === state.dir)?.custom?.pages?.map(page => {
+  return { ...state, accent: albumAccent(explicit, swatches), coverSwatches: swatches, accentAutomatic: !explicit, flapTheme: parseFlapTheme(custom?.flapTheme), lyricsTheme: parseLyricsTheme(custom?.lyricsTheme), pages: custom?.pages?.map(page => {
     if (page.type !== 'image') return page
     const dataUrl = imageData(flapImageDir(), page.image)
     return { ...page, dataUrl }
@@ -200,7 +207,7 @@ function foldFlap(focus = false, message: string | null = null): void {
     const w = jflap.win
     // Explicit folds play the reverse hinges; owner hide/shade still hides immediately.
     if (focus && !message && !flapReducedMotion && w.isVisible()) {
-      sizeFlap({ ...w.getBounds(), width: 1 }, true)
+      // The window keeps its full width while the hinges fold; shrinking it on its own clock raced them (and left the accent bar).
       flapHideTimer = setTimeout(() => { cancelFlapResize(); if (live(w) && !flap.state().open) hideSatellite(w) }, 500 + Math.max(0, visible - 1) * 300)
     } else hideSatellite(w)
   }
@@ -474,6 +481,7 @@ let importAnswers = 0 // import scan replies seen: a request that adds none time
 const devUrl = process.env.ELECTRON_RENDERER_URL
 
 const isFrom = (w: BrowserWindow | null, e: IpcMainEvent | IpcMainInvokeEvent): boolean => live(w) && e.sender === w.webContents && e.senderFrame === w.webContents.mainFrame
+const fromInfoWindow = (e: IpcMainEvent | IpcMainInvokeEvent): boolean => infoWindows().some((w) => isFrom(w, e))
 function fromAppWindow(e: IpcMainEvent | IpcMainInvokeEvent): boolean {
   return [win, ...satellites.map((s) => s.win)].some((w) => isFrom(w, e))
 }
@@ -940,10 +948,9 @@ function showSatellite(s: Satellite): void {
   const flapAt = s === jflap ? deriveFlap(flapAnchor) : null
   if (s === jflap && !flapAt) return
   if (s !== jflap) dockOnShow(s)
-  if (flapAt && !flapReducedMotion) resizeFixed(s.win, { ...flapAt, width: 1 }, [1, 1], false)
+  if (flapAt) sizeFlap(flapAt) // full width before it shows: the hinges alone play the unfold
   const focus = showsWithFocus(s.hash, restoring)
   if (focus) { s.win.show(); s.win.moveTop(); s.win.focus() } else s.win.showInactive()
-  if (flapAt) sizeFlap(flapAt, true)
   parentDocked() // macOS attaches child windows only once they are visible
   if (launching?.shown(s.hash)) endLaunch()
 }
@@ -1201,7 +1208,7 @@ function createWindow(): void {
     const boost = { db: loadSettings().options?.boostDb ?? 0, set: (boostDb: number) => sidecar.send({ v: 1, type: 'setBoost', boostDb }) }
     const playing = nowPlaying
     const editAction = playing && rackFile.entries.some((x) => x.dir === playing) ? () => openAlbumEdit(playing) : undefined
-    Menu.buildFromTemplate(contextMenu(items, toggle, { reset: () => void resetWindows(), fillGaps: fillGapsAction, toggleLock: () => setLocked(!locked), openFile: () => w.webContents.send(IPC.openRequest, 'file'), openAlbum: () => w.webContents.send(IPC.openRequest, 'album'), editAlbum: editAction, editCassetteFace: editAction ? () => openAlbumEdit(playing!, 'cassette') : undefined, resetPlayer: resetPlayerAction }, boost, locked, canLock(openIds(), docks))).popup({ window: w })
+    Menu.buildFromTemplate(contextMenu(items, toggle, { reset: () => void resetWindows(), fillGaps: fillGapsAction, toggleLock: () => setLocked(!locked), openFile: () => w.webContents.send(IPC.openRequest, 'file'), openAlbum: () => w.webContents.send(IPC.openRequest, 'album'), editAlbum: editAction, editCassetteFace: editAction ? () => openAlbumEdit(playing!, 'cassette') : undefined, resetPlayer: resetPlayerAction, settings: () => openInfoWindow('settings', w, devUrl), about: () => openInfoWindow('about', w, devUrl), donate: () => openInfoWindow('donate', w, devUrl) }, boost, locked, canLock(openIds(), docks))).popup({ window: w })
   })
   // A right-click on a drag region also fires 'system-context-menu' (Windows, Linux) first, on the button press: only
   // suppress the OS window menu there. A menu shown from it is closed by the release, and two menus left none open on Windows.
@@ -1512,7 +1519,13 @@ if (relaunch) {
     }
   })
 
-  ipcMain.on(IPC.command, (e, cmd: unknown) => {
+  ipcMain.on(IPC.command, async (e, cmd: unknown) => {
+    if (fromInfoWindow(e)) {
+      const { infoCommand } = await import('./infoCommand')
+      const safe = infoCommand(cmd)
+      if (safe) sidecar.send(safe)
+      return
+    }
     if (!fromAppWindow(e) || isFrom(jflap.win, e)) return
     if (!isValidCommand(cmd)) {
       console.warn('[main] dropped invalid command', cmd)
@@ -1818,6 +1831,14 @@ if (relaunch) {
     setRack(next, true)
     pushFlap()
   })
+  ipcMain.handle(IPC.jFlapSaveTheme, (e, arg: unknown) => {
+    setRack(saveFlapTheme(rackFile, flap.state(), isFrom(jflap.win, e), arg), true)
+    pushFlap()
+  })
+  ipcMain.handle(IPC.lyricsSaveTheme, (e, arg: unknown) => {
+    setRack(saveLyricsTheme(rackFile, flap.state(), isFrom(album.win, e), arg), true)
+    pushFlap()
+  })
   ipcMain.handle(IPC.jFlapGet, (e) => (isFrom(album.win, e) || isFrom(jflap.win, e) ? flapState() : null))
   ipcMain.on(IPC.jFlapToggle, (e) => {
     if (!isFrom(album.win, e) || !live(album.win) || !album.win.isVisible() || album.shaded) return
@@ -1876,7 +1897,19 @@ if (relaunch) {
     if (fromAppWindow(e)) app.quit()
   })
   ipcMain.on(IPC.close, (e) => {
-    if (fromAppWindow(e)) BrowserWindow.fromWebContents(e.sender)?.close()
+    if (fromAppWindow(e) || fromInfoWindow(e)) BrowserWindow.fromWebContents(e.sender)?.close()
+  })
+  // About / Donate / Settings dialogs (aboutWindow.ts) may close themselves and use the sound settings; nothing else.
+  ipcMain.on(IPC.openDonate, (e) => {
+    if (fromInfoWindow(e) && live(win)) openInfoWindow('donate', win, devUrl)
+  })
+  ipcMain.handle(IPC.getSound, (e) => (fromAppWindow(e) || fromInfoWindow(e) ? loadSettings().sound ?? DEFAULT_SOUND : DEFAULT_SOUND))
+  ipcMain.on(IPC.setSound, (e, arg: unknown) => {
+    const sound = fromAppWindow(e) || fromInfoWindow(e) ? parseSoundSettings(arg) : undefined
+    if (!sound) return
+    saveSettings({ sound })
+    sidecar.setSoundVolume(engineSoundVolume(sound))
+    for (const w of [...allWindows(), ...infoWindows()]) w.webContents.send(IPC.soundChanged, sound)
   })
 
   // macOS: a Dock icon click with no window in front brings the player (and so every window) back.
@@ -1907,6 +1940,7 @@ if (relaunch) {
     screen.on('display-added', onDisplays)
     screen.on('display-removed', onDisplays)
     session = loadSettings().session
+    sidecar.setSoundVolume(engineSoundVolume(loadSettings().sound ?? DEFAULT_SOUND)) // kept by Sidecar and re-sent on every restart
     sidecar.start()
     // Resolve Mixtape ids through the store; missing albums, files and deleted lists are forgotten.
     const cmds = session ? restoreCommands(session, mixtapeStore.list(), existsSync) : []

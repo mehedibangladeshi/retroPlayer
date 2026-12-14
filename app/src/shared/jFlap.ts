@@ -1,3 +1,6 @@
+import type { FlapTheme } from './flapTheme'
+import type { LyricsTheme } from './lyricsTheme'
+
 export interface TextPage { type: 'text'; title?: string; description?: string }
 export interface ImagePage { type: 'image'; image: string; source: string; crop: { x: number; y: number; width: number; height: number }; dataUrl?: string | null }
 export type FlapPage = TextPage | ImagePage
@@ -10,8 +13,11 @@ export interface FlapImagePick { token: string; dataUrl: string; size: { width: 
 export type AlbumMode = 'cover' | 'lyric'
 export type FlapEntry = 'image' | 'text'
 export interface FlapAccentSave { dir: string; revision: number; colour: string | null }
+export interface FlapThemeSave { dir: string; revision: number; theme: FlapTheme | null }
 export interface FlapState {
   accent?: string
+  flapTheme?: FlapTheme
+  lyricsTheme?: LyricsTheme
   coverSwatches?: string[]
   accentAutomatic?: boolean
   reveal: boolean
@@ -48,3 +54,22 @@ export function flapWidthAt(from: number, to: number, elapsed: number, reduced =
   const t = reduced ? 1 : Math.min(1, Math.max(0, elapsed / 600))
   return Math.round(from + (to - from) * (1 - (1 - t) ** 3))
 }
+
+/** The accent frame is drawn only while the window is as wide as the open pages: while the native width eases it would show as a bar beside the art. */
+export const flapFrameShown = (open: boolean, innerWidth: number, page: number, visible: number, border: number): boolean =>
+  open && visible > 0 && innerWidth >= flapSpreadWidth(page, visible) + 2 * border
+
+/** Horizontal scroll for a vertical wheel turn over the pages strip, or null to leave the event alone. */
+export function flapWheelDelta(deltaX: number, deltaY: number, deltaMode: number, scrollLeft: number, max: number): number | null {
+  if (Math.abs(deltaX) >= Math.abs(deltaY)) return null
+  const d = deltaMode === 1 ? deltaY * 16 : deltaY
+  return (d < 0 && scrollLeft <= 0) || (d > 0 && scrollLeft >= max) ? null : d
+}
+
+/** A text page that can still scroll in the wheel's direction keeps the wheel. */
+export const flapTextCanScroll = (scrollTop: number, clientHeight: number, scrollHeight: number, deltaY: number): boolean =>
+  deltaY < 0 ? scrollTop > 0 : scrollTop + clientHeight < scrollHeight
+
+/** The pages strip scrolls sideways only above three pages (matches the CSS .strip class). */
+export const flapStrip = (visible: number): boolean => visible > 3
+export const flapScrollBehavior = (reduced: boolean): 'auto' | 'smooth' => reduced ? 'auto' : 'smooth'

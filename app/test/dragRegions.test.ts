@@ -11,6 +11,9 @@ const views = [
   { name: 'Album', css: 'AlbumView.css', tsx: 'AlbumView.tsx', strip: 'al-titlebar', lockedDrag: true },
   { name: 'Rack', css: 'RackView.css', tsx: 'RackView.tsx', strip: 'rk-titlebar', lockedDrag: false },
   { name: 'Power deck', css: 'PowerView.css', tsx: 'PowerView.tsx', strip: 'pd-titlebar', lockedDrag: true },
+  { name: 'About', css: 'AboutView.css', tsx: 'AboutView.tsx', strip: 'about-titlebar', lockedDrag: false },
+  { name: 'Donate', css: 'DonateView.css', tsx: 'DonateView.tsx', strip: 'donate-titlebar', lockedDrag: false },
+  { name: 'Settings', css: 'AboutView.css', tsx: 'SettingsView.tsx', strip: 'about-titlebar', lockedDrag: false },
   { name: 'Album Edit', css: 'EditView.css', tsx: 'EditView.tsx', strip: 'ed-titlebar', lockedDrag: false },
 ]
 

@@ -3,6 +3,7 @@ import { IPC, MIXTAPE_EDIT_IPC, type AlbumEditState, type RetroApi } from '@shar
 import type { Album, EngineEvent } from '@shared/protocol'
 import type { RackState } from '@shared/rack'
 import { LYRICS_IPC } from '@shared/lyricsFile'
+import type { SoundSettings } from '@shared/soundSettings'
 
 const api: RetroApi = {
   mixtapeEditRows: (id, edit) => ipcRenderer.invoke(MIXTAPE_EDIT_IPC.mixtapeEditRows, id, edit),
@@ -10,6 +11,8 @@ const api: RetroApi = {
   pickLyricsFile: () => ipcRenderer.invoke(LYRICS_IPC.pick),
   saveLyrics: (text) => ipcRenderer.invoke(LYRICS_IPC.save, text),
   saveJFlapAccent: (save) => ipcRenderer.invoke(IPC.jFlapSaveAccent, save),
+  saveJFlapTheme: (save) => ipcRenderer.invoke(IPC.jFlapSaveTheme, save),
+  saveLyricsTheme: (save) => ipcRenderer.invoke(IPC.lyricsSaveTheme, save),
   editJFlapImage: (scope) => ipcRenderer.invoke(IPC.jFlapEditImage, scope),
   pickJFlapImage: (scope) => ipcRenderer.invoke(IPC.jFlapPickImage, scope),
   decodeJFlapImage: (reply) => ipcRenderer.invoke(IPC.jFlapDecodeImage, reply),
@@ -121,7 +124,15 @@ const api: RetroApi = {
   setLyricsSize: (step) => ipcRenderer.send(IPC.setLyricsSize, step),
   getFlapTextSize: () => ipcRenderer.invoke(IPC.getFlapTextSize) as Promise<number>,
   setFlapTextSize: (step) => ipcRenderer.send(IPC.setFlapTextSize, step),
-  moveJFlapPage: (args) => ipcRenderer.invoke(IPC.moveJFlapPage, args) as Promise<void>
+  moveJFlapPage: (args) => ipcRenderer.invoke(IPC.moveJFlapPage, args) as Promise<void>,
+  getSoundSettings: () => ipcRenderer.invoke(IPC.getSound) as Promise<SoundSettings>,
+  setSoundSettings: (s) => ipcRenderer.send(IPC.setSound, s),
+  onSoundSettings: (cb) => {
+    const listener = (_e: IpcRendererEvent, s: SoundSettings): void => cb(s)
+    ipcRenderer.on(IPC.soundChanged, listener)
+    return () => { ipcRenderer.removeListener(IPC.soundChanged, listener) }
+  },
+  openDonate: () => ipcRenderer.send(IPC.openDonate)
 }
 
 contextBridge.exposeInMainWorld('retro', api)

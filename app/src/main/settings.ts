@@ -5,6 +5,7 @@ import { parseVisualizerMode, type VisualizerMode } from '@shared/api'
 import { parseHidden, parseLocked } from './contextMenu'
 import { parseLyricsSize } from '@shared/lyricsSize'
 import { parseFlapTextSize } from '@shared/flapTextSize'
+import { parseSoundSettings, type SoundSettings } from '@shared/soundSettings'
 import { parseOptions, type Options } from './options'
 import { parseSession, type Session } from './session'
 import { LAYOUT_VERSION, migrateSettings } from './windowSize'
@@ -12,7 +13,7 @@ import { LAYOUT_VERSION, migrateSettings } from './windowSize'
 export { LAYOUT_VERSION, migrateSettings }
 
 export interface WindowState { x: number; y: number; width: number; height: number }
-export interface Settings { layoutVersion?: number; lastOpenDir?: string; lastImageDir?: string; lyricsSize?: number; flapTextSize?: number; window?: WindowState; playlistWindow?: WindowState; albumWindow?: WindowState; rackWindow?: WindowState; powerWindow?: WindowState; hiddenWindows?: string[]; session?: Session; options?: Options; windowsLocked?: boolean; visualizerMode?: VisualizerMode }
+export interface Settings { layoutVersion?: number; lastOpenDir?: string; lastImageDir?: string; lyricsSize?: number; flapTextSize?: number; window?: WindowState; playlistWindow?: WindowState; albumWindow?: WindowState; rackWindow?: WindowState; powerWindow?: WindowState; hiddenWindows?: string[]; session?: Session; options?: Options; windowsLocked?: boolean; visualizerMode?: VisualizerMode; sound?: SoundSettings }
 
 let cache: Settings | null = null
 
@@ -60,6 +61,8 @@ function parse(raw: unknown): Settings {
   if (locked !== undefined) out.windowsLocked = locked
   const vis = parseVisualizerMode(r.visualizerMode)
   if (vis) out.visualizerMode = vis
+  const sound = parseSoundSettings(r.sound)
+  if (sound) out.sound = sound
   return out
 }
 

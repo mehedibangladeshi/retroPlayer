@@ -1,4 +1,6 @@
 import { FLAP_MAX_PAGES, flapSpreadWidth } from '@shared/jFlap'
+import { ALBUM } from '@shared/layout'
+import { SHADE } from '@shared/shade'
 import { FLAP_BAR, FLAP_BORDER } from '@shared/flapGeometry'
 import { textPage } from '@shared/jFlapText'
 import type { RackFile } from './rack'
@@ -32,12 +34,15 @@ export function flapSession() {
   }
 }
 
+/** Design px from the album body's top (under its title bar) to the glass frame: the flap's page area lines up with it. */
+const FLAP_TOP = ALBUM.FRAME_TOP - SHADE.album.barH
+
 /** Reserve scale for the maximum three-page spread, never native space for hidden pages. */
 export function flapBounds(album: { x: number; y: number; width: number; height: number }, area: { x: number; y: number; width: number; height: number }, visible = 1) {
   const frame = 2 * FLAP_BORDER // thick border on both sides, outside the page area
   const scale = album.width / 937
   const x = album.x + album.width
-  const y = Math.round(album.y + (71.5 - 62) * scale)
+  const y = Math.round(album.y + FLAP_TOP * scale)
   const available = area.x + area.width - x
   const page = Math.floor(Math.min(794 * scale, (available - frame) * 794 / (794 * 3 - 4), area.y + area.height - y - FLAP_BAR - frame))
   if (available < 60 || page < 1 || y < area.y) return null
@@ -50,7 +55,7 @@ export function flapBounds(album: { x: number; y: number; width: number; height:
 export function flapGroupNudge(group: Rect[], album: Rect, area: Rect): { dx: number; dy: number } {
   const scale = album.width / 937
   const spread = {
-    x: album.x + album.width, y: Math.round(album.y + 9.5 * scale),
+    x: album.x + album.width, y: Math.round(album.y + FLAP_TOP * scale),
     width: Math.round((794 * 3 - 4) * scale) + 2 * FLAP_BORDER, height: Math.round(794 * scale) + FLAP_BAR + 2 * FLAP_BORDER
   }
   return fitGroup([...group, spread], area)

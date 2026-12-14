@@ -18,6 +18,8 @@ import { previewPlacement } from './rackPreview'
 import { mountedIndices, scrollLeftForIndex, visibleRange } from './rackWindow'
 import { textMetrics } from './playlistText'
 import TrackRows from './TrackRows'
+import { playSound } from '../engine/commands'
+import { hoverGate } from './soundThrottle'
 import type { Album } from '@shared/protocol'
 import fontUrl from '@assets/playlist/fonts/Montserrat-VariableFont_wght.ttf?url'
 import './RackView.css'
@@ -51,8 +53,8 @@ const right = (r: Rect, dw: number): Rect => ({ ...r, x: r.x + dw }) // anchored
 // The shelf is the inner panel (assets/ui/MANIFEST.md, "Cassette rack"); it stretches with the window.
 const SHELF = { x: 17, y: 65, w: 1587, h: 845.5 }
 const SPINE_MIME = 'application/x-rack-spine' // our own reorder drags, told apart from OS file drops
-const SEARCH_BUTTON_W = 36
-const SEARCH_FIELD_W = 164
+const SEARCH_BUTTON_W = 24
+const SEARCH_FIELD_W = 180
 
 /** The cassette rack window: the album history as a row of cassette spines on the shelf. */
 export default function RackView() {
@@ -96,7 +98,8 @@ export default function RackView() {
     if (!searching) return
     const onEvent = (e: Event): void => {
       const inside = e.target instanceof Node && !!searchRef.current?.contains(e.target)
-      if (!closesSearch(e as KeyboardEvent, inside)) return
+      const onSpine = e.target instanceof Element && !!e.target.closest('.rk-spine-wrap')
+      if (!closesSearch(e as KeyboardEvent, inside, onSpine)) return
       setSearch(null)
       if (e.type === 'keydown') searchButton.current?.focus()
     }
@@ -173,6 +176,7 @@ export default function RackView() {
     window.addEventListener('blur', closePreview)
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('blur', closePreview); if (pending.current) clearTimeout(pending.current) }
   }, [])
+  const hoverOk = useRef(hoverGate(120)).current
   const playSpine = (dir: string): void => { closePreview(); window.retro.rackPlay(dir) }
   const togglePreview = (dir: string): void => {
     if (pending.current) clearTimeout(pending.current)
@@ -182,7 +186,7 @@ export default function RackView() {
   }
   const onSpineClick = (e: React.MouseEvent, dir: string): void => {
     const act = spineClick(e.detail, dragRef.current)
-    if (act === 'play') playSpine(dir)
+    if (act === 'play') { playSound('spineDouble'); playSpine(dir) }
     else if (act === 'preview') {
       if (previewDir === dir) { closePreview(); return }
       if (pending.current) clearTimeout(pending.current)
@@ -300,7 +304,7 @@ export default function RackView() {
   }, [closing])
 
   const searchWidth = searching ? SEARCH_FIELD_W : SEARCH_BUTTON_W
-  const searchLeft = R.MINIMIZE.x + dw - 12 - searchWidth
+  const searchLeft = SHELF.x + SHELF_MARGIN // the search sits at the top of the rack, over the shelf's top padding
 
   return (
     <div className="rk-stage" onDragOver={onDragOver} onDrop={onDrop} onDragEnd={() => { setGap(null); endDrag() }} onPointerDown={onStagePointerDown}>
@@ -331,6 +335,7 @@ export default function RackView() {
               onDragStart={canReorder ? (e) => { dragRef.current = true; setDragging(s.dir); closePreview(); e.dataTransfer.setData(SPINE_MIME, s.dir); e.dataTransfer.effectAllowed = 'move'; setSpineDragImage(e) } : undefined}
               style={{ width: spineW, ['--sw' as string]: `${spineW}px`, color: s.ink, background: s.image ? `${s.bg} url(${s.image}) center / cover no-repeat` : s.bg }}
               onDragEnd={endDrag}
+              onPointerEnter={(e) => { if (hoverOk(e.timeStamp, dragRef.current || e.buttons !== 0)) playSound('spineHover') }}
               onClick={(e) => onSpineClick(e, s.dir)}
               onKeyDown={(e) => onSpineKey(e, s.dir)}
               onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); closePreview(); window.retro.rackMenu(s.dir) }}
@@ -396,10 +401,10 @@ export default function RackView() {
             </div>
           )}
         </div>
-        {!searching && <div className="rk-count" style={{ left: 0, top: 0, width: searchLeft - 4, height: SHADE.rack.barH }}>{notice ?? cassetteCount(rack.spines.length)}</div>}
+        {<div className="rk-count" style={{ left: 0, top: 0, width: R.MINIMIZE.x + dw - 16, height: SHADE.rack.barH }}>{notice ?? cassetteCount(rack.spines.length)}</div>}
         {/* The only drag region ends before the interactive search and window controls. */}
-        <div className="rk-titlebar" style={{ width: searchLeft, height: SHADE.rack.barH }} />
-        <div className="rk-search" ref={searchRef} style={{ left: searchLeft, top: 0, width: searchWidth, height: SHADE.rack.barH }}>
+        <div className="rk-titlebar" style={{ width: R.MINIMIZE.x + dw - 4, height: SHADE.rack.barH }} />
+        <div className="rk-search" ref={searchRef} style={{ left: searchLeft, top: SHELF.y + 1, width: searchWidth, height: 22 }}>
           {searching && (
             <input
               ref={inputRef}

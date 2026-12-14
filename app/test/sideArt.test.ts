@@ -15,10 +15,10 @@ function pngSize(rel: string): { w: number; h: number } {
 
 for (const [name, L] of [['album', ALBUM], ['playlist', PLAYLIST]] as const) {
   test(`${name} design size is the visible base body`, () => {
-    assert.deepEqual(L.WINDOW, { w: BASE_BODY, h: BASE_BODY })
+    assert.deepEqual(L.WINDOW, { w: BASE_BODY, h: BASE_BODY + ('STRIP' in L ? L.STRIP : 0) }) // album adds its tab strip
   })
   test(`${name} layer PNGs match the design size`, () => {
-    for (const l of L.LAYERS) assert.deepEqual(pngSize(l.file), { w: L.WINDOW.w * L.ASSET_SCALE, h: L.WINDOW.h * L.ASSET_SCALE }, l.file)
+    for (const l of L.LAYERS) assert.deepEqual(pngSize(l.file), { w: BASE_BODY * L.ASSET_SCALE, h: BASE_BODY * L.ASSET_SCALE }, l.file) // the art itself is unchanged
   })
 }
 

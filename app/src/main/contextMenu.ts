@@ -29,7 +29,7 @@ const SHORTCUTS: ([label: string, key: string] | null)[] = [
 export function contextMenu(
   windows: { label: string; visible: boolean }[],
   toggle: (i: number, show: boolean) => void,
-  actions: { reset: () => void; fillGaps: () => void; toggleLock?: () => void; openFile?: () => void; openAlbum?: () => void; editAlbum?: () => void; editCassetteFace?: () => void; resetPlayer?: () => void }, // editAlbum: only while an album is loaded
+  actions: { reset: () => void; fillGaps: () => void; toggleLock?: () => void; openFile?: () => void; openAlbum?: () => void; editAlbum?: () => void; editCassetteFace?: () => void; resetPlayer?: () => void; settings?: () => void; about?: () => void; donate?: () => void }, // editAlbum: only while an album is loaded
   boost: { db: number; set: (db: number) => void },
   locked = false,
   canLock = false
@@ -61,10 +61,11 @@ export function contextMenu(
     { type: 'separator' },
     { label: 'Reset player', enabled: !!actions.resetPlayer, click: () => actions.resetPlayer?.() },
     { type: 'separator' },
-    // shortcut: placeholders that do nothing yet, wire them up when Settings, updates and About exist.
-    { label: 'Settings…' },
+    { label: 'Settings…', click: () => actions.settings?.() },
+    // shortcut: placeholder that does nothing yet, wire it up when updates exist.
     { label: 'Check for Updates…' },
-    { label: 'About' }
+    { label: 'About', click: () => actions.about?.() },
+    { label: 'Donate (bKash)…', click: () => actions.donate?.() }
   ]
 }
 

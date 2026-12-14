@@ -38,9 +38,9 @@ test('contextMenu: the Windows submenu ends with a separator, Reset Windows and 
   assert.deepEqual(calls, ['reset', 'fill'])
 })
 
-test('contextMenu: album and cassette editing precede Settings, About and Check for Updates placeholders', () => {
+test('contextMenu: album and cassette editing precede Settings, Check for Updates, About and Donate', () => {
   const labels = contextMenu(windows, () => {}, acts, boost).filter((i) => i.type !== 'separator').map((i) => i.label)
-  assert.deepEqual(labels, ['Windows', 'Volume boost', 'Keyboard Shortcuts', 'Open file…', 'Open album…', 'Edit Album…', 'Change cassette face…', 'Reset player', 'Settings…', 'Check for Updates…', 'About'])
+  assert.deepEqual(labels, ['Windows', 'Volume boost', 'Keyboard Shortcuts', 'Open file…', 'Open album…', 'Edit Album…', 'Change cassette face…', 'Reset player', 'Settings…', 'Check for Updates…', 'About', 'Donate (bKash)…'])
 })
 
 test('contextMenu: Open file and Open album run their supplied import actions', () => {
@@ -137,4 +137,12 @@ test('contextMenu: Reset player follows the edit items behind a separator and ca
   ;(menu[i].click as () => void)()
   assert.deepEqual(calls, ['reset'])
   assert.equal(contextMenu(windows, () => {}, acts, boost).find((m) => m.label === 'Reset player')?.enabled, false)
+})
+
+test('contextMenu: Settings, About and Donate run their callbacks; Check for Updates stays a stub', () => {
+  const calls: string[] = []
+  const menu = contextMenu(windows, () => {}, { ...acts, settings: () => calls.push('settings'), about: () => calls.push('about'), donate: () => calls.push('donate') }, boost)
+  for (const label of ['Settings…', 'About', 'Donate (bKash)…']) (menu.find((m) => m.label === label)!.click as () => void)()
+  assert.deepEqual(calls, ['settings', 'about', 'donate'])
+  assert.equal(menu.find((m) => m.label === 'Check for Updates…')!.click, undefined)
 })
