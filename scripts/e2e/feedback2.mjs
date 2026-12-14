@@ -49,6 +49,7 @@ async function launch() {
 }
 async function quit(app) {
   void app.player.ev('window.retro.closeWindow()')
+  for (const s of sockets.splice(0)) s.close() // an open --inspect socket makes Electron wait for the debugger and never exit
   for (let i = 0; i < 100 && (await fetch(`http://127.0.0.1:${PORT}/json/version`, { signal: AbortSignal.timeout(1000) }).then(() => true, () => false)); i++) await sleep(100)
   child.kill()
   await sleep(2000) // let the old process release the debug ports before a relaunch
