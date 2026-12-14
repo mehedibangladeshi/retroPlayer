@@ -32,13 +32,13 @@ body { background: transparent; overflow: hidden; }
 /* Plates and labels are code-drawn; album-buttons.png contained the obsolete baked labels. */
 /* Folder tabs. Plates are design px; the label is a fixed 13.5 px on screen (--s is the body scale, set by AlbumView), like the title bar, capped at 36 design px so tiny windows shrink the label instead of overflowing the plate. Idle plates end at the rule, the active one is lifted onto it. */
 .al-rule { position: absolute; background: #4a4d56; z-index: 1; pointer-events: none; }
-.al-tab { position: absolute; z-index: 2; margin: 0; padding: 0; border: 0; border-radius: 9px 9px 0 0; background: #25272c; box-shadow: inset 0 0 0 1px #3a3d44; color: #c4c7d0; font-family: Montserrat, sans-serif; font-size: min(calc(13.5px / var(--s, .38)), 36px); font-weight: 600; line-height: 1; letter-spacing: .03em; white-space: nowrap; cursor: pointer; }
-.al-tab:hover:not(:disabled):not([aria-pressed=true]) { background: #31343a; color: #fff; }
+.al-tab { position: absolute; z-index: 2; margin: 0; padding: 0; border: 0; border-radius: 9px 9px 0 0; background: #25272c; box-shadow: inset 0 0 0 1px #3a3d44; color: #737373; font-family: Montserrat, sans-serif; font-size: min(calc(13.5px / var(--s, .38)), 36px); font-weight: 400; line-height: 1; letter-spacing: .03em; white-space: nowrap; cursor: pointer; }
+.al-tab:hover:not(:disabled):not([aria-pressed=true]) { background: #31343a; color: #737373; }
 .al-tab:active:not(:disabled) { padding-top: 2px; }
-.al-tab[aria-pressed=true] { z-index: 3; background: #373a41; color: #ffffff; font-weight: 700; box-shadow: inset 0 0 0 1px #4a4d56; }
+.al-tab[aria-pressed=true] { z-index: 3; background: #373a41; color: #737373; font-weight: 400; box-shadow: inset 0 0 0 1px #4a4d56; }
 .al-tab[aria-pressed=true]::after { content: ''; position: absolute; left: 12px; right: 12px; top: 0; height: 4px; background: var(--jf-accent, #42c3e6); border-radius: 0 0 2px 2px; }
 .al-tab:focus-visible { outline: 2px solid var(--jf-accent, #42c3e6); outline-offset: -4px; }
-.al-tab:disabled { color: #868995; cursor: default; }
+.al-tab:disabled { color: #4f5158; cursor: default; }
 .al-lyrics { position: absolute; display: flex; flex-direction: column; background: var(--ly-bg, #212329); font-family: Montserrat, sans-serif; }
 .al-lyrics-head { position: relative; padding: 40px 132px 18px 56px; border-bottom: 1px solid var(--ly-rule, #33353c); }
 .al-lyrics-head h2 { margin: 0; font-size: 29px; font-weight: 700; color: var(--ly-h, #e8e8ec); letter-spacing: -.01em; overflow-wrap: anywhere; }

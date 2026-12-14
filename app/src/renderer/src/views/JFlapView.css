@@ -90,21 +90,20 @@
 .jf-preview.dragging { cursor: grabbing; }
 .jf-preview img { position: absolute; max-width: none; pointer-events: none; }
 .jf-crop-grid { position: absolute; left: 40px; top: 40px; width: 440px; height: 440px; box-sizing: border-box; box-shadow: 0 0 0 700px rgb(18 19 22 / 68%); border: 1px solid rgb(255 255 255 / 70%); pointer-events: none; background: linear-gradient(90deg, transparent 33%, rgb(255 255 255 / 40%) 33% calc(33% + 1px), transparent calc(33% + 1px) 66%, rgb(255 255 255 / 40%) 66% calc(66% + 1px), transparent calc(66% + 1px)), linear-gradient(transparent 33%, rgb(255 255 255 / 40%) 33% calc(33% + 1px), transparent calc(33% + 1px) 66%, rgb(255 255 255 / 40%) 66% calc(66% + 1px), transparent calc(66% + 1px)); }
-.jf-image-hint { font-size: 12px; color: #c4c6ce; margin: 10px 0; }
+.jf-image-hint { font-size: var(--jf-label); color: #c4c6ce; margin: 10px 0; }
 .jf-image-editor .jf-actions { width: 520px; justify-content: flex-end; }
 .jf-missing { position: absolute; inset: 80px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 16px; }
-.jf-image-error { position: absolute; bottom: 16px; left: 56px; right: 56px; color: #f0b86e; font-size: 14px; }
-.jf-editor [role=alert] { color: #f0b86e; font-size: 13px; max-width: 520px; overflow-wrap: anywhere; }
+.jf-image-error { position: absolute; bottom: 16px; left: 56px; right: 56px; color: #f0b86e; font-size: var(--jf-label); }
+.jf-editor [role=alert] { color: #f0b86e; font-size: var(--jf-label); max-width: 520px; overflow-wrap: anywhere; }
 
 .jf-zoom { display: flex; align-items: center; gap: 10px; width: 520px; margin-bottom: 12px; }
 .jf-zoom input { appearance: none; flex: 1; height: 4px; margin: 8px 0; border-radius: 2px; background: #555962; cursor: pointer; }
 .jf-zoom input::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; border-radius: 50%; border: 1px solid #e8e8ec; background: #c9cad1; }
 .jf-zoom input:disabled { opacity: .5; cursor: default; }
 .jf-zoom input:focus-visible { outline: 2px solid var(--jf-accent, #42c3e6); outline-offset: 2px; }
-.jf-zoom-button { width: 28px; height: 28px; border-radius: 50%; padding: 0; background: #373a41; border: 1px solid #4a4d56; font-size: 16px; color: #dcdce1; cursor: pointer; }
+.jf-zoom-button { width: var(--jf-btn-h); height: var(--jf-btn-h); border-radius: 50%; padding: 0; background: #373a41; border: 1px solid #4a4d56; font-size: var(--jf-body); color: #dcdce1; cursor: pointer; }
 .jf-zoom-button:disabled { opacity: .5; cursor: default; }
 .jf-image-options { display: flex; gap: 10px; }
-.jf-image-options .jf-btn { height: 30px; padding: 0 12px; font-size: 12px; }
 
 .jf-palette-anchor { position: absolute; right: 28px; top: 4px; z-index: 20; }
 .jf-palette-button { display: grid; place-items: center; width: 19px; height: 19px; padding: 0; border: 1px solid #555861; border-radius: 50%; background: #303239; color: #9d9fa9; cursor: pointer; }

@@ -39,14 +39,14 @@ test('tabs do not overlap each other', () => {
   for (let i = 0; i < 2; i++) assert.ok(tabRect(i, true).x + tabRect(i, true).w < tabRect(i + 1, true).x)
 })
 
-test('tab labels are 13.5 px on screen when they fit, bold, and never overflow their plates down to the minimum window', () => {
+test('tab labels are 13.5 px on screen when they fit, regular weight, and never overflow their plates down to the minimum window', () => {
   const m = decl('.al-tab', 'font-size').match(/^min\(calc\(([\d.]+)px \/ var\(--s[^)]*\)\), ([\d.]+)px\)$/)
   assert.ok(m, 'font-size is min(screen size / scale, design cap)')
   const [screen, cap] = [parseFloat(m[1]), parseFloat(m[2])]
   assert.ok(screen >= 13)
   assert.ok(cap <= tabRect(0, false).h * 0.85, 'label fits the plate height')
-  assert.ok(parseInt(decl('.al-tab', 'font-weight'), 10) >= 600)
-  assert.ok(parseInt(decl('.al-tab[aria-pressed=true]', 'font-weight'), 10) >= 700)
+  assert.equal(parseInt(decl('.al-tab', 'font-weight'), 10), 400) // Montserrat regular, never bold
+  assert.equal(parseInt(decl('.al-tab[aria-pressed=true]', 'font-weight'), 10), 400)
   const spacing = parseFloat(decl('.al-tab', 'letter-spacing')) // em
   const MIN_SCALE = (200 - 34) * (937 / 935) / 937 // supported minimum window height 200 minus the bar
   for (const scale of [0.38, MIN_SCALE]) {
@@ -57,15 +57,16 @@ test('tab labels are 13.5 px on screen when they fit, bold, and never overflow t
   }
 })
 
-test('tab text meets AA when idle and stays legible (>= 3:1) but dimmer when disabled', () => {
+test('tab text uses the window-title grey (>= 3:1 on the plate) and is dimmer when disabled', () => {
   const plate = decl('.al-tab', 'background')
   const idle = decl('.al-tab', 'color'), on = decl('.al-tab[aria-pressed=true]', 'color'), off = decl('.al-tab:disabled', 'color')
-  assert.ok(contrast(idle, plate) >= 4.5, `idle ${contrast(idle, plate)}`)
-  assert.ok(contrast(on, decl('.al-tab[aria-pressed=true]', 'background')) >= 4.5)
-  assert.ok(contrast(off, plate) >= 3 && contrast(off, plate) < contrast(idle, plate))
+  assert.equal(idle.toLowerCase(), '#737373') // same grey as the other windows' titles (RACK_TITLE.color)
+  assert.equal(on.toLowerCase(), '#737373')
+  assert.ok(contrast(idle, plate) >= 3, `idle ${contrast(idle, plate)}`)
+  assert.ok(contrast(off, plate) < contrast(idle, plate))
 })
 
-test('the active tab differs by more than colour: lifted, bolder, with an accent bar', () => {
+test('the active tab differs by more than colour: lifted, with an accent bar', () => {
   assert.ok(css.includes('.al-tab[aria-pressed=true]::after'))
   assert.notEqual(tabRect(1, true).h, tabRect(1, false).h)
 })
