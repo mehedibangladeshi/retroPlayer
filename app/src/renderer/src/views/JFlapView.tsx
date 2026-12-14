@@ -1,8 +1,9 @@
 import { ACCENT_FALLBACK, ACCENT_PRESETS } from '@shared/jFlapAccent'
+import { contrastGrade, contrastRatio, coverFlapTheme, DEFAULT_FLAP_THEME, FLAP_THEME_PAIRS, isReadable, parseFlapTheme, type FlapTheme } from '@shared/flapTheme'
 import { clampCrop, cropPixels, panCrop, zoomCrop, type Crop } from '@shared/jFlapCrop'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { flapClamp, flapGeometry, flapMoveTarget, flapPageKey, flapScrollLeft, flapSelect, flapSettle, flapShownPages, FLAP_BAR, FLAP_BORDER } from '@shared/flapGeometry'
-import { FLAP_MAX_PAGES, flapHinges } from '@shared/jFlap'
+import { FLAP_MAX_PAGES, flapFrameShown, flapHinges, flapScrollBehavior, flapStrip, flapTextCanScroll, flapVisiblePages, flapWheelDelta } from '@shared/jFlap'
 import { FLAP_TEXT_DEFAULT, FLAP_TEXT_SIZES, flapTextSizes, stepFlapTextSize } from '@shared/flapTextSize'
 import type { FlapPendingMove } from '@shared/flapGeometry'
 import type { FlapImagePick, FlapState, TextPage } from '@shared/jFlap'
@@ -12,16 +13,60 @@ import { latestSave } from '../latestSave'
 import fontUrl from '../../../../../assets/font/Montserrat/Montserrat-VariableFont_wght.ttf?url'
 import './JFlapView.css'
 
+function themeStyle(theme?: FlapTheme): CSSProperties | undefined {
+  if (theme) return { '--jf-text-bg': theme.bg, '--jf-text-fg': theme.text } as CSSProperties
+  return undefined
+}
+
+function DescriptionTheme({ cover, description, theme, onChange }: { cover?: FlapTheme; description?: string; theme?: FlapTheme; onChange: (theme: FlapTheme | null) => void }) {
+  const preview = theme ?? DEFAULT_FLAP_THEME
+  const ratio = contrastRatio(preview)
+  const grade = contrastGrade(ratio)
+  const [tooLow, setTooLow] = useState(false)
+  const matches = (pair: FlapTheme): boolean => theme?.bg === pair.bg && theme.text === pair.text
+  const setColour = (field: keyof FlapTheme, value: string): void => {
+    const pair = parseFlapTheme({ ...preview, [field]: value })
+    setTooLow(!pair)
+    if (pair) onChange(pair)
+  }
+
+  return <section aria-label="Description theme">
+    <h5>Description theme</h5>
+    <div className="jf-theme-pairs" role="group" aria-label="Theme pairs">{FLAP_THEME_PAIRS.map(pair =>
+      <button key={pair.name} className="jf-theme-pair" style={themeStyle(pair)} aria-pressed={matches(pair)} onClick={() => onChange(pair)}>{pair.name}<small>Aa body text</small></button>
+    )}</div>
+    <button className="jf-auto" aria-pressed={!!cover && matches(cover)} disabled={!cover} onClick={() => { if (cover) onChange(cover) }}>Automatic from cover</button>
+    <h5>Custom</h5>
+    <div className="jf-custom">
+      <input type="color" value={preview.bg} aria-label="Background" onInput={e => setColour('bg', e.currentTarget.value)} />
+      <input type="color" value={preview.text} aria-label="Text" onInput={e => setColour('text', e.currentTarget.value)} />
+      <span>Background / Text</span>
+    </div>
+    <p className="jf-theme-preview" aria-label="Description preview" style={themeStyle(preview)}>{description ?? 'Aa body text'}</p>
+    {tooLow && <p className="jf-theme-low" role="alert">Too low to read: not saved.</p>}
+    <div className="jf-theme-readability">Readability <output className={isReadable(ratio) ? 'ok' : grade === 'Low' ? 'bad' : 'mid'} title={`Contrast ${ratio.toFixed(1)}:1`}>{ratio.toFixed(1)}:1 {grade}</output></div>
+    <p className="jf-palette-note">Saved for this album. <button className="jf-auto jf-theme-reset" disabled={!theme} onClick={() => onChange(null)}>Reset to default</button></p>
+  </section>
+}
+
 function AccentPalette({ state }: { state: FlapState }) {
   const [open, setOpen] = useState(false)
+  const [section, setSection] = useState<'accent' | 'description'>('accent')
   const [error, setError] = useState('')
+  const [themeError, setThemeError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [draft, setDraft] = useState<{ theme: FlapTheme | null }>()
   const box = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const accent = state.accent ?? ACCENT_FALLBACK
   useEffect(() => {
     if (!open) return
-    const blur = (): void => setOpen(false)
+    const blur = (): void => {
+      // A native colour chooser may temporarily take focus from the window.
+      const active = document.activeElement
+      if (active?.matches('input[type=color]') && box.current?.contains(active)) return
+      setOpen(false)
+    }
     const outside = (e: PointerEvent): void => { if (!box.current?.contains(e.target as Node)) setOpen(false) }
     const escape = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); setOpen(false); trigger.current?.focus() }
@@ -38,18 +83,41 @@ function AccentPalette({ state }: { state: FlapState }) {
     catch (err) { setError(String(err)) }
     finally { setSaving(false) }
   }))
+  const [saveTheme] = useState(() => latestSave(async (theme: FlapTheme | null): Promise<void> => {
+    if (!state.dir) return
+    try { await window.retro.saveJFlapTheme({ dir: state.dir, revision: state.revision, theme }); setThemeError('') }
+    catch (err) { setThemeError(String(err)) }
+  }))
+  const chooseTheme = (theme: FlapTheme | null): void => {
+    const pair = theme && parseFlapTheme(theme)
+    if (pair === undefined) return
+    const choice = { theme: pair }
+    setDraft(choice)
+    void saveTheme(choice.theme).then(() => setDraft(current => current === choice ? undefined : current))
+  }
+  const theme = draft ? draft.theme ?? undefined : parseFlapTheme(state.flapTheme)
+  const cover = state.coverSwatches?.[0]
   const swatches = (label: string, colours: readonly string[]): React.ReactNode => <>
     <h5>{label}</h5><div className="jf-swatches" role="group" aria-label={label}>{colours.map(colour => <button key={colour} className="jf-swatch" aria-label={`Accent ${colour}`} aria-pressed={accent === colour} style={{ background: colour }} disabled={saving} onClick={() => void save(colour)} />)}</div>
   </>
   return <div className="jf-palette-anchor" ref={box}>
     <button ref={trigger} className="jf-palette-button" aria-label="Accent colour" title="Accent colour" aria-expanded={open} onClick={() => setOpen(!open)}><svg viewBox="0 0 16 16"><path d="M8 1.5a6.5 6.5 0 100 13c1 0 1.4-.7 1-1.5-.5-1 .1-1.8 1.1-1.8H12a2.5 2.5 0 002.5-2.5C14.5 4.6 11.6 1.5 8 1.5z" /><circle cx="5" cy="7" r=".7" /><circle cx="8" cy="4.8" r=".7" /><circle cx="11" cy="7" r=".7" /></svg></button>
     {open && <div className="jf-palette" role="dialog" aria-label="Accent colour palette">
-      {swatches('From cover', state.coverSwatches ?? [])}
-      <button className="jf-auto" aria-label="Use automatic cover accent" aria-pressed={!!state.accentAutomatic} disabled={saving} onClick={() => void save(null)}>Automatic from cover</button>
-      {swatches('Presets', ACCENT_PRESETS)}
-      <h5>Custom</h5><div className="jf-custom"><input type="color" aria-label="Custom accent colour" value={accent} onChange={e => void save(e.target.value)} /><span>{accent}</span></div>
-      <p className="jf-palette-note">Saved for this album.</p>
-      {error && <p role="alert">{error}</p>}
+      <div className="jf-palette-sections" role="group" aria-label="Palette section">
+        <button aria-pressed={section === 'accent'} onClick={() => setSection('accent')}>Accent</button>
+        <button aria-pressed={section === 'description'} onClick={() => setSection('description')}>Description theme</button>
+      </div>
+      {section === 'accent' ? <>
+        {swatches('From cover', state.coverSwatches ?? [])}
+        <button className="jf-auto" aria-label="Use automatic cover accent" aria-pressed={!!state.accentAutomatic} disabled={saving} onClick={() => void save(null)}>Automatic from cover</button>
+        {swatches('Presets', ACCENT_PRESETS)}
+        <h5>Custom</h5><div className="jf-custom"><input type="color" aria-label="Custom accent colour" value={accent} onChange={e => void save(e.target.value)} /><span>{accent}</span></div>
+        <p className="jf-palette-note">Saved for this album.</p>
+        {error && <p role="alert">{error}</p>}
+      </> : <>
+        <DescriptionTheme cover={cover ? coverFlapTheme(cover) : undefined} description={state.pages.find((page): page is TextPage => page.type === 'text' && !!page.description)?.description} theme={theme} onChange={chooseTheme} />
+        {themeError && <p role="alert">{themeError}</p>}
+      </>}
     </div>}
   </div>
 }
@@ -139,6 +207,7 @@ function PageContent({ state, index }: { state: FlapState; index: number }) {
   const [image, setImage] = useState<FlapImagePick | null>(null)
   const [picking, setPicking] = useState(false)
   const page = state.pages[index]
+  const theme = parseFlapTheme(state.flapTheme)
   const cancel = (): void => { setEdit(null); setImage(null); window.retro.jFlapEntry(null, state.revision) }
   const clear = async (): Promise<void> => {
     if (!state.dir) return
@@ -156,7 +225,7 @@ function PageContent({ state, index }: { state: FlapState; index: number }) {
     
     {image ? <ImageEditor state={state} index={index} pick={image} cancel={cancel} /> : edit !== null || (index === state.pages.length && state.draft === 'text') ? <TextEditor state={state} index={edit ?? state.pages.length} page={page?.type === 'text' ? page : undefined} cancel={cancel} /> : page ? <>
       {page.type === 'image' ? page.dataUrl ? <img className="jf-image" src={page.dataUrl} alt={`Page ${index + 1} image`} /> : <div className="jf-missing" role="status"><p>This image is missing. Choose another image or clear this page.</p><button className="jf-btn" disabled={picking} onClick={() => void pick()}>Replace image</button></div> : <div className={`jf-text ${page.title && page.description ? 'both' : page.title ? 'title-only' : 'desc-only'}`} tabIndex={0} aria-label={`Page ${index + 1} text`}>
-        {page.title && <h3>{page.title}</h3>}{page.title && page.description && <hr />}{page.description && <p>{page.description}</p>}
+        {page.title && <h3>{page.title}</h3>}{page.title && page.description && <hr />}{page.description && <p className={theme ? 'jf-themed-description' : undefined} style={themeStyle(theme)}>{page.description}</p>}
       </div>}
       <div className="jf-tools"><button className="jf-btn" aria-label={`Edit page ${index + 1}`} disabled={picking} onClick={() => page.type === 'image' ? void pick(!!page.dataUrl) : setEdit(index)}>{page.type === 'image' && !page.dataUrl ? 'Replace image' : 'Edit'}</button><button className="jf-btn" aria-label={`Clear page ${index + 1}`} onClick={() => setConfirm(index)}>Clear</button></div>
 
@@ -184,10 +253,26 @@ function Spread({ state, scale, reduced, selected, onSelect }: { state: FlapStat
   // A move or a new selection scrolls its page into view (declared first so the newest-page scroll below wins on open).
   useEffect(() => {
     const el = scroller.current
-    if (el && visible > 3) el.scrollTo({ left: flapScrollLeft(selected, el.scrollLeft, el.clientWidth, scale), behavior: 'smooth' })
-  }, [selected, scale, visible])
+    if (el && flapStrip(visible)) el.scrollTo({ left: flapScrollLeft(selected, el.scrollLeft, el.clientWidth, scale), behavior: flapScrollBehavior(reduced) })
+  }, [selected, scale, visible, reduced])
   // The window shows three pages; bring the newest one into view when there are more.
-  useEffect(() => { scroller.current?.scrollTo({ left: Math.max(0, visible - 3) * 792 * scale, behavior: 'smooth' }) }, [visible, scale])
+  useEffect(() => { scroller.current?.scrollTo({ left: Math.max(0, visible - 3) * 792 * scale, behavior: flapScrollBehavior(reduced) }) }, [visible, scale, reduced])
+  // Vertical wheel scrolls the strip sideways, unless the pointer is over page text that can still scroll that way.
+  useEffect(() => {
+    const el = scroller.current
+    if (!el || !flapStrip(visible)) return
+    const wheel = (e: WheelEvent): void => {
+      if (e.defaultPrevented || (e.target as Element).closest('.jf-editor, textarea, input')) return
+      const text = (e.target as Element).closest('.jf-text')
+      if (text && flapTextCanScroll(text.scrollTop, text.clientHeight, text.scrollHeight, e.deltaY) && text.scrollHeight > text.clientHeight) return
+      const d = flapWheelDelta(e.deltaX, e.deltaY, e.deltaMode, el.scrollLeft, el.scrollWidth - el.clientWidth)
+      if (d === null) return
+      e.preventDefault()
+      el.scrollBy({ left: d, behavior: flapScrollBehavior(reduced) })
+    }
+    el.addEventListener('wheel', wheel, { passive: false })
+    return () => el.removeEventListener('wheel', wheel)
+  }, [visible, reduced])
   const hinges = flapHinges(motion.previous, motion.visible, reduced)
   const hinge = (index: number): { angle: number; delay: number } => index < 3 ? hinges[index] : { angle: index < motion.visible ? 0 : index % 2 ? -172 : 172, delay: 0 }
   const page = (index: number): React.ReactNode => {
@@ -204,7 +289,7 @@ function Spread({ state, scale, reduced, selected, onSelect }: { state: FlapStat
       {index < FLAP_MAX_PAGES - 1 && page(index + 1)}
     </div>
   }
-  const strip = visible > 3
+  const strip = flapStrip(visible)
   const choose = (e: React.SyntheticEvent): void => {
     const index = flapSelect(Number((e.target as Element).closest('.jf-face')?.getAttribute('data-index')), state.pages.length)
     if (index !== null) onSelect(index)
@@ -256,6 +341,8 @@ export default function JFlapView() {
   const stepText = (dir: 1 | -1): void => { const next = stepFlapTextSize(textStep, dir); setTextStep(next); window.retro.setFlapTextSize(next) }
   const t = flapTextSizes(textStep)
   const [pageSize, setPageSize] = useState(Math.max(1, flapGeometry(window.innerHeight).page))
+  const [innerWidth, setInnerWidth] = useState(window.innerWidth)
+  const framed = !!state && flapFrameShown(state.open, innerWidth, pageSize, flapVisiblePages(state.open, state.pages.length, state.reveal), FLAP_BORDER)
   const [reduced, setReduced] = useState(matchMedia('(prefers-reduced-motion: reduce)').matches)
   useEffect(() => {
     const media = matchMedia('(prefers-reduced-motion: reduce)')
@@ -267,11 +354,13 @@ export default function JFlapView() {
   useEffect(() => {
     const resize = (): void => { if (window.innerHeight > FLAP_BAR + 2 * FLAP_BORDER) setPageSize(flapGeometry(window.innerHeight).page) }
     window.addEventListener('resize', resize)
+    const width = (): void => setInnerWidth(window.innerWidth)
+    window.addEventListener('resize', width)
     const key = (e: KeyboardEvent): void => { if (e.key === 'Escape') window.retro.foldJFlap() }
     window.addEventListener('keydown', key)
-    return () => { window.removeEventListener('resize', resize); window.removeEventListener('keydown', key) }
+    return () => { window.removeEventListener('resize', resize); window.removeEventListener('resize', width); window.removeEventListener('keydown', key) }
   }, [])
-  return <div className="jf-stage" style={{ '--jf-accent': state?.accent ?? ACCENT_FALLBACK, '--jf-page': `${pageSize}px`, '--jf-border': `${FLAP_BORDER}px`, '--jf-body': `${t.body}px`, '--jf-body-only': `${t.bodyOnly}px`, '--jf-title': `${t.title}px`, '--jf-title-only': `${t.titleOnly}px`, '--jf-label': `${t.label}px`, '--jf-btn-font': `${t.button}px`, '--jf-btn-h': `${t.buttonHeight}px`, '--jf-btn-pad': `${t.buttonPad}px` } as CSSProperties}>
+  return <div className={`jf-stage${framed ? ' framed' : ''}`} style={{ '--jf-accent': state?.accent ?? ACCENT_FALLBACK, '--jf-page': `${pageSize}px`, '--jf-border': `${FLAP_BORDER}px`, '--jf-body': `${t.body}px`, '--jf-body-only': `${t.bodyOnly}px`, '--jf-title': `${t.title}px`, '--jf-title-only': `${t.titleOnly}px`, '--jf-label': `${t.label}px`, '--jf-btn-font': `${t.button}px`, '--jf-btn-h': `${t.buttonHeight}px`, '--jf-btn-pad': `${t.buttonPad}px` } as CSSProperties}>
     <style>{`@font-face { font-family: 'Montserrat'; src: url(${fontUrl}) format('truetype'); font-weight: 100 900; }`}</style>
     <div className="jf-bar"><div className="jf-titlebar" />{state?.open && <SizeButtons step={textStep} onStep={stepText} />}{state?.open && <MoveButtons state={state} selected={selected} busy={!!pending} onMove={move} />}{state?.open && <AccentPalette key={`${state.dir}:${state.revision}`} state={state} />}<button className="jf-chrome jf-close" aria-label="Close J-Flap" onClick={() => window.retro.closeWindow()} /></div>
     {state && <Spread key={state.dir} state={state} scale={pageSize / 794} reduced={reduced} selected={selected} onSelect={setSelected} />}

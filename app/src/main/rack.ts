@@ -1,4 +1,6 @@
 import { accentColour } from '@shared/jFlapAccent'
+import { parseFlapTheme } from '@shared/flapTheme'
+import { parseLyricsTheme } from '@shared/lyricsTheme'
 import { FLAP_MAX_PAGES } from '@shared/jFlap'
 import { imagePage } from '@shared/jFlapImage'
 import { textPage } from '@shared/jFlapText'
@@ -35,6 +37,10 @@ export function parseAlbumCustom(v: unknown): AlbumCustom | undefined {
   const c: AlbumCustom = {}
   const accent = accentColour(o.accent)
   if (accent) c.accent = accent
+  const flapTheme = parseFlapTheme(o.flapTheme)
+  if (flapTheme) c.flapTheme = flapTheme
+  const lyricsTheme = parseLyricsTheme(o.lyricsTheme)
+  if (lyricsTheme) c.lyricsTheme = lyricsTheme
   if (typeof o.cover === 'string' && COVER_NAME.test(o.cover)) c.cover = o.cover
   if (typeof o.spineOffset === 'number' && o.spineOffset >= 0 && o.spineOffset <= 1) c.spineOffset = o.spineOffset
   if (typeof o.spineColor === 'string' && HEX.test(o.spineColor)) c.spineColor = o.spineColor

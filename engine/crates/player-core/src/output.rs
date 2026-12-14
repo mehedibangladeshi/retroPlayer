@@ -76,7 +76,7 @@ impl Mixer {
 
     /// Add active clips onto `out` (which already holds music or silence).
     /// Runs inside the audio callback: no allocation, locking or blocking.
-    fn mix<T>(&mut self, out: &mut [T])
+    fn mix<T>(&mut self, out: &mut [T], gain: f32)
     where
         T: Sample + FromSample<f32>,
         f32: FromSample<T>,
@@ -106,17 +106,20 @@ impl Mixer {
         if self.voices.iter().all(Option::is_none) {
             return;
         }
-        for (i, dst) in out.iter_mut().enumerate() {
-            let mut s = f32::from_sample(*dst);
-            for v in self.voices.iter().flatten() {
-                let idx = v.pos + i;
-                // Loop voices are never empty (rejected in `start`).
-                if let Some(x) = v.clip.get(if v.looping { idx % v.clip.len() } else { idx }) {
-                    s += x;
+        if gain > 0.0 {
+            for (i, dst) in out.iter_mut().enumerate() {
+                let mut s = f32::from_sample(*dst);
+                for v in self.voices.iter().flatten() {
+                    let idx = v.pos + i;
+                    // Loop voices are never empty (rejected in `start`).
+                    if let Some(x) = v.clip.get(if v.looping { idx % v.clip.len() } else { idx }) {
+                        s += x * gain;
+                    }
                 }
+                *dst = T::from_sample(s.clamp(-1.0, 1.0));
             }
-            *dst = T::from_sample(s.clamp(-1.0, 1.0));
         }
+        // Muted voices still advance so clips keep their timing.
         for slot in &mut self.voices {
             if let Some(v) = slot {
                 v.pos += out.len();
@@ -147,6 +150,11 @@ pub fn gain_for(volume: f32) -> f32 {
     10f32.powf(2.0 * (volume.min(1.0) - 1.0))
 }
 
+/// Clamp a volume to 0..=1, treating NaN as mute.
+pub(crate) fn clamp_volume(volume: f32) -> f32 {
+    if volume > 0.0 { volume.min(1.0) } else { 0.0 }
+}
+
 /// State shared between the control side and the audio callback. Atomics only.
 #[derive(Debug)]
 struct Shared {
@@ -167,8 +175,10 @@ struct Shared {
     eof: AtomicBool,
     /// Set by the stream error callback on a fatal device error.
     failed: AtomicBool,
-    /// Output gain as `f32` bits (see `gain_for`).
+    /// Music knob gain as `f32` bits (see `gain_for`).
     gain: AtomicU32,
+    /// Linear key-sound gain as `f32` bits (0..=1).
+    sound_gain: AtomicU32,
     /// Music boost in dB as `f32` bits (0..=12), applied by the limiter.
     boost: AtomicU32,
     /// The levels thread, unparked when playback starts.
@@ -186,6 +196,7 @@ impl Default for Shared {
             eof: AtomicBool::new(false),
             failed: AtomicBool::new(false),
             gain: AtomicU32::new(1.0f32.to_bits()),
+            sound_gain: AtomicU32::new(1.0f32.to_bits()),
             boost: AtomicU32::new(0.0f32.to_bits()),
             levels_thread: OnceLock::new(),
         }
@@ -425,10 +436,15 @@ impl OutputHandle {
         self.shared.underruns.load(Ordering::Relaxed)
     }
 
-    /// Set the output gain (linear, see `gain_for`); applies on the next callback.
+    /// Set the music gain (linear, see `gain_for`); applies on the next callback.
     pub fn set_gain(&self, gain: f32) {
         // Relaxed: a lone value, nothing else is published through it.
         self.shared.gain.store(gain.to_bits(), Ordering::Relaxed);
+    }
+
+    /// Set the linear key-sound gain; applies on the next callback.
+    pub(crate) fn set_sound_gain(&self, gain: f32) {
+        self.shared.sound_gain.store(clamp_volume(gain).to_bits(), Ordering::Relaxed);
     }
 
     /// Set the music boost in dB (clamped to 0..=12, NaN is 0); applies on the
@@ -493,16 +509,17 @@ where
         .map_err(map_err)
 }
 
-/// Device-independent callback body: music (boosted and limited), then key
-/// sounds on top (not boosted), then the knob gain and meter tap over it all.
+/// Render music with its boost, limiter and knob gain, mix in key sounds at
+/// their own gain, then tap the actual device output for the meters.
 fn callback<T>(music: &mut Music, mixer: &mut Mixer, tap: &mut Producer<f32>, data: &mut [T], shared: &Shared)
 where
     T: Sample + FromSample<f32>,
     f32: FromSample<T>,
 {
     music.render(data, shared);
-    mixer.mix(data);
-    post(data, music.channels, shared, tap);
+    let sound_gain = f32::from_bits(shared.sound_gain.load(Ordering::Relaxed));
+    mixer.mix(data, sound_gain);
+    tap_output(data, music.channels, tap);
 }
 
 /// Callback-side music path: the ring consumer plus the boost limiter and its
@@ -552,6 +569,7 @@ impl Music {
             return;
         }
         let boost = f32::from_bits(shared.boost.load(Ordering::Relaxed));
+        let gain = f32::from_bits(shared.gain.load(Ordering::Relaxed));
         let ch = self.channels;
         let mut played = 0;
         // A partial fill across several chunks still counts once per callback.
@@ -580,7 +598,7 @@ impl Music {
             let whole = dst.len() / ch * ch;
             self.limiter.process(&mut buf[..whole], boost);
             for (d, s) in dst.iter_mut().zip(buf.iter()) {
-                *d = T::from_sample(*s);
+                *d = T::from_sample(*s * gain);
             }
             played += frames;
         }
@@ -593,24 +611,18 @@ impl Music {
     }
 }
 
-/// Apply the output gain and copy the post-gain signal (mono-mixed) to the tap.
-fn post<T>(out: &mut [T], channels: usize, shared: &Shared, tap: &mut Producer<f32>)
+/// Copy the final device signal (mono-mixed) to the tap.
+fn tap_output<T>(out: &[T], channels: usize, tap: &mut Producer<f32>)
 where
-    T: Sample + FromSample<f32>,
+    T: Sample,
     f32: FromSample<T>,
 {
-    // REAL-TIME: atomics and a non-blocking ring push only. A full tap drops
+    // REAL-TIME: a non-blocking ring push only. A full tap drops
     // the frame; the meters are allowed to miss audio, the device is not.
-    let gain = f32::from_bits(shared.gain.load(Ordering::Relaxed));
     let channels = channels.max(1);
     let inv = 1.0 / channels as f32;
-    for frame in out.chunks_mut(channels) {
-        let mut sum = 0.0;
-        for s in frame.iter_mut() {
-            let v = f32::from_sample(*s) * gain;
-            *s = T::from_sample(v);
-            sum += v;
-        }
+    for frame in out.chunks(channels) {
+        let sum: f32 = frame.iter().copied().map(f32::from_sample).sum();
         let _ = tap.push(sum * inv);
     }
 }
@@ -652,35 +664,36 @@ mod tests {
     }
 
     #[test]
-    fn post_scales_output_and_taps_post_gain_mono() {
-        let shared = Shared::default();
+    fn callback_taps_the_final_mono_mix() {
+        let (_p, mut music, shared) = setup(&[0.5, 0.5]);
+        shared.playing.store(true, Ordering::Relaxed);
         shared.gain.store(0.5f32.to_bits(), Ordering::Relaxed);
+        shared.sound_gain.store(0.5f32.to_bits(), Ordering::Relaxed);
+        let (mut keys, mut mixer) = mixer();
+        keys.push(voice(&[0.5, 0.0, -0.5, 0.0])).ok().unwrap();
         let (mut tap, mut rx) = RingBuffer::<f32>::new(8);
-        let mut out = [0.5f32, 0.5, 1.0, -1.0];
-        post(&mut out, 2, &shared, &mut tap);
-        assert_eq!(out, [0.25, 0.25, 0.5, -0.5]);
-        assert_eq!(rx.pop(), Ok(0.25));
-        assert_eq!(rx.pop(), Ok(0.0));
+        let mut out = [0.0f32; 4];
+        callback(&mut music, &mut mixer, &mut tap, &mut out, &shared);
+        assert_eq!(out, [0.25, 0.0, 0.0, 0.25]);
+        assert_eq!(rx.pop(), Ok(0.125));
+        assert_eq!(rx.pop(), Ok(0.125));
         assert!(rx.pop().is_err());
     }
 
     #[test]
-    fn post_scales_integer_output() {
-        let shared = Shared::default();
+    fn music_gain_scales_integer_output() {
+        let (_p, mut music, shared) = setup(&[0.5, 0.5]);
+        shared.playing.store(true, Ordering::Relaxed);
         shared.gain.store(0.5f32.to_bits(), Ordering::Relaxed);
-        let (mut tap, _rx) = RingBuffer::<f32>::new(8);
-        let mut out = [i16::MAX];
-        post(&mut out, 1, &shared, &mut tap);
-        assert!((i32::from(out[0]) - 16383).abs() <= 1, "got {}", out[0]);
+        let mut out = [0i16; 4];
+        music.render(&mut out, &shared);
+        assert!((i32::from(out[2]) - 8192).abs() <= 1, "got {}", out[2]);
     }
 
     #[test]
     fn full_tap_drops_samples_without_blocking() {
-        let shared = Shared::default();
         let (mut tap, mut rx) = RingBuffer::<f32>::new(1);
-        let mut out = [0.1f32, 0.2, 0.3];
-        post(&mut out, 1, &shared, &mut tap);
-        assert_eq!(out, [0.1, 0.2, 0.3]);
+        tap_output(&[0.1f32, 0.2, 0.3], 1, &mut tap);
         assert_eq!(rx.pop(), Ok(0.1));
         assert!(rx.pop().is_err());
     }
@@ -835,13 +848,13 @@ mod tests {
         let clip: Clip = [0.1f32, 0.2, 0.3].into();
         p.push(Cmd::Loop(clip)).ok().unwrap();
         let mut out = [0.0f32; 2];
-        m.mix(&mut out);
+        m.mix(&mut out, 1.0);
         assert_eq!(out, [0.1, 0.2]);
         out = [0.0; 2];
-        m.mix(&mut out);
+        m.mix(&mut out, 1.0);
         assert_eq!(out, [0.3, 0.1]);
         out = [0.0; 2];
-        m.mix(&mut out);
+        m.mix(&mut out, 1.0);
         assert_eq!(out, [0.2, 0.3]);
     }
 
@@ -852,11 +865,11 @@ mod tests {
         p.push(Cmd::Loop(clip.clone())).ok().unwrap();
         p.push(Cmd::Play(clip.clone())).ok().unwrap();
         let mut out = [0.0f32; 2];
-        m.mix(&mut out);
+        m.mix(&mut out, 1.0);
         assert!((out[0] - 0.2).abs() < 1e-6);
         p.push(Cmd::Stop(clip)).ok().unwrap();
         let mut out = [0.0f32; 2];
-        m.mix(&mut out);
+        m.mix(&mut out, 1.0);
         assert_eq!(out, [0.0, 0.0]);
         assert!(m.voices.iter().all(Option::is_none));
     }
@@ -868,7 +881,7 @@ mod tests {
         p.push(Cmd::Loop(clip.clone())).ok().unwrap();
         p.push(Cmd::Loop(clip)).ok().unwrap();
         let mut out = [0.0f32; 2];
-        m.mix(&mut out);
+        m.mix(&mut out, 1.0);
         assert!((out[0] - 0.1).abs() < 1e-6, "got {}", out[0]);
     }
 
@@ -879,7 +892,7 @@ mod tests {
             p.push(Cmd::Loop([0.1f32; 4].into())).ok().unwrap();
         }
         let mut out = [0.0f32; 2];
-        m.mix(&mut out);
+        m.mix(&mut out, 1.0);
         assert!((out[0] - 0.1 * MAX_VOICES as f32).abs() < 1e-6, "got {}", out[0]);
     }
 
@@ -887,7 +900,7 @@ mod tests {
     fn idle_mixer_leaves_output_untouched() {
         let (_p, mut m) = mixer();
         let mut out = [0.25f32, -0.5];
-        m.mix(&mut out);
+        m.mix(&mut out, 1.0);
         assert_eq!(out, [0.25, -0.5]);
     }
 
@@ -896,10 +909,10 @@ mod tests {
         let (mut p, mut m) = mixer();
         p.push(voice(&[0.1, 0.2, 0.3])).ok().unwrap();
         let mut out = [0.5f32, 0.5];
-        m.mix(&mut out);
+        m.mix(&mut out, 1.0);
         assert_eq!(out, [0.6, 0.7]);
         let mut out = [0.0f32, 0.0];
-        m.mix(&mut out);
+        m.mix(&mut out, 1.0);
         assert_eq!(out, [0.3, 0.0]);
         assert!(m.voices.iter().all(Option::is_none));
     }
@@ -910,7 +923,7 @@ mod tests {
         p.push(voice(&[0.75, -0.75])).ok().unwrap();
         p.push(voice(&[0.75, -0.75])).ok().unwrap();
         let mut out = [0.0f32, 0.0];
-        m.mix(&mut out);
+        m.mix(&mut out, 1.0);
         assert_eq!(out, [1.0, -1.0]);
     }
 
@@ -921,7 +934,7 @@ mod tests {
             p.push(voice(&[0.1; 4])).ok().unwrap();
         }
         let mut out = [0.0f32; 2];
-        m.mix(&mut out);
+        m.mix(&mut out, 1.0);
         assert!((out[0] - 0.1 * MAX_VOICES as f32).abs() < 1e-6, "got {}", out[0]);
         assert_eq!(p.slots(), MAX_VOICES * 2);
     }
@@ -931,7 +944,7 @@ mod tests {
         let (mut p, mut m) = mixer();
         p.push(voice(&[0.5])).ok().unwrap();
         let mut out = [0i16];
-        m.mix(&mut out);
+        m.mix(&mut out, 1.0);
         assert!((i32::from(out[0]) - 16383).abs() <= 1, "got {}", out[0]);
     }
 
@@ -985,6 +998,32 @@ mod tests {
         keys.push(voice(&[0.05; 8])).ok().unwrap();
         let out = run_callbacks(&mut m, &mut mixer, &shared, 1, 4);
         assert!((out[0] - (want + 0.05)).abs() < 1e-5, "got {}", out[0]);
+
+        // Lowering or muting the music leaves the click at the same level.
+        for volume in [0.5, 0.0] {
+            let gain = gain_for(volume);
+            shared.gain.store(gain.to_bits(), Ordering::Relaxed);
+            keys.push(voice(&[0.05; 8])).ok().unwrap();
+            let out = run_callbacks(&mut m, &mut mixer, &shared, 1, 4);
+            assert!((out[0] - (want * gain + 0.05)).abs() < 1e-5, "got {}", out[0]);
+        }
+    }
+
+    #[test]
+    fn sound_volume_scales_and_clamps_an_active_loop_only() {
+        let (_p, mut music, shared) = setup(&[0.25; 16]);
+        let handle = OutputHandle { shared: Arc::new(shared) };
+        handle.set_playing(true);
+        let (mut keys, mut mixer) = mixer();
+        keys.push(Cmd::Loop([0.5; 2].into())).ok().unwrap();
+        let out = run_callbacks(&mut music, &mut mixer, &handle.shared, 1, 1);
+        assert_eq!(out, [0.5; 2], "default sound gain is unity");
+
+        for (volume, expected) in [(0.5, 0.5), (0.0, 0.25), (-2.0, 0.25), (3.0, 0.75)] {
+            handle.set_sound_gain(volume);
+            let out = run_callbacks(&mut music, &mut mixer, &handle.shared, 1, 1);
+            assert_eq!(out, [expected; 2], "sound volume {volume}");
+        }
     }
 
     #[test]

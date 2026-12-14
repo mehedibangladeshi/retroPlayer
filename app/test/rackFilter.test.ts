@@ -34,3 +34,9 @@ test('closesSearch: a click outside or Escape closes; pointerdown, blur and clic
   assert.equal(closesSearch({ type: 'pointerdown' }, false), false)
   assert.equal(closesSearch({ type: 'blur' }, false), false)
 })
+
+test('closesSearch: a click on a spine keeps the search (query and results), an empty-background click still closes it', () => {
+  assert.equal(closesSearch({ type: 'click' }, false, true), false)
+  assert.equal(closesSearch({ type: 'click' }, false, false), true)
+  assert.equal(closesSearch({ type: 'keydown', key: 'Escape' }, false, true), true)
+})

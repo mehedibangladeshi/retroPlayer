@@ -275,6 +275,10 @@ The Album Edit window is a dialog, not a side window. It edits the customisation
    default cover while keeping the cassette design. It does not save. Cancel discards the form; Save after Reset removes
    an existing saved custom cover unless a new cover was picked after Reset.
 
+## About, Donate and Settings windows
+
+These three are dialogs like Album Edit, not side windows (hashes `#about`, `#donate`, `#settings`; `app/src/main/aboutWindow.ts`). Frameless, non-resizable, parented to the player, `skipTaskbar`, centred over the player. They never dock, count toward the lock, save bounds or get engine events, and have no shade button. One instance each; opening an open one focuses it. Each has one childless drag strip left of its close button. They are opened from the player's right-click menu (`Settings…`, `About`, `Donate (bKash)…`); About's Donate button opens Donate. They may close themselves and use the sound-settings IPC.
+
 ## OS rules (keep these when you change window code)
 
 ## OS rules (keep these when you change window code)

@@ -113,6 +113,25 @@ fn set_boost_is_clamped_and_echoed() {
 }
 
 #[test]
+fn set_sound_volume_accepts_numbers_without_emitting_options() {
+    let mut s = Sidecar::spawn();
+    s.started();
+    s.send(r#"{"v":1,"type":"setSoundVolume","volume":0.5}"#);
+    s.send(r#"{"v":1,"type":"setSoundVolume","volume":0}"#);
+    s.send(r#"{"v":1,"type":"setSoundVolume","volume":7}"#);
+    s.send(r#"{"v":1,"type":"setBoost","boostDb":6}"#);
+    let v = s.next_event();
+    assert_eq!(v["type"], "options", "{v}");
+    assert_eq!(v["volume"], 1.0, "{v}");
+    assert_eq!(v["boostDb"], 6.0, "{v}");
+
+    s.send(r#"{"v":1,"type":"setSoundVolume","volume":"0.5"}"#);
+    assert_error(&s.next_event(), "bad_message");
+    s.send(r#"{"v":1,"type":"setSoundVolume"}"#);
+    assert_error(&s.next_event(), "bad_message");
+}
+
+#[test]
 fn option_commands_echo_options() {
     let mut s = Sidecar::spawn();
     s.started();

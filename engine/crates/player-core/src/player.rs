@@ -26,7 +26,7 @@ use crate::decode::Decoder;
 use crate::dsp::DspChain;
 use crate::error::{ErrorCode, PlayerError};
 use crate::levels::Levels;
-use crate::output::{Clip, Output, OutputConfig, OutputHandle, clamp_boost_db, gain_for};
+use crate::output::{Clip, Output, OutputConfig, OutputHandle, clamp_boost_db, clamp_volume, gain_for};
 use crate::resample::Resampler;
 use crate::sound::Sound;
 use crate::state::{Status, Transport, clamp_seek};
@@ -185,6 +185,8 @@ pub struct Player {
     retired: Vec<Clip>,
     /// Volume knob position 0..1 as `f32` bits; re-applied to each new output.
     volume: AtomicU32,
+    /// Linear key-sound volume as `f32` bits; re-applied to each new output.
+    sound_volume: AtomicU32,
     /// Music boost in dB (0..=12) as `f32` bits; re-applied to each new output.
     boost_db: AtomicU32,
 }
@@ -212,15 +214,15 @@ impl Player {
             sounds: HashMap::new(),
             retired: Vec::new(),
             volume: AtomicU32::new(1.0f32.to_bits()),
+            sound_volume: AtomicU32::new(1.0f32.to_bits()),
             boost_db: AtomicU32::new(0.0f32.to_bits()),
         };
         (player, rx)
     }
 
-    /// Set the volume knob (0..1, clamped; NaN mutes). Scales everything the
-    /// device plays, key sounds included. Does not open the device.
+    /// Set the music volume knob (0..1, clamped; NaN mutes). Does not open the device.
     pub fn set_volume(&self, volume: f32) {
-        let v = if volume > 0.0 { volume.min(1.0) } else { 0.0 };
+        let v = clamp_volume(volume);
         self.volume.store(v.to_bits(), Ordering::Relaxed);
         if let Some(h) = &self.handle {
             h.set_gain(gain_for(v));
@@ -230,6 +232,21 @@ impl Player {
     /// The last knob position set (1.0 by default).
     pub fn volume(&self) -> f32 {
         f32::from_bits(self.volume.load(Ordering::Relaxed))
+    }
+
+    /// Set the linear key-sound volume (0..1, clamped; 0 mutes).
+    /// Applies to current and future sounds without opening the device.
+    pub fn set_sound_volume(&self, volume: f32) {
+        let volume = clamp_volume(volume);
+        self.sound_volume.store(volume.to_bits(), Ordering::Relaxed);
+        if let Some(h) = &self.handle {
+            h.set_sound_gain(volume);
+        }
+    }
+
+    /// The last key-sound volume set (1.0 by default).
+    pub fn sound_volume(&self) -> f32 {
+        f32::from_bits(self.sound_volume.load(Ordering::Relaxed))
     }
 
     /// Boost the music by `db` (clamped to 0..=12, NaN is 0) through the
@@ -348,7 +365,7 @@ impl Player {
         Ok(())
     }
 
-    /// Release the loaded track and return to `Empty`. Volume and boost stay (user prefs).
+    /// Release the loaded track and return to `Empty`, keeping gain preferences.
     /// Harmless when already Empty (the output may not even be open).
     pub fn unload(&mut self) -> Result<(), PlayerError> {
         if lock(&self.inner).transport.status != Status::Empty {
@@ -527,6 +544,7 @@ impl Player {
         let (output, producer, cfg) = Output::open_default(96_000)?;
         let handle = output.handle();
         handle.set_gain(gain_for(self.volume()));
+        handle.set_sound_gain(self.sound_volume());
         handle.set_boost_db(self.boost_db());
         lock(&self.inner).device_rate = cfg.sample_rate;
         self.device_rate = cfg.sample_rate;

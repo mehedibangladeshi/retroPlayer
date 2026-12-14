@@ -1,0 +1,30 @@
+.donate-titlebar { -webkit-app-region: drag; }
+
+.donate-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+
+.donate-body p { margin: 0; }
+.donate-card {
+  display: block;
+  width: 100%;
+  max-width: 360px;
+  height: auto;
+  min-height: 128px;
+  flex: 1;
+  object-fit: contain;
+}
+
+.donate-number {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+  user-select: text;
+}
+
+.donate-body [role='status'] { min-height: 18px; font-size: 12px; }

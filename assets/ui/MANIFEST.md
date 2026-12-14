@@ -78,7 +78,7 @@ Reference geometry: player body at x 310-1077, y 329-945 in the JPEG; window ori
 
 ## Playlist window
 
-Canvas 1874x1874 px at 2x, so the design size is 937x937 CSS px (cropped to the base body so the window matches the player's height; positions measured on the old 1874x1885 canvas are 11 px at 2x lower). Constants are in `PLAYLIST` in `app/src/shared/layout.ts`, measured with ImageMagick (alpha bounding boxes and connected components); text positions were estimated from `reference/preview.png` aligned to the base layer (preview = art + (32,8) px at 2x on the cropped canvas). Crop each layer with `magick IN -crop 1874x1874+0+11 +repage -strip -define png:compression-level=9 PNG32:OUT` if re-exported from the old 1874x1885 canvas.
+Canvas 1874x1874 px at 2x, so the art is 937x937 CSS px (the window is 937x997: a 60 px tab strip is added by stretching the empty rows above the frame; cropped to the base body so the window matches the player's height; positions measured on the old 1874x1885 canvas are 11 px at 2x lower). Constants are in `PLAYLIST` in `app/src/shared/layout.ts`, measured with ImageMagick (alpha bounding boxes and connected components); text positions were estimated from `reference/preview.png` aligned to the base layer (preview = art + (32,8) px at 2x on the cropped canvas). Crop each layer with `magick IN -crop 1874x1874+0+11 +repage -strip -define png:compression-level=9 PNG32:OUT` if re-exported from the old 1874x1885 canvas.
 
 | File | What | Anchor (CSS px) |
 |------|------|-----------------|
@@ -97,7 +97,7 @@ Font choice: Montserrat replaces Another Typewriter (see `docs/DECISIONS.md`, 20
 
 ## Album cover deck
 
-Canvas 1874x1874 px at 2x, so the design size is 937x937 CSS px (the 3 transparent bottom rows were cropped so the window matches the player's height). Constants are in `ALBUM` in `app/src/shared/layout.ts`, measured with ImageMagick connected components (alpha). Layers are exported unresized from `source/album cover deck/album cover deck/` with `magick SRC -crop 1874x1874+0+0 +repage -strip -define png:compression-level=9 PNG32:OUT` (the crop drops the 3 transparent bottom rows of the 1874x1877 sources).
+Canvas 1874x1874 px at 2x, so the art is 937x937 CSS px (the window is 937x997: a 60 px tab strip is added by stretching the empty rows above the frame; the 3 transparent bottom rows were cropped so the window matches the player's height). Constants are in `ALBUM` in `app/src/shared/layout.ts`, measured with ImageMagick connected components (alpha). Layers are exported unresized from `source/album cover deck/album cover deck/` with `magick SRC -crop 1874x1874+0+0 +repage -strip -define png:compression-level=9 PNG32:OUT` (the crop drops the 3 transparent bottom rows of the 1874x1877 sources).
 
 | File | What | Anchor (CSS px) |
 |------|------|-----------------|
