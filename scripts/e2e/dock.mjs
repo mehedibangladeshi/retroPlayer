@@ -120,6 +120,13 @@ const flush = {
   bottom: (a, b) => b.y === a.y + a.height + GAP && b.x < a.x + a.width && a.x < b.x + b.width,
   top: (a, b) => b.y + b.height + GAP === a.y && b.x < a.x + a.width && a.x < b.x + b.width
 }
+// Side-vs-player height tolerance: an X11 WM (openbox) rounds aspect windows (player, album, power) to their aspect hints,
+// so windows the app sized equally come out a few px apart (docs/WINDOWS.md, X11 rounding).
+const TOL = process.platform === 'linux' ? 4 : 2
+// Known bug (docs/WINDOWS.md "Known bugs"): on Linux/openbox a bar window's (power deck, album) size set from code lands up to ~6 px off its body aspect.
+const BAR_TOL = process.platform === 'linux' ? 8 : TOL
+// `flush.top` for a bar window: on Linux the WM-corrected height may overlap or leave a gap of up to BAR_TOL (same known bug).
+const flushTopBar = (a, b) => (process.platform === 'linux' ? Math.abs(b.y + b.height + GAP - a.y) <= BAR_TOL && b.x < a.x + a.width && a.x < b.x + b.width : flush.top(a, b))
 const fmt = (r) => JSON.stringify(r)
 // Each window's size limits come from the work area of its display: [minW, minH, maxW, maxH] as the app computes them.
 // freeMin.ts imports through the '@shared' alias, which plain Node cannot resolve: read FREE_MIN_COMP from its text and apply its formula.
@@ -144,7 +151,7 @@ const limitsNow = (ev, k) => ev(`const w = byId('${k}'); return [...w.getMinimum
 // ---- run 1
 let app = await launch(9341)
 // power | player | playlist; album above power (left edges aligned), rack right of album, ending at the playlist's right edge.
-const defaultDocked = (m) => Object.values(m).every(Boolean) && flush.right(m.power, m.player) && m.power.y === m.player.y && flush.right(m.player, m.playlist) && m.playlist.y === m.player.y && flush.top(m.power, m.album) && m.album.x === m.power.x && flush.right(m.album, m.rack) && m.rack.y === m.album.y && m.rack.x + m.rack.width === m.playlist.x + m.playlist.width
+const defaultDocked = (m) => Object.values(m).every(Boolean) && flush.right(m.power, m.player) && m.power.y === m.player.y && flush.right(m.player, m.playlist) && m.playlist.y === m.player.y && flushTopBar(m.power, m.album) && m.album.x === m.power.x && flush.right(m.album, m.rack) && m.rack.y === m.album.y && m.rack.x + m.rack.width === m.playlist.x + m.playlist.width
 const r0 = await settleTo(app.ev, defaultDocked) // first launch: side windows open at the player's height (or their minimum size)
 const mins = await app.ev(`return Object.fromEntries(['playlist','album','rack','power'].map((k) => [k, byId(k).getMinimumSize()]))`)
 // The limits follow the display each window is on (windowSize.ts displayLimits).
@@ -190,11 +197,6 @@ check('first launch: the designed default layout (power | player | playlist, alb
   app = await launch(9340, 5)
 }
 const rSeed = await R(app.ev) // the seeded layout as launched (r0 is the first launch's)
-// Side-vs-player height tolerance: an X11 WM (openbox) rounds aspect windows (player, album, power) to their aspect hints,
-// so windows the app sized equally come out a few px apart (docs/WINDOWS.md, X11 rounding).
-const TOL = process.platform === 'linux' ? 4 : 2
-// Known bug (docs/WINDOWS.md "Known bugs"): on Linux/openbox a power-deck size set from code lands up to ~6 px off its body aspect.
-const POWER_TOL = process.platform === 'linux' ? 8 : TOL
 const near = (a, b, t = 2) => Math.abs(a - b) <= t
 const atPlayerHeight = (k) => Math.abs(r0[k].height - r0.player.height) <= TOL || r0[k].width === mins[k][0]
 // Windows small enough that two stacked ones fit the work area with a little room (CI screens are as small as
@@ -290,7 +292,7 @@ check('side resize: both side windows take the new height, still docked', near(r
   await sleep(700)
   r = await R(app.ev)
   // The deck is about 1:2, so a 1 px width rounding moves the proportional height by about 2 px.
-  check('power resize: takes the new height, still docked', Math.abs(r.power.height - H) <= POWER_TOL && flush.right(r.playlist, r.power), fmt(r))
+  check('power resize: takes the new height, still docked', Math.abs(r.power.height - H) <= BAR_TOL && flush.right(r.playlist, r.power), fmt(r))
   await drag(app.ev, 'player', -40, 20)
   r = await R(app.ev)
   check('power: follows a player drag through the playlist', flush.right(r.player, r.playlist) && flush.right(r.playlist, r.power) && r.power.y === r.playlist.y, fmt(r))
@@ -323,7 +325,7 @@ check('side resize: both side windows take the new height, still docked', near(r
   await app.ev(`byId('power').setBounds(${JSON.stringify({ ...pd, width: pd.width + dw })})`)
   await sleep(800)
   r = await R(app.ev)
-  check('power proportion: a width drag ends in proportion, still docked', (process.platform === 'linux' ? Math.abs(r.power.width - pwFor(r.power.height)) <= POWER_TOL : nearR(r.power.width, pwFor(r.power.height))) && flush.right(r.playlist, r.power), fmt(r) + ' from ' + fmt(pd))
+  check('power proportion: a width drag ends in proportion, still docked', (process.platform === 'linux' ? Math.abs(r.power.width - pwFor(r.power.height)) <= BAR_TOL : nearR(r.power.width, pwFor(r.power.height))) && flush.right(r.playlist, r.power), fmt(r) + ' from ' + fmt(pd))
   await app.ev(`byId('power').close()`)
   await sleep(500)
   r = await R(app.ev)
@@ -511,7 +513,7 @@ check('resize: album stays flush above', flush.top(r.player, r.album), fmt(r))
     const [lim, want] = [await limitsNow(app.ev, k), await limitsOf(app.ev, k)]
     check(`limits: ${k} still has its display's limits`, fmt(lim) === fmt(want), fmt(lim) + ' want ' + fmt(want))
   }
-  const near = (a, b) => Math.abs(a - b) <= 2 // openbox rounds the aspect itself
+  const near = (a, b, t = 2) => Math.abs(a - b) <= t // openbox rounds the aspect itself
   // Openbox enforces the aspect itself and may keep the other dimension, so only the proportion is checked here (which
   // dimension leads is unit-tested in windowSize.test.ts).
   const inProportion = (b) => near(b.width, Math.round((b.height * 767) / 616))
@@ -528,7 +530,7 @@ check('resize: album stays flush above', flush.top(r.player, r.album), fmt(r))
   check('proportion: a player height drag ends in proportion', inProportion(r.player) && flush.right(r.player, r.playlist), fmt(r) + ' from ' + fmt(p))
   const al = r.album
   r = await userResize('album', { ...al, width: al.width + 24 })
-  check('proportion: a side window width drag ends in proportion, still docked', near(r.album.width, (r.album.height - SHAPE.album[3]) * SHAPE.album[0]) && flush.top(r.player, r.album), fmt(r) + ' from ' + fmt(al))
+  check('proportion: a side window width drag ends in proportion, still docked', near(r.album.width, (r.album.height - SHAPE.album[3]) * SHAPE.album[0], BAR_TOL) && flushTopBar(r.player, r.album), fmt(r) + ' from ' + fmt(al))
   await app.ev(`byId('album').setSize(${al.width}, ${al.height})`)
   await sleep(700)
   const pl = (await R(app.ev)).playlist
@@ -918,9 +920,9 @@ check('restart: closed side windows stay closed', r.rack === null && r.power ===
     const saved = await app.ev(`const fs = process.mainModule.require('fs'), path = process.mainModule.require('path');
       const st = JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'settings.json'), 'utf8'));
       return { player: st.window, playlist: st.playlistWindow, album: st.albumWindow, rack: st.rackWindow, power: st.powerWindow }`)
-    // The power deck is off its body aspect by up to POWER_TOL on X11 (see POWER_TOL): the WM resizes it after Reset saved the bounds it asked for.
-    const same = (a, b, t = TOL) => a.x === b.x && a.y === b.y && Math.abs(a.width - b.width) <= t && Math.abs(a.height - b.height) <= t
-    check('reset: the saved bounds equal where every window ended up', ['player', 'playlist', 'album', 'rack', 'power'].every((k) => saved[k] && same(saved[k], r[k], k === 'power' ? POWER_TOL : TOL)), fmt(saved) + ' vs ' + fmt(r))
+    // The power deck is off its body aspect by up to BAR_TOL on X11 (see BAR_TOL): the WM resizes it after Reset saved the bounds it asked for.
+    const same = (a, b, t = TOL, yt = 0) => a.x === b.x && Math.abs(a.y - b.y) <= yt && Math.abs(a.width - b.width) <= t && Math.abs(a.height - b.height) <= t
+    check('reset: the saved bounds equal where every window ended up', ['player', 'playlist', 'album', 'rack', 'power'].every((k) => saved[k] && same(saved[k], r[k], k === 'power' ? BAR_TOL : TOL, k === 'power' ? BAR_TOL : 0)), fmt(saved) + ' vs ' + fmt(r))
   }
 
   // Fill Gaps leaves a shaded window alone: a shaded album bar docked under a shorter playlist is an obstacle, not space to grow over.
@@ -1027,7 +1029,7 @@ check('restart: closed side windows stay closed', r.rack === null && r.power ===
   // The album is a bar window: width / (height - bar) = body aspect (SHAPE.album).
   const alH = r.power.y - GAP + OFF - al0.y
   r = await userResize('album', { ...al0, width: Math.round((alH - SHAPE.album[3]) * SHAPE.album[0]), height: alH })
-  check('snap resize: an aspect album bottom 5 px short of the power deck snaps flush above it, aspect kept', near(r.album.y + r.album.height + GAP, r.power.y) && near(r.album.width, (r.album.height - SHAPE.album[3]) * SHAPE.album[0]) && flush.top(r.power, r.album), fmt(r))
+  check('snap resize: an aspect album bottom 5 px short of the power deck snaps flush above it, aspect kept', near(r.album.y + r.album.height + GAP, r.power.y) && near(r.album.width, (r.album.height - SHAPE.album[3]) * SHAPE.album[0]) && flushTopBar(r.power, r.album), fmt(r))
   // The rack's right edge 6 px short of the playlist's snaps to it: top and bottom rows tile the same width.
   r = await userResize('rack', { ...r.rack, width: r.rack.width - 6 })
   const vis = ['album', 'rack', 'power', 'player', 'playlist'].map((k) => r[k])
